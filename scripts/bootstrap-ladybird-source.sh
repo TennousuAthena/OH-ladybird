@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+probe_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ladybird_source="$probe_root/.local/src/ladybird"
+ladybird_revision=921bc80b58a0d0e016c4311480280122233f4cb8
+mkdir -p "$probe_root/.local/src"
+if [[ ! -d "$ladybird_source/.git" ]]; then
+    git clone --no-checkout --depth 1 --filter=blob:none --single-branch \
+        https://github.com/LadybirdBrowser/ladybird.git "$ladybird_source"
+    git -C "$ladybird_source" fetch --depth 1 origin "$ladybird_revision"
+    git -C "$ladybird_source" checkout --detach "$ladybird_revision"
+fi
+if [[ "$(git -C "$ladybird_source" rev-parse HEAD)" != "$ladybird_revision" ]]; then
+    printf 'Unexpected Ladybird source revision; expected %s\n' "$ladybird_revision" >&2
+    exit 2
+fi
+python3 "$probe_root/scripts/apply-recorded-source-patches.py" \
+    --source "$ladybird_source" --revision "$ladybird_revision" \
+    --patch-dir "$probe_root/patches/ladybird"
+printf 'Ladybird source: %s\nRevision: %s\n' "$ladybird_source" "$ladybird_revision"

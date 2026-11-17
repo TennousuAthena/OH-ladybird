@@ -1,0 +1,120 @@
+{
+  "libxml2": {
+    "version": "2.15.3",
+    "repository": "https://github.com/GNOME/libxml2.git",
+    "tag": "v2.15.3",
+    "revision": "c94eb0210183b9d7cb43f8e7fddc6be55843ef49",
+    "licenseFiles": [
+      "Copyright"
+    ]
+  },
+  "curl": {
+    "version": "8.21.0",
+    "repository": "https://github.com/curl/curl.git",
+    "tag": "curl-8_21_0",
+    "revision": "68720b4837284335b2d63cb358f8f6ce65f5bc55",
+    "licenseFiles": [
+      "COPYING"
+    ],
+    "sourceVersion": "8.21.0-DEV"
+  },
+  "nghttp2": {
+    "version": "1.69.0",
+    "repository": "https://github.com/nghttp2/nghttp2.git",
+    "tag": "v1.69.0",
+    "revision": "68cb6900fde14c77f0cd7add0e094a862960eb99",
+    "licenseFiles": [
+      "COPYING"
+    ]
+  },
+  "nghttp3": {
+    "version": "1.18.0",
+    "repository": "https://github.com/ngtcp2/nghttp3.git",
+    "tag": "v1.18.0",
+    "revision": "dbfc24286138cb0b6490160e7ca87fe1ce6722a0",
+    "licenseFiles": [
+      "COPYING"
+    ],
+    "submodules": [
+      {
+        "path": "lib/sfparse",
+        "repository": "https://github.com/ngtcp2/sfparse",
+        "revision": "4b313cfd2e1b389ae632b36dcd50402307289af2",
+        "licenseFiles": [
+          "COPYING"
+        ]
+      }
+    ]
+  },
+  "ngtcp2": {
+    "version": "1.25.0",
+    "repository": "https://github.com/ngtcp2/ngtcp2.git",
+    "tag": "v1.25.0",
+    "revision": "f9e9ff01ad2c8116bc09de4f644b0028a61486a6",
+    "licenseFiles": [
+      "COPYING"
+    ]
+  },
+  "zstd": {
+    "version": "1.5.7",
+    "repository": "https://github.com/facebook/zstd.git",
+    "tag": "v1.5.7",
+    "revision": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+    "licenseFiles": [
+      "LICENSE",
+      "COPYING"
+    ]
+  },
+  "sdl3": {
+    "version": "3.2.28",
+    "repository": "https://github.com/libsdl-org/SDL.git",
+    "tag": "release-3.2.28",
+    "revision": "7f3ae3d57459e59943a4ecfefc8f6277ec6bf540",
+    "licenseFiles": [
+      "LICENSE.txt"
+    ]
+  },
+  "ffmpeg": {
+    "version": "7.1.1",
+    "repository": "https://github.com/FFmpeg/FFmpeg.git",
+    "tag": "n7.1.1",
+    "revision": "db69d06eeeab4f46da15030a80d539efb4503ca8",
+    "licenseFiles": [
+      "COPYING.LGPLv2.1",
+      "COPYING.LGPLv3",
+      "LICENSE.md"
+    ]
+  },
+  "sqlite": {
+    "version": "3.53.3",
+    "sourceUrl": "https://sqlite.org/2026/sqlite-autoconf-3530300.tar.gz",
+    "sourceSha512": "355a8db490ec2a68c2801644e56178a26416c355792586a6c1c904de116e26f8602bc344e7172181c9d92c4c9e696319243e16405460fad87b23ee997a3ef9da",
+    "vcpkgPortTree": "022504e4b29ad48d34ccfc241905c12be8d42391",
+    "sourceFiles": {
+      "sqlite3.c": "87497ab605bedd0dbee27a209c1eeff8c89b229b13f921a7efdbb81a13f779fd",
+      "sqlite3.h": "4ff81af4849acabc76fc8349abb926814395072617ca18e08800abf734ab7612",
+      "sqlite3ext.h": "ac9645e5c9ff0cf176efdd6e75cb5e98f46295d38e02db5c4d208826a39ab4be"
+    },
+    "license": "Public Domain",
+    "licenseUrl": "https://www.sqlite.org/copyright.html"
+  },
+  "hstsPreload": {
+    "sourceUrl": "https://raw.githubusercontent.com/chromium/chromium/d5e6fd51b430fec89732a3976e666011ecffa0a2/net/http/transport_security_state_static.json",
+    "chromiumRevision": "d5e6fd51b430fec89732a3976e666011ecffa0a2",
+    "sha256": "22a2a6e72ea571ba80ec478fda90c65fcfad54b1d2b3f8015008bc3c8b88c9d6",
+    "bytes": 10534637,
+    "license": "BSD-3-Clause",
+    "licenseUrl": "https://raw.githubusercontent.com/chromium/chromium/d5e6fd51b430fec89732a3976e666011ecffa0a2/LICENSE",
+    "licenseSha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b"
+  },
+  "angle": {
+    "version": "chromium_7258",
+    "repository": "https://github.com/google/angle.git",
+    "revision": "79ac1a8cd767a32cce6401203e20c4bd4ca4d539",
+    "vcpkgPortTree": "d344a4b6599e8c2c79256b47ff499a9844ac6334",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "scope": "Official ANGLE headers and native OHOS EGL/OpenGL ES backend; isolated runtime acceptance recorded separately"
+  }
+}

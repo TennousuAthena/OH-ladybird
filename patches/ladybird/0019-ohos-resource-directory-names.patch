@@ -1,0 +1,28 @@
+diff --git a/Libraries/LibCore/ResourceImplementationFile.cpp b/Libraries/LibCore/ResourceImplementationFile.cpp
+index 810cc3ee..888a8e26 100644
+--- a/Libraries/LibCore/ResourceImplementationFile.cpp
++++ b/Libraries/LibCore/ResourceImplementationFile.cpp
+@@ -10,6 +10,9 @@
+ #include <LibCore/File.h>
+ #include <LibCore/Resource.h>
+ #include <LibCore/ResourceImplementationFile.h>
++#if defined(AK_OS_OHOS) && defined(OHOS_INSTALLED_RESOURCE_INDEX)
++#    include <InstalledResourceIndex.h>
++#endif
+ 
+ namespace Core {
+ 
+@@ -37,6 +40,13 @@ ErrorOr<NonnullRefPtr<Resource>> ResourceImplementationFile::load_from_resource_
+ 
+ Vector<String> ResourceImplementationFile::child_names_for_resource_scheme(Resource const& resource)
+ {
++#if defined(AK_OS_OHOS) && defined(OHOS_INSTALLED_RESOURCE_INDEX)
++    // A signed build catalog supplies known package directory names. Actual
++    // resource opens and mappings retain their normal filesystem validation.
++    auto installed_path = resource.filesystem_path();
++    if (auto names = Ladybird::OHOS::installed_resource_children(installed_path.bytes_as_string_view()); names.has_value())
++        return names.release_value();
++#endif
+     Vector<String> children;
+     Core::DirIterator it(resource.filesystem_path().to_byte_string(), Core::DirIterator::SkipParentAndBaseDir);
+     while (it.has_next())

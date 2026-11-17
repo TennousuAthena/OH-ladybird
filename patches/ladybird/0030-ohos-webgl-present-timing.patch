@@ -1,0 +1,94 @@
+--- a/Services/Compositor/OpenGLContext.cpp
++++ b/Services/Compositor/OpenGLContext.cpp
+@@ -21,6 +21,9 @@
+ #include <EGL/eglext_angle.h>
+ }
+ 
++#ifdef AK_OS_OHOS
++#    include <time.h>
++#endif
+ #include <AK/HashMap.h>
+ #include <AK/OwnPtr.h>
+ #include <AK/String.h>
+@@ -82,6 +85,52 @@
+     } ext_procs;
+ #endif
+ };
++
++#if defined(AK_OS_OHOS) && defined(ENABLE_WEBGL)
++static u64 performance_now_us()
++{
++    timespec time {};
++    clock_gettime(CLOCK_MONOTONIC, &time);
++    return static_cast<u64>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
++}
++
++// Bounded CPU wall-time observations, aggregated across this compositor's
++// contexts. These are present calls, not displayed frames or GPU timestamps.
++struct WebGLPresentTiming {
++    u64 start_us { 0 };
++    u64 count { 0 };
++    u64 finish_us { 0 };
++    u64 finish_max_us { 0 };
++    u64 readback_us { 0 };
++    u64 readback_max_us { 0 };
++    u64 bytes { 0 };
++    unsigned reports { 0 };
++};
++static WebGLPresentTiming s_present_timing;
++
++static void record_present_timing(u64 start, u64 finished, u64 copied, Gfx::IntSize size, bool cpu_surface)
++{
++    auto& timing = s_present_timing;
++    if (!timing.start_us) timing.start_us = start;
++    ++timing.count;
++    timing.finish_us += finished - start;
++    timing.finish_max_us = max(timing.finish_max_us, finished - start);
++    timing.readback_us += copied - finished;
++    timing.readback_max_us = max(timing.readback_max_us, copied - finished);
++    if (cpu_surface) {
++        timing.bytes += static_cast<u64>(size.width()) * size.height() * 4;
++    }
++    if (copied - timing.start_us < 5000000) return;
++    Ladybird::OHOS::report_graphics_diagnostic(ByteString::formatted(
++        "PERF WebGLPresent count={} elapsedUs={} finishTotalUs={} finishMaxUs={} readbackTotalUs={} readbackMaxUs={} bytes={}",
++        timing.count, copied - timing.start_us, timing.finish_us, timing.finish_max_us,
++        timing.readback_us, timing.readback_max_us, timing.bytes));
++    auto reports = timing.reports + 1;
++    timing = {};
++    timing.reports = reports;
++}
++
++#endif
+ 
+ OpenGLContext::OpenGLContext(RefPtr<Gfx::SkiaBackendContext> skia_backend_context, Impl impl, WebGLVersion webgl_version, DrawingBufferOptions drawing_buffer_options)
+     : m_skia_backend_context(move(skia_backend_context))
+@@ -696,6 +745,10 @@
+ {
+ #ifdef ENABLE_WEBGL
+     make_current();
++#    if defined(AK_OS_OHOS)
++    auto measure = s_present_timing.reports < 12;
++    auto start_us = measure ? performance_now_us() : 0;
++#    endif
+ 
+     // "Before the drawing buffer is presented for compositing the implementation shall ensure that all rendering operations have been flushed to the drawing buffer."
+     // With Metal, glFlush flushes the command buffer, but without waiting for it to be scheduled or completed.
+@@ -713,9 +766,17 @@
+     glFinish();
+ #    endif
+ 
++#    if defined(AK_OS_OHOS)
++    auto finished_us = measure ? performance_now_us() : 0;
++#    endif
++
+ #    if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
+     if (m_impl->uses_cpu_painting_surface)
+         copy_default_framebuffer_to_cpu_painting_surface();
++#    endif
++#    if defined(AK_OS_OHOS)
++    if (measure)
++        record_present_timing(start_us, finished_us, performance_now_us(), m_size, m_impl->uses_cpu_painting_surface);
+ #    endif
+ #endif
+ }

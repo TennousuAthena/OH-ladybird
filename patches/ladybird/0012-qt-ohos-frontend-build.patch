@@ -1,0 +1,28 @@
+diff --git a/UI/Qt/CMakeLists.txt b/UI/Qt/CMakeLists.txt
+index e3b636ee..cc4b5f59 100644
+--- a/UI/Qt/CMakeLists.txt
++++ b/UI/Qt/CMakeLists.txt
+@@ -4,7 +4,7 @@ set(CMAKE_AUTOUIC ON)
+ 
+ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Widgets)
+ 
+-if (NOT APPLE)
++if (NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
+     find_package(Qt6 6.10 REQUIRED COMPONENTS Positioning)
+ endif()
+ 
+@@ -20,7 +20,13 @@ if (LINUX AND NOT ANDROID)
+     pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
+ endif()
+ 
+-qt_add_executable(ladybird main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    # The OHOS integration owns the HAP and finalizes after adding its native
++    # child libraries, resources and SDK/signing configuration.
++    qt_add_executable(ladybird MANUAL_FINALIZATION main.cpp)
++else()
++    qt_add_executable(ladybird main.cpp)
++endif()
+ target_sources(ladybird PRIVATE
+     Application.cpp
+     Autocomplete.cpp

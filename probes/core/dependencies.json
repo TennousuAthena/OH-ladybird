@@ -1,0 +1,69 @@
+{
+  "ladybirdRevision": "921bc80b58a0d0e016c4311480280122233f4cb8",
+  "rustVersion": "1.98.1",
+  "rustTarget": "aarch64-unknown-linux-ohos",
+  "cargoLockSha256": "d237c951701ab03351c80016161f395a08cf1f91d1dc6fdc610567332cb7235c",
+  "icu": {
+    "version": "78.3",
+    "repository": "https://github.com/unicode-org/icu.git",
+    "revision": "21d1eb0f306e1141c10931e914dfc038c06121da",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  "libpsl": {
+    "version": "0.21.5",
+    "repository": "https://github.com/rockdaboot/libpsl.git",
+    "revision": "ba4c49a205408845834b1648ad23c15ee09f722b",
+    "listRevision": "5db9b65997e3c9230ac4353b01994c2ae9667cb9",
+    "licenseFiles": [
+      "LICENSE",
+      "COPYING",
+      "src/LICENSE.chromium",
+      "list/LICENSE"
+    ]
+  },
+  "mesonVersion": "1.12.1",
+  "crates": [
+    "libunicode_rust",
+    "libtextcodec_rust",
+    "libregex_rust",
+    "liburl_rust",
+    "libjs_rust",
+    "libgfx_rust",
+    "libimagedecoders_rust"
+  ],
+  "flapCargoLockSha256": "94749071abae8515b9be56eb771467b2867265216200b1ea2dc8133c4e4abcc4",
+  "openssl": {
+    "version": "3.6.3",
+    "repository": "https://github.com/openssl/openssl.git",
+    "tag": "openssl-3.6.3",
+    "revision": "aae016bfd52fcad2bc9657c2c782cfdf73b1ed5f",
+    "licenseFiles": [
+      "LICENSE.txt"
+    ]
+  },
+  "libtommath": {
+    "version": "1.3.0",
+    "repository": "https://github.com/libtom/libtommath.git",
+    "tag": "v1.3.0",
+    "revision": "95d80fd8229d05dd6cb4ec88bc8d4f5377ff00ef",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  "simdjson": {
+    "version": "4.6.4",
+    "repository": "https://github.com/simdjson/simdjson.git",
+    "tag": "v4.6.4",
+    "revision": "1bcf71bd85059ab6574ea1159de9298dcc1212c5",
+    "licenseFiles": [
+      "LICENSE",
+      "LICENSE-MIT"
+    ]
+  },
+  "hostGenerators": [
+    "flapc",
+    "generate-libjs-bytecode"
+  ]
+}

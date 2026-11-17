@@ -1,0 +1,19 @@
+diff --git a/Libraries/LibGC/BlockAllocator.cpp b/Libraries/LibGC/BlockAllocator.cpp
+index a50dadd1..e803cb87 100644
+--- a/Libraries/LibGC/BlockAllocator.cpp
++++ b/Libraries/LibGC/BlockAllocator.cpp
+@@ -125,6 +125,14 @@ static void madvise_block_for_decommit(void* block)
+         perror("madvise(MADV_FREE_REUSABLE)");
+         VERIFY_NOT_REACHED();
+     }
++#elif defined(AK_OS_OHOS)
++    // The OHOS SDK declares MADV_FREE, but the HAP runtime can reject it
++    // with EINVAL. These blocks contain no live cells; discard their pages
++    // and keep the existing mapping available for zero-filled reuse.
++    if (madvise(block, HeapBlock::BLOCK_SIZE, MADV_DONTNEED) < 0) {
++        perror("madvise(MADV_DONTNEED)");
++        VERIFY_NOT_REACHED();
++    }
+ #elif defined(MADV_FREE)
+     // MADV_FREE keeps the pages mapped until the kernel needs them, so a block reused before then takes no page fault.
+     if (madvise(block, HeapBlock::BLOCK_SIZE, MADV_FREE) < 0) {

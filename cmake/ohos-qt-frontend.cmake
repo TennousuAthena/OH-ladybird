@@ -1,0 +1,28 @@
+# Build the original Qt widgets frontend with the same ARM64 libraries as the
+# engine. The HAP is finalized by the application packaging project.
+set(OHOS_QT_PREFIX "${probe_root}/.local/qt-ohos-6.12.0" CACHE PATH "Pinned Qt OHOS installation")
+set(QT_HOST_PATH "${probe_root}/.local/qt-host-6.12.0" CACHE PATH "Matching Qt host tools")
+list(PREPEND CMAKE_PREFIX_PATH "${OHOS_QT_PREFIX}")
+list(PREPEND CMAKE_FIND_ROOT_PATH "${OHOS_QT_PREFIX}")
+include("${LADYBIRD_SOURCE_DIR}/UI/cmake/ResourceFiles.cmake")
+
+function(create_ladybird_bundle target_name)
+    set_target_properties(${target_name} PROPERTIES OUTPUT_NAME "Ladybird")
+    copy_resources_to_build("${CMAKE_BINARY_DIR}/share/Lagom" ${target_name})
+endfunction()
+
+add_subdirectory("${LADYBIRD_SOURCE_DIR}/Libraries/LibWakeLock" "Libraries/LibWakeLock")
+set_property(TARGET LibWakeLock PROPERTY VERSION)
+set_property(TARGET LibWakeLock PROPERTY SOVERSION)
+find_package(Qt6 REQUIRED COMPONENTS OpenGL)
+add_subdirectory("${LADYBIRD_SOURCE_DIR}/UI/Qt" "UI/Qt")
+target_include_directories(ladybird PRIVATE "${probe_root}/platform/ohos")
+target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosSharedImageConsumer.cpp")
+target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosSharedDisplayValidation.cpp")
+target_link_libraries(ladybird PRIVATE Qt6::OpenGL ohos_native_process)
+target_link_libraries(ladybird PRIVATE AK LibCore LibGfx LibIPC LibMain LibWebView LibURL LibWakeLock
+    OpenSSL::Crypto OpenSSL::SSL)
+# Qt's OHOS loader resolves the real LibMain main() from this shared library.
+# Pull that archive member in explicitly instead of relying on incidental uses
+# of Main::return_code_for_errors().
+target_link_options(ladybird PRIVATE "LINKER:--undefined=main")

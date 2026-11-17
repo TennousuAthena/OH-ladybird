@@ -1,0 +1,96 @@
+diff --git a/Meta/CMake/rust_crate.cmake b/Meta/CMake/rust_crate.cmake
+index c6efdc78..b7c6fd78 100644
+--- a/Meta/CMake/rust_crate.cmake
++++ b/Meta/CMake/rust_crate.cmake
+@@ -63,7 +63,7 @@ function(import_rust_crate)
+                 ${cargo_common_flags}
+         DEPENDS "${manifest_path}"
+             "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
+-            "${RUST_RUSTC}" "${CMAKE_SOURCE_DIR}/rust-toolchain.toml"
++            "${RUST_RUSTC}" "${LADYBIRD_SOURCE_DIR}/rust-toolchain.toml"
+         DEPFILE "${depfile}"
+         COMMENT "Building Rust crate ${ARG_CRATE_NAME}"
+         JOB_POOL cargo
+@@ -122,7 +122,7 @@ endfunction()
+ #
+ # Builds a Rust binary crate target using cargo and exposes the copied binary path through OUTPUT_PATH_VAR.
+ function(build_rust_binary)
+-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "MANIFEST_PATH;CRATE_NAME;BINARY_NAME;OUTPUT_NAME;OUTPUT_PATH_VAR;FFI_OUTPUT_DIR" "FEATURES")
++    cmake_parse_arguments(PARSE_ARGV 0 ARG "HOST" "MANIFEST_PATH;CRATE_NAME;BINARY_NAME;OUTPUT_NAME;OUTPUT_PATH_VAR;FFI_OUTPUT_DIR" "FEATURES")
+ 
+     if (NOT ARG_OUTPUT_NAME)
+         set(ARG_OUTPUT_NAME "${ARG_BINARY_NAME}")
+@@ -135,6 +135,35 @@ function(build_rust_binary)
+         TARGET_DIR "${CMAKE_BINARY_DIR}/cargo/binaries/${ARG_BINARY_NAME}"
+     )
+ 
++    if (ARG_HOST AND CMAKE_CROSSCOMPILING)
++        # Build-time generators must run on the build machine. Keep the OHOS
++        # target and its sysroot flags out of these Cargo invocations.
++        execute_process(COMMAND "${RUST_RUSTC}" -vV OUTPUT_VARIABLE host_rustc_info
++            COMMAND_ERROR_IS_FATAL ANY)
++        string(REGEX MATCH "host: ([^\n]+)" _ "${host_rustc_info}")
++        string(STRIP "${CMAKE_MATCH_1}" generator_triple)
++        if (NOT generator_triple)
++            message(FATAL_ERROR "Cannot determine the host Rust target")
++        endif()
++        string(REPLACE "--target=${RUST_TARGET_TRIPLE}" "--target=${generator_triple}"
++            cargo_common_flags "${cargo_common_flags}")
++        string(REPLACE "/${RUST_TARGET_TRIPLE}/" "/${generator_triple}/"
++            cargo_output_dir "${cargo_output_dir}")
++        string(REPLACE "-" "_" generator_underscore "${generator_triple}")
++        string(TOUPPER "${generator_underscore}" generator_upper)
++        find_program(RUST_HOST_CC clang NO_CMAKE_FIND_ROOT_PATH REQUIRED)
++        find_program(RUST_HOST_CXX clang++ NO_CMAKE_FIND_ROOT_PATH REQUIRED)
++        find_program(RUST_HOST_AR ar NO_CMAKE_FIND_ROOT_PATH REQUIRED)
++        set(cargo_env "CARGO_BUILD_RUSTC=${RUST_RUSTC}" "CARGO_INCREMENTAL=0"
++            "CC_${generator_underscore}=${RUST_HOST_CC}" "CXX_${generator_underscore}=${RUST_HOST_CXX}"
++            "AR_${generator_underscore}=${RUST_HOST_AR}"
++            "CARGO_TARGET_${generator_upper}_LINKER=${RUST_HOST_CC}"
++            "CFLAGS=" "CXXFLAGS=" "CPPFLAGS=" "LDFLAGS=")
++        if (OH_LADYBIRD_RUST_TOOLCHAIN)
++            list(APPEND cargo_env "RUSTUP_TOOLCHAIN=${OH_LADYBIRD_RUST_TOOLCHAIN}")
++        endif()
++    endif()
++
+     set(cargo_feature_flags "")
+     if (ARG_FEATURES)
+         list(JOIN ARG_FEATURES "," cargo_features)
+@@ -159,7 +188,7 @@ function(build_rust_binary)
+                 ${cargo_common_flags}
+         DEPENDS "${manifest_path}"
+             "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
+-            "${RUST_RUSTC}" "${CMAKE_SOURCE_DIR}/rust-toolchain.toml"
++            "${RUST_RUSTC}" "${LADYBIRD_SOURCE_DIR}/rust-toolchain.toml"
+         DEPFILE "${depfile}"
+         COMMENT "Building Rust binary ${ARG_BINARY_NAME}"
+         JOB_POOL cargo
+@@ -281,11 +310,28 @@ function(_rust_crate_common_setup)
+         )
+     endif()
+ 
++    if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++        if (NOT RUST_TARGET_TRIPLE STREQUAL "aarch64-unknown-linux-ohos")
++            message(FATAL_ERROR "OHOS requires an explicit Rust OHOS target")
++        endif()
++        # Rust linking uses the fixed SDK driver; cc build scripts may use a
++        # newer C++ frontend, with the same OHOS target headers and runtime.
++        list(APPEND cargo_env
++            "RUSTUP_TOOLCHAIN=${OH_LADYBIRD_RUST_TOOLCHAIN}"
++            "CARGO_TARGET_${target_upper}_LINKER=${OHOS_SDK_NATIVE}/llvm/bin/clang"
++            "CARGO_TARGET_${target_upper}_RUSTFLAGS=-C link-arg=--sysroot=${CMAKE_SYSROOT} -C link-arg=--target=${CMAKE_C_COMPILER_TARGET}"
++            "CFLAGS_${target_underscore}=--target=${CMAKE_C_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT} ${CMAKE_C_FLAGS}"
++            "CXXFLAGS_${target_underscore}=--target=${CMAKE_CXX_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT} ${CMAKE_CXX_FLAGS}"
++            "CARGO_INCREMENTAL=0"
++        )
++    endif()
++
+     if (APPLE AND CMAKE_OSX_SYSROOT)
+         list(APPEND cargo_env "SDKROOT=${CMAKE_OSX_SYSROOT}")
+     endif()
+ 
+     set(cargo_common_flags
++        --locked
+         "--target=${RUST_TARGET_TRIPLE}"
+         --package ${ARG_CRATE_NAME}
+         --manifest-path "${manifest_path}"

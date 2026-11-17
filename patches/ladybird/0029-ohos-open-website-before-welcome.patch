@@ -1,0 +1,22 @@
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index bdc84dac..5e320642 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -666,8 +666,15 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
+         && !m_browser_options.webdriver_browser_endpoint.has_value() && m_web_content_options.is_test_mode == IsTestMode::No) {
+         if (m_browser_options.raw_urls.is_empty())
+             m_browser_options.urls = { URL::about_welcome() };
+-        else if (!m_browser_options.urls.contains_slow(URL::about_welcome()))
+-            m_browser_options.urls.prepend(URL::about_welcome());
++        else if (!m_browser_options.urls.contains_slow(URL::about_welcome())) {
++#ifdef AK_OS_OHOS
++            // An explicitly opened website stays in front of first-run setup.
++            if (!m_browser_options.urls.is_empty() && m_browser_options.urls.first().scheme().is_one_of("http"sv, "https"sv))
++                m_browser_options.urls.append(URL::about_welcome());
++            else
++#endif
++                m_browser_options.urls.prepend(URL::about_welcome());
++        }
+     }
+ 
+     m_font_service = FontService::create(m_browser_options.additional_font_directories);

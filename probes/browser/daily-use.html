@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>七星日常基线 · 加载中</title>
+<style>
+body{margin:0;font:18px/1.6 sans-serif}header{position:sticky;top:0;padding:12px;background:white;border-bottom:2px solid #555}main{max-width:960px;margin:auto;padding:16px}textarea{display:block;width:90%;font:20px sans-serif}article{padding:12px;border-bottom:1px solid #888}article:nth-child(2n){background:#eee}button{font:inherit;margin:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<header>七星浏览器日常基线：长页滚动、中文 / English 输入、标签切换、窗口缩放</header>
+<main>
+<p>固定 300 段内容。先输入“English 中文测试”，再向下滚动到第 150 段并返回；在另一标签打开本页，反复切换并缩放窗口。每项重复 5 次，保留当前缩放比例、温度和电源条件。</p>
+<textarea id="entry" rows="3" aria-label="输入基线" placeholder="English 中文测试"></textarea>
+<button id="report">显示页面侧记录</button><pre id="result"></pre><section id="rows"></section>
+</main>
+<script>
+'use strict';
+const stats={schemaVersion:1,fixture:'daily-use-300-v1',inputEvents:0,compositionCommits:0,scrollEvents:0,resizeEvents:0,visibilityChanges:0,maxScrollY:0,handlerToNextRafMs:[],scope:'页面事件及事件处理后到下一次 rAF 的间隔；不是系统输入延迟、物理显示时间或屏幕 FPS。下载/JS布局/IPC/搬运/显示和内存需结合原生追踪。'};
+const rows=document.getElementById('rows'),entry=document.getElementById('entry');
+for(let i=1;i<=300;i++){const article=document.createElement('article');article.id='row-'+i;article.textContent='第 '+i+' 段 / Row '+i+' — 七星浏览器日常阅读基线。中文 English 0123456789，固定文字与换行用于观察滚动残影、清晰度和尺寸变化。';rows.appendChild(article);}
+let pending=false;
+function sample(){if(pending)return;pending=true;const start=performance.now();requestAnimationFrame(()=>{pending=false;if(stats.handlerToNextRafMs.length<256)stats.handlerToNextRafMs.push(performance.now()-start);});}
+entry.addEventListener('input',()=>{stats.inputEvents++;sample();});
+entry.addEventListener('compositionend',()=>{stats.compositionCommits++;});
+addEventListener('scroll',()=>{stats.scrollEvents++;stats.maxScrollY=Math.max(stats.maxScrollY,scrollY);sample();},{passive:true});
+addEventListener('resize',()=>{stats.resizeEvents++;sample();});
+document.addEventListener('visibilitychange',()=>{stats.visibilityChanges++;});
+document.getElementById('report').addEventListener('click',()=>{document.getElementById('result').textContent=JSON.stringify({...stats,entryValue:entry.value,viewport:[innerWidth,innerHeight],devicePixelRatio,scrollY,documentHeight:document.documentElement.scrollHeight,capturedAt:new Date().toISOString()},null,2);});
+document.title='七星日常基线 · 300 段';
+</script>

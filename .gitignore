@@ -1,0 +1,14 @@
+.DS_Store
+build/
+.local/
+CMakeUserPresets.json
+*.p12
+*.p7b
+*.cer
+*.keystore
+
+__pycache__/
+*.pyc
+*.hap
+*.app
+*.so

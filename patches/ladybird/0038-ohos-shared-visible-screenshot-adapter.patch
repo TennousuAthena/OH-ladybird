@@ -1,0 +1,55 @@
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -3494,7 +3494,13 @@
+             visible_bitmap = m_backup_shared_image_buffer->bitmap_if_present();
+         }
+ #ifdef AK_OS_OHOS
+-        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) visible_bitmap = nullptr;
++        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) {
++            visible_bitmap = ohos_visible_shared_bitmap();
++            if (!visible_bitmap) {
++                promise->reject(Error::from_string_literal("Shared visible screenshot is not available yet"));
++                return promise;
++            }
++        }
+ #endif
+         if (visible_bitmap) {
+             if (auto result = save_screenshot(visible_bitmap.ptr()); result.is_error())
+--- a/Libraries/LibWebView/ViewImplementation.h
++++ b/Libraries/LibWebView/ViewImplementation.h
+@@ -537,6 +537,9 @@
+     virtual Web::Clipboard::SystemClipboardItem clipboard_item() const;
+     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem);
+ 
++#ifdef AK_OS_OHOS
++    virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const { return nullptr; }
++#endif
+     virtual bool defer_backing_store_release(i32) { return false; }
+     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) { }
+     void release_backing_store(i32 bitmap_id);
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -938,6 +938,13 @@
+ }
+ #endif
+ 
++#ifdef AK_OS_OHOS
++RefPtr<Gfx::Bitmap> WebContentView::ohos_visible_shared_bitmap() const
++{
++    return m_ohos_shared_image.capture_visible_bitmap(*const_cast<WebContentView*>(this));
++}
++#endif
++
+ Optional<QPixmap> WebContentView::tab_preview_pixmap(QSize const& maximum_size) const
+ {
+     auto paintable = current_paintable();
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -98,6 +98,7 @@
+ 
+ #ifdef AK_OS_OHOS
+     QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
++    virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const override;
+ #endif
+ 
+ #if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)

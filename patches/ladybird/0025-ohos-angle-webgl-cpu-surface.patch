@@ -1,0 +1,188 @@
+diff --git a/Services/Compositor/OpenGLContext.cpp b/Services/Compositor/OpenGLContext.cpp
+index 325022f9..c21a8109 100644
+--- a/Services/Compositor/OpenGLContext.cpp
++++ b/Services/Compositor/OpenGLContext.cpp
+@@ -31,6 +31,11 @@ extern "C" {
+ #    include <LibGfx/VulkanImage.h>
+ #endif
+ #include <Compositor/OpenGLContext.h>
++#ifdef AK_OS_OHOS
++#    include "ServiceContext.h"
++#    include "ServicePolicy.h"
++#    include <cstring>
++#endif
+ 
+ // Enable WebGL if we're on macOS and can use Metal, if Linux can use ANGLE's OpenGL backend for CPU-painting tests,
+ // if Windows can use ANGLE's Direct3D 11 backend, or if we can use shareable Vulkan images.
+@@ -40,6 +45,19 @@ extern "C" {
+ 
+ namespace Compositor {
+ 
++#if defined(AK_OS_OHOS) && defined(ENABLE_WEBGL)
++static void EGLAPIENTRY report_angle_error(EGLenum error, char const* command, EGLint, EGLLabelKHR, EGLLabelKHR, char const* message)
++{
++    auto bounded = [](char const* text) { return text ? StringView { text, strnlen(text, 768) } : "Unavailable"sv; };
++    Ladybird::OHOS::report_graphics_diagnostic(ByteString::formatted("ANGLE {}: {} (EGL {:#x})", bounded(command), bounded(message), error));
++}
++
++static void report_egl_failure(StringView operation)
++{
++    Ladybird::OHOS::report_graphics_diagnostic(ByteString::formatted("{} failed: EGL error {:#x}", operation, eglGetError()));
++}
++#endif
++
+ using namespace Compositing::WebGL;
+ 
+ struct OpenGLContext::Impl {
+@@ -120,11 +138,11 @@ void OpenGLContext::free_surface_resources()
+ }
+ 
+ #ifdef ENABLE_WEBGL
+-static EGLConfig get_egl_config(EGLDisplay display)
++static EGLConfig get_egl_config(EGLDisplay display, WebGLVersion webgl_version)
+ {
+     EGLint const config_attribs[] = {
+         EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
+-        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
++        EGL_RENDERABLE_TYPE, webgl_version == WebGLVersion::WebGL2 ? EGL_OPENGL_ES3_BIT_KHR : EGL_OPENGL_ES2_BIT,
+         EGL_RED_SIZE, 8,
+         EGL_GREEN_SIZE, 8,
+         EGL_BLUE_SIZE, 8,
+@@ -134,12 +152,14 @@ static EGLConfig get_egl_config(EGLDisplay display)
+         EGL_NONE
+     };
+ 
+-    EGLint number_of_configs;
+-    eglChooseConfig(display, config_attribs, NULL, 0, &number_of_configs);
++    EGLint number_of_configs = 0;
++    if (!eglChooseConfig(display, config_attribs, nullptr, 0, &number_of_configs) || number_of_configs <= 0)
++        return EGL_NO_CONFIG_KHR;
+ 
+     Vector<EGLConfig> configs;
+     configs.resize(number_of_configs);
+-    eglChooseConfig(display, config_attribs, configs.data(), number_of_configs, &number_of_configs);
++    if (!eglChooseConfig(display, config_attribs, configs.data(), number_of_configs, &number_of_configs))
++        return EGL_NO_CONFIG_KHR;
+     return number_of_configs > 0 ? configs[0] : EGL_NO_CONFIG_KHR;
+ }
+ #endif
+@@ -149,6 +169,11 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
+ #ifdef ENABLE_WEBGL
+ #    if defined(AK_OS_MACOS) || (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID))
+     bool use_cpu_painting_surface = !skia_backend_context;
++#    elif defined(AK_OS_OHOS)
++    if (!Ladybird::OHOS::LadybirdExperimentalWebGLEnabled())
++        return {};
++    // Native GLES renders offscreen; the existing CPU compositor consumes readback.
++    bool use_cpu_painting_surface = true;
+ #    elif defined(AK_OS_WINDOWS)
+     // FIXME: Share the drawing buffer with Skia's Direct3D 12 device (via an NT shared handle opened on ANGLE's
+     //        Direct3D 11 device) instead of reading it back to the CPU every frame.
+@@ -175,27 +200,44 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
+         EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE,
+         EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE,
+         EGL_PLATFORM_SURFACELESS_MESA,
++#    elif defined(AK_OS_OHOS)
++        EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
++        EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_DEVICE_TYPE_EGL_ANGLE,
+ #    elif defined(AK_OS_WINDOWS)
+         EGL_PLATFORM_ANGLE_TYPE_D3D11_ANGLE,
+ #    endif
+         EGL_NONE,
+     };
+ 
++#    ifdef AK_OS_OHOS
++    auto debug_control = reinterpret_cast<PFNEGLDEBUGMESSAGECONTROLKHRPROC>(eglGetProcAddress("eglDebugMessageControlKHR"));
++    if (debug_control)
++        debug_control(report_angle_error, nullptr);
++#    endif
+     auto display = eglGetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void*>(EGL_DEFAULT_DISPLAY), display_attributes);
+     if (display == EGL_NO_DISPLAY) {
+         dbgln("Failed to get EGL display");
++#    ifdef AK_OS_OHOS
++        report_egl_failure("eglGetPlatformDisplay"sv);
++#    endif
+         return {};
+     }
+ 
+     EGLint major, minor;
+     if (!eglInitialize(display, &major, &minor)) {
+         dbgln("Failed to initialize EGL");
++#    ifdef AK_OS_OHOS
++        report_egl_failure("eglInitialize"sv);
++#    endif
+         return {};
+     }
+ 
+-    auto* config = get_egl_config(display);
++    auto* config = get_egl_config(display, webgl_version);
+     if (config == EGL_NO_CONFIG_KHR) {
+         dbgln("Failed to find EGLConfig");
++#    ifdef AK_OS_OHOS
++        report_egl_failure("eglChooseConfig"sv);
++#    endif
+         return {};
+     }
+ 
+@@ -228,11 +270,43 @@ OwnPtr<OpenGLContext> OpenGLContext::create(RefPtr<Gfx::SkiaBackendContext> skia
+         EGL_NONE,
+         EGL_NONE,
+     };
++#    ifdef AK_OS_OHOS
++    if (!eglBindAPI(EGL_OPENGL_ES_API)) {
++        report_egl_failure("eglBindAPI"sv);
++        return {};
++    }
++#    endif
+     auto context = eglCreateContext(display, config, EGL_NO_CONTEXT, context_attributes);
+     if (context == EGL_NO_CONTEXT) {
+         dbgln("Failed to create EGL context");
++#    ifdef AK_OS_OHOS
++        report_egl_failure("eglCreateContext"sv);
++#    endif
++        return {};
++    }
++
++#    ifdef AK_OS_OHOS
++    if (!eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context)) {
++        report_egl_failure("eglMakeCurrent"sv);
++        eglDestroyContext(display, context);
+         return {};
+     }
++    if (webgl_version == WebGLVersion::WebGL2) {
++        GLint client_major = 0;
++        glGetIntegerv(GL_MAJOR_VERSION, &client_major);
++        auto error = glGetError();
++        if (error != GL_NO_ERROR || client_major < 3) {
++            Ladybird::OHOS::report_graphics_diagnostic(ByteString::formatted("WebGL2 GLES3 verification failed: major={}, error={:#x}", client_major, error));
++            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++            eglDestroyContext(display, context);
++            return {};
++        }
++    }
++    auto* renderer = reinterpret_cast<char const*>(glGetString(GL_RENDERER));
++    auto* version = reinterpret_cast<char const*>(glGetString(GL_VERSION));
++    Ladybird::OHOS::report_graphics_diagnostic(ByteString::formatted("WebGL{} context created; EGL {}.{}; renderer={}; version={}",
++        webgl_version == WebGLVersion::WebGL1 ? 1 : 2, major, minor, renderer ? renderer : "Unavailable", version ? version : "Unavailable"));
++#    endif
+ 
+ #    ifdef USE_VULKAN_DMABUF_IMAGES
+     PFNEGLQUERYDMABUFFORMATSEXTPROC pfn_egl_query_dma_buf_formats_ext = nullptr;
+@@ -571,7 +645,7 @@ void OpenGLContext::allocate_painting_surface_if_needed()
+ #        else
+     (void)allocate_vkimage_painting_surface();
+ #        endif
+-#    elif (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS)
++#    elif (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS) || defined(AK_OS_OHOS)
+     allocate_cpu_painting_surface();
+ #    endif
+     VERIFY(m_painting_surface);
+@@ -635,7 +709,7 @@ void OpenGLContext::present()
+ #    elif defined(USE_VULKAN_DMABUF_IMAGES)
+     // FIXME: CPU sync for now, but it would be better to export a fence and have Skia wait for it before reading from the surface
+     glFinish();
+-#    elif (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS)
++#    elif (defined(AK_OS_LINUX) && !defined(AK_OS_ANDROID)) || defined(AK_OS_WINDOWS) || defined(AK_OS_OHOS)
+     glFinish();
+ #    endif
+ 

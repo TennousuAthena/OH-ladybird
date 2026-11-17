@@ -1,0 +1,16 @@
+diff --git a/Configurations/50-ohos.conf b/Configurations/50-ohos.conf
+new file mode 100644
+index 0000000..700e9fc
+--- /dev/null
++++ b/Configurations/50-ohos.conf
+@@ -0,0 +1,10 @@
++# OHOS uses the AArch64 ELF/POSIX backend with the SDK musl runtime. HAP
++# libraries have unversioned names in the application's loader namespace.
++my %targets = (
++    "ohos-aarch64" => {
++        inherit_from     => [ "linux-aarch64" ],
++        CC               => "clang",
++        CXX              => "clang++",
++        shared_extension => ".so",
++    },
++);

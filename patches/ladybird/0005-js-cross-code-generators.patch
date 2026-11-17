@@ -1,0 +1,97 @@
+diff --git a/Libraries/LibJS/CMakeLists.txt b/Libraries/LibJS/CMakeLists.txt
+index 0e11e6d8..bdb7fb51 100644
+--- a/Libraries/LibJS/CMakeLists.txt
++++ b/Libraries/LibJS/CMakeLists.txt
+@@ -1,6 +1,7 @@
+ include(libjs_generators)
+ 
+ build_rust_binary(
++    HOST
+     MANIFEST_PATH Flap/Cargo.toml
+     CRATE_NAME flapc
+     BINARY_NAME generate-libjs-bytecode
+@@ -350,7 +351,13 @@ if (DEFINED FLAP_ARCH)
+ 
+     # Build-time offset generator: compiles a small C++ program that uses
+     # offsetof() to emit struct field offsets as DSL constants.
+-    add_executable(generate_interpreter_layout "${CMAKE_CURRENT_SOURCE_DIR}/Interpreter/GenerateLayout.cpp")
++    if(CMAKE_SYSTEM_NAME STREQUAL "OHOS" AND CMAKE_CROSSCOMPILING)
++        add_library(generate_interpreter_layout OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/Interpreter/GenerateLayout.cpp")
++        target_compile_definitions(generate_interpreter_layout PRIVATE OHOS_LAYOUT_EMIT_IR)
++        target_compile_options(generate_interpreter_layout PRIVATE -O2 -S -emit-llvm)
++    else()
++        add_executable(generate_interpreter_layout "${CMAKE_CURRENT_SOURCE_DIR}/Interpreter/GenerateLayout.cpp")
++    endif()
+     target_link_libraries(generate_interpreter_layout PRIVATE AK)
+     if (MSVC)
+         target_compile_definitions(generate_interpreter_layout PRIVATE _ALLOW_KEYWORD_MACROS)
+@@ -364,14 +371,31 @@ if (DEFINED FLAP_ARCH)
+     # NB: GenerateLayout.cpp does not depend on Op.h since opcode field
+     # offsets are computed from interpreter.flap by flapc directly.
+ 
+-    add_custom_command(
+-        OUTPUT "${INTERPRETER_LAYOUT_FILE}"
+-        COMMAND "$<TARGET_FILE:generate_interpreter_layout>" > "${INTERPRETER_LAYOUT_FILE}"
+-        DEPENDS generate_interpreter_layout
+-        COMMENT "Generating JS interpreter layout"
+-    )
++    if(CMAKE_SYSTEM_NAME STREQUAL "OHOS" AND CMAKE_CROSSCOMPILING)
++        if(NOT EXISTS "${OHOS_INTERPRETER_LAYOUT_GENERATOR}")
++            message(FATAL_ERROR "OHOS requires the target LLVM IR layout extractor")
++        endif()
++        find_package(Python3 REQUIRED COMPONENTS Interpreter)
++        add_custom_command(
++            OUTPUT "${INTERPRETER_LAYOUT_FILE}"
++            COMMAND "${Python3_EXECUTABLE}" "${OHOS_INTERPRETER_LAYOUT_GENERATOR}"
++                --input "$<TARGET_OBJECTS:generate_interpreter_layout>" --output "${INTERPRETER_LAYOUT_FILE}"
++            DEPENDS generate_interpreter_layout "$<TARGET_OBJECTS:generate_interpreter_layout>"
++                "${OHOS_INTERPRETER_LAYOUT_GENERATOR}"
++            COMMENT "Extracting JS interpreter layout from target OHOS LLVM IR"
++            COMMAND_EXPAND_LISTS VERBATIM
++        )
++    else()
++        add_custom_command(
++            OUTPUT "${INTERPRETER_LAYOUT_FILE}"
++            COMMAND "$<TARGET_FILE:generate_interpreter_layout>" > "${INTERPRETER_LAYOUT_FILE}"
++            DEPENDS generate_interpreter_layout
++            COMMENT "Generating JS interpreter layout"
++        )
++    endif()
+ 
+     build_rust_binary(
++        HOST
+         MANIFEST_PATH Flap/Cargo.toml
+         CRATE_NAME flapc
+         BINARY_NAME flapc
+diff --git a/Libraries/LibJS/Interpreter/GenerateLayout.cpp b/Libraries/LibJS/Interpreter/GenerateLayout.cpp
+index 473e3638..e995f393 100644
+--- a/Libraries/LibJS/Interpreter/GenerateLayout.cpp
++++ b/Libraries/LibJS/Interpreter/GenerateLayout.cpp
+@@ -33,6 +33,27 @@
+ #include <LibJS/Runtime/TypedArray.h>
+ #include <LibJS/Runtime/VM.h>
+ 
++#ifdef OHOS_LAYOUT_EMIT_IR
++// Compile these calls with the target's headers/ABI, then extract their
++// constant arguments from LLVM IR on the host. No target program is executed.
++extern "C" void ohos_layout_emit_string(char const*);
++extern "C" void ohos_layout_emit_value(char const*, u64);
++extern "C" void ohos_layout_emit_signed_value(char const*, i64);
++static void emit_layout_constant(char const* format)
++{
++    ohos_layout_emit_string(format);
++}
++template<typename T>
++static void emit_layout_constant(char const* format, T value)
++{
++    if constexpr (IsSigned<T>)
++        ohos_layout_emit_signed_value(format, static_cast<i64>(value));
++    else
++        ohos_layout_emit_value(format, static_cast<u64>(value));
++}
++#    define outln emit_layout_constant
++#endif
++
+ #define EMIT_OFFSET(name, type, member) \
+     outln("const " #name " = {}", offsetof(type, member))
+ 

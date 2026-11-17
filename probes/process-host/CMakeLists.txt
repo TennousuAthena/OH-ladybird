@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.25)
+project(OhosProcessHostRegression LANGUAGES CXX)
+enable_testing()
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(OHOS_SDK_ROOT "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony" CACHE PATH "SDK whose public declarations are used by the host fakes")
+set(sdk_headers "${OHOS_SDK_ROOT}/native/sysroot/usr/include")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk")
+# Use the real API declarations without replacing host libc/system headers.
+foreach(name AbilityKit IPCKit info native_window native_buffer)
+    file(CREATE_LINK "${sdk_headers}/${name}" "${CMAKE_CURRENT_BINARY_DIR}/sdk/${name}" SYMBOLIC)
+endforeach()
+get_filename_component(root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(OHOS_PROCESS_ADAPTER_SOURCE_DIR "${root}/platform/ohos" CACHE PATH "Adapter source snapshot under test")
+add_executable(process-regression main.cpp
+    "${OHOS_PROCESS_ADAPTER_SOURCE_DIR}/ChildProcessManager.cpp"
+    "${OHOS_PROCESS_ADAPTER_SOURCE_DIR}/NativeCompositorIpc.cpp"
+    "${root}/platform/ohos/ServicePolicy.cpp")
+target_include_directories(process-regression PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/sdk" "${root}/platform/ohos")
+target_compile_definitions(process-regression PRIVATE OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX)
+target_compile_options(process-regression PRIVATE -UNDEBUG -ffunction-sections -fdata-sections -Wno-unknown-attributes)
+if(APPLE)
+    target_link_options(process-regression PRIVATE -Wl,-dead_strip)
+else()
+    target_link_options(process-regression PRIVATE -Wl,--gc-sections)
+endif()
+add_test(NAME process-regression COMMAND process-regression)
+set_tests_properties(process-regression PROPERTIES TIMEOUT 10)

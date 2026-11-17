@@ -1,0 +1,19 @@
+--- a/Libraries/LibCore/System.cpp
++++ b/Libraries/LibCore/System.cpp
+@@ -931,8 +931,16 @@
+ 
+ bool is_socket(int fd)
+ {
++#if defined(AK_OS_OHOS)
++    // The sandbox may refuse inode metadata for a transferred descriptor.
++    // SO_TYPE asks the socket itself and cannot accept a regular file or pipe.
++    int type = 0;
++    socklen_t size = sizeof(type);
++    return ::getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0 && size == sizeof(type) && type > 0;
++#else
+     auto result = fstat(fd);
+     return !result.is_error() && S_ISSOCK(result.value().st_mode);
++#endif
+ }
+ 
+ ErrorOr<void> sleep_ms(u32 milliseconds)

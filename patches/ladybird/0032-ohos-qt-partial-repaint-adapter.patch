@@ -1,0 +1,116 @@
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index 171b6783..99ae38c3 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -161,7 +161,9 @@ WebContentView::WebContentView(QWidget* window, Optional<WebView::CanonicalTrave
+     initialize_tab(Web::HTML::VisibilityState::Hidden, traversable);
+ 
+     on_ready_to_paint = [this]() {
+-#ifdef LADYBIRD_QT_USE_RHI_WIDGET
++#ifdef AK_OS_OHOS
++        m_ohos_repaint.schedule_frame(*this, m_device_pixel_ratio);
++#elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+         schedule_frame_damage_repaint();
+ #else
+         schedule_repaint();
+@@ -835,6 +837,9 @@ Optional<WebContentView::Paintable> WebContentView::current_paintable() const
+ 
+ void WebContentView::schedule_repaint()
+ {
++#ifdef AK_OS_OHOS
++    m_ohos_repaint.request_full_repaint();
++#endif
+ #if defined(LADYBIRD_QT_USE_VULKAN_WINDOW)
+     schedule_vulkan_window_update();
+ #elif defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+@@ -871,7 +876,9 @@ void WebContentView::schedule_frame_damage_repaint()
+ 
+ void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage_rect)
+ {
+-#ifdef LADYBIRD_QT_USE_RHI_WIDGET
++#ifdef AK_OS_OHOS
++    m_ohos_repaint.accept_damage(damage_rect);
++#elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+     if (m_has_pending_frame_damage)
+         m_pending_frame_damage.unite(damage_rect);
+     else
+@@ -883,8 +890,13 @@ void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage
+ }
+ 
+ #if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+-void WebContentView::paintEvent(QPaintEvent*)
++void WebContentView::paintEvent(QPaintEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    auto observation = m_ohos_repaint.observe_paint(*this, *event);
++#else
++    (void)event;
++#endif
+     QPainter painter(this);
+     painter.scale(1 / m_device_pixel_ratio, 1 / m_device_pixel_ratio);
+ 
+@@ -1245,6 +1257,9 @@ void WebContentView::show_crash_report_review(CrashScreen screen)
+ void WebContentView::resizeEvent(QResizeEvent* event)
+ {
+     WebContentViewBase::resizeEvent(event);
++#ifdef AK_OS_OHOS
++    m_ohos_repaint.request_full_repaint();
++#endif
+ #ifdef LADYBIRD_QT_USE_IOSURFACE_LAYER
+     update_iosurface_layer_frame();
+ #endif
+@@ -1291,6 +1306,9 @@ void WebContentView::set_device_pixel_ratio(double device_pixel_ratio)
+ {
+     m_device_pixel_ratio = device_pixel_ratio;
+     update_viewport_size();
++#ifdef AK_OS_OHOS
++    schedule_repaint();
++#endif
+ #ifdef LADYBIRD_QT_USE_IOSURFACE_LAYER
+     present_current_paintable_as_layer_contents();
+ #endif
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index 0380768c..69321ade 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -28,6 +28,10 @@
+ #include <QUrl>
+ #include <QVariant>
+ 
++#ifdef AK_OS_OHOS
++#    include <OhosRepaintAdapter.h>
++#endif
++
+ #ifdef AK_OS_MACOS
+ #    define LADYBIRD_QT_USE_IOSURFACE_LAYER 1
+ #elif defined(USE_DIRECTX)
+@@ -82,12 +86,19 @@ class WebContentView final
+     : public WebContentViewBase
+     , public WebView::ViewImplementation {
+     Q_OBJECT
++#ifdef AK_OS_OHOS
++    Q_PROPERTY(QVariantMap ohosPaintMetrics READ ohos_paint_metrics)
++#endif
+ public:
+     AK_ALLOC_WITH_KMALLOC;
+ 
+     WebContentView(QWidget* window, Optional<WebView::CanonicalTraversable&> traversable = {}, WebContentViewInitialState initial_state = {});
+     virtual ~WebContentView() override;
+ 
++#ifdef AK_OS_OHOS
++    QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
++#endif
++
+ #if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+     virtual void paintEvent(QPaintEvent*) override;
+ #endif
+@@ -167,6 +178,9 @@ private:
+     void update_cursor(Gfx::Cursor cursor);
+     void apply_web_content_cursor(QCursor const&);
+     void schedule_repaint();
++#ifdef AK_OS_OHOS
++    OHLadybird::OhosRepaintAdapter m_ohos_repaint;
++#endif
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     void schedule_frame_damage_repaint();
+ #endif

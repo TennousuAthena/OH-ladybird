@@ -1,0 +1,19 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "ohos-arm64",
+      "displayName": "Independent OHOS full AK native probe",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../../build/ohos-ak-modern",
+      "toolchainFile": "${sourceDir}/../../cmake/ohos-arm64.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "OH_LADYBIRD_NATIVE_API": "26",
+        "OH_LADYBIRD_MODERN_CLANG_ROOT": "$env{OH_LADYBIRD_MODERN_CLANG_ROOT}"
+      }
+    }
+  ],
+  "buildPresets": [{ "name": "ohos-arm64", "configurePreset": "ohos-arm64", "jobs": 4 }]
+}

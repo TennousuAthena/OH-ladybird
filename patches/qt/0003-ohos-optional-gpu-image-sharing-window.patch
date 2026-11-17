@@ -1,0 +1,24 @@
+--- a/src/plugins/platforms/ohos/qohosplatformintegration.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformintegration.cpp
+@@ -211,6 +211,9 @@
+ QPlatformWindow *QOhosPlatformIntegration::createPlatformWindow(QWindow *window) const
+ {
+     auto __dbg = make_QCScopedDebug("QOhosPlatformIntegration::createPlatformWindow");
++    if (QCoreApplication::instance() && QCoreApplication::instance()->property("ohosGpuImageSharingEnabled").toBool()
++        && window->surfaceType() == QSurface::RasterSurface)
++        window->setSurfaceType(QSurface::OpenGLSurface);
+ 
+     static const QSet<QString> nativeDialogClass = {
+         QString::fromUtf8("QFileDialogClassWindow"),
+@@ -248,6 +251,11 @@
+ 
+ QPlatformBackingStore *QOhosPlatformIntegration::createPlatformBackingStore(QWindow *window) const
+ {
++    const bool imageSharing = QCoreApplication::instance()
++        && QCoreApplication::instance()->property("ohosGpuImageSharingEnabled").toBool();
++    window->setProperty("ohosGpuImageSharingGlBackingStore", imageSharing);
++    if (imageSharing && window->surfaceType() == QSurface::OpenGLSurface)
++        return makeGlOhosPlatformBackingStore(window).release();
+     std::unique_ptr<QPlatformBackingStore> result;
+     switch (window->surfaceType()) {
+ #if QT_DEPRECATED_SINCE(6, 11)

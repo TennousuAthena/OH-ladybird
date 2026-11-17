@@ -1,0 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 15ceebe..bd5c9d9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -178,6 +178,13 @@ elseif(BUILD_SHARED_LIBS AND WIN32)
+     set_target_properties(zlib PROPERTIES SUFFIX "1.dll")
+ endif()
+ 
++if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    # HAP libraries use unversioned names in the application namespace.
++    set_target_properties(zlib zlibstatic PROPERTIES OUTPUT_NAME z)
++    set_property(TARGET zlib PROPERTY VERSION)
++    set_property(TARGET zlib PROPERTY SOVERSION)
++endif()
++
+ if(NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL )
+     install(TARGETS zlib zlibstatic
+         RUNTIME DESTINATION "${INSTALL_BIN_DIR}"

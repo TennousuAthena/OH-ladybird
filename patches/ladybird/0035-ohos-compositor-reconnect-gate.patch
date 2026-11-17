@@ -1,0 +1,68 @@
+diff --git a/Libraries/LibWeb/Compositor/CompositorConnection.cpp b/Libraries/LibWeb/Compositor/CompositorConnection.cpp
+--- a/Libraries/LibWeb/Compositor/CompositorConnection.cpp
++++ b/Libraries/LibWeb/Compositor/CompositorConnection.cpp
+@@ -667,6 +667,10 @@
+ 
+ bool CompositorConnection::can_send_message_to_compositor() const
+ {
++#ifdef AK_OS_OHOS
++    if (m_reconnect_pending)
++        return false;
++#endif
+     return !m_has_lost_compositor && is_open();
+ }
+ 
+diff --git a/Libraries/LibWeb/Compositor/CompositorConnection.h b/Libraries/LibWeb/Compositor/CompositorConnection.h
+--- a/Libraries/LibWeb/Compositor/CompositorConnection.h
++++ b/Libraries/LibWeb/Compositor/CompositorConnection.h
+@@ -41,6 +41,10 @@
+ 
+ public:
+     explicit CompositorConnection(NonnullOwnPtr<IPC::Transport>);
++
++#ifdef AK_OS_OHOS
++    void set_reconnect_pending(bool pending) { m_reconnect_pending = pending; }
++#endif
+ 
+     void set_parent_context(Web::CompositorContextId, Optional<Web::CompositorContextId>);
+     void stop_presenting_to_client(Web::CompositorContextId);
+@@ -115,6 +119,9 @@
+     HashMap<Web::CompositorContextId, Compositing::PendingAsyncScrollUpdates> m_pending_async_scroll_updates;
+     u64 m_next_screenshot_request_id { 1 };
+     bool m_has_lost_compositor { false };
++#ifdef AK_OS_OHOS
++    bool m_reconnect_pending { false };
++#endif
+     // The media server whose presentation channel the Compositor holds; a replacement server needs a new channel.
+     Optional<u64> m_video_presentation_channel_media_client_generation;
+ };
+diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
+--- a/Services/WebContent/ConnectionFromClient.cpp
++++ b/Services/WebContent/ConnectionFromClient.cpp
+@@ -506,7 +506,15 @@
+ void ConnectionFromClient::connect_to_compositor_process(IPC::TransportHandle handle)
+ {
+     auto transport = MUST(handle.create_transport());
++#ifdef AK_OS_OHOS
++    bool reconnecting = !!m_compositor_connection;
++#endif
+     m_compositor_connection = adopt_ref(*new Web::Compositor::CompositorConnection(move(transport)));
++#ifdef AK_OS_OHOS
++    // The Browser recreates contexts on a separate IPC connection. Wait for
++    // its completion notification before publishing resources or frames.
++    m_compositor_connection->set_reconnect_pending(reconnecting);
++#endif
+     m_compositor_connection->on_mouse_event = [this](Web::PageId page_id, Web::MouseEvent event) {
+         mouse_event(page_id, move(event));
+     };
+@@ -528,6 +536,10 @@
+ 
+ void ConnectionFromClient::compositor_process_reconnected()
+ {
++#ifdef AK_OS_OHOS
++    if (m_compositor_connection)
++        m_compositor_connection->set_reconnect_pending(false);
++#endif
+     m_page_host->compositor_process_reconnected();
+ }
+ 

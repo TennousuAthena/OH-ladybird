@@ -1,0 +1,366 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 22,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "desktop-probe",
+      "displayName": "Qt Widgets host diagnostics (not Gate A)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/desktop-probe",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "ohos-qt-probe",
+      "displayName": "HarmonyOS arm64 Qt Widgets HAP",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/ohos-qt-probe",
+      "toolchainFile": "$env{OH_LADYBIRD_QT_OHOS_PREFIX}/lib/cmake/Qt6/qt.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "QT_HOST_PATH": "$env{OH_LADYBIRD_QT_HOST_PREFIX}",
+        "OHOS_ARCH": "arm64-v8a",
+        "OHOS_STL": "c++_shared",
+        "OH_LADYBIRD_COMPILE_API": "23",
+        "OH_LADYBIRD_TARGET_API": "23",
+        "OH_LADYBIRD_COMPATIBLE_API": "23"
+      }
+    },
+    {
+      "name": "ohos-toolchain-smoke",
+      "displayName": "HarmonyOS C++/Rust linkage smoke HAP",
+      "inherits": "ohos-qt-probe",
+      "binaryDir": "${sourceDir}/build/ohos-toolchain-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_TOOLCHAIN_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-ak-smoke",
+      "displayName": "HarmonyOS full Ladybird AK and Rust linkage smoke HAP",
+      "inherits": "ohos-toolchain-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-ak-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_AK_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-core-smoke",
+      "displayName": "HarmonyOS real Unicode/TextCodec/Core and Rust HAP",
+      "inherits": "ohos-toolchain-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-core-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_CORE_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-ipc-smoke",
+      "displayName": "HarmonyOS complete IPC/URL/Regex native HAP",
+      "inherits": "ohos-core-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-ipc-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_IPC_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-js-smoke",
+      "displayName": "HarmonyOS complete LibJS/GC/Crypto native HAP",
+      "inherits": "ohos-ipc-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-js-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_JS_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-gfx-smoke",
+      "displayName": "HarmonyOS complete LibGfx/Compress and Skia CPU HAP",
+      "inherits": "ohos-js-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-gfx-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_GFX_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-image-smoke",
+      "displayName": "HarmonyOS full LibImageDecoders/Rust JPEG XL HAP",
+      "inherits": "ohos-gfx-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-image-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_IMAGE_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-child-smoke",
+      "displayName": "HarmonyOS native child UID isolation and shared bitmap IPC HAP",
+      "inherits": "ohos-image-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-child-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_CHILD_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-child-parent-exit",
+      "displayName": "HarmonyOS diagnostic parent exit and native child cleanup",
+      "inherits": "ohos-child-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-child-parent-exit",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_PARENT_EXIT_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-web-smoke",
+      "displayName": "HarmonyOS database/XML/HTTPS/Wasm/media foundation HAP",
+      "inherits": "ohos-child-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-web-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_WEB_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-page-smoke",
+      "displayName": "HarmonyOS complete LibWeb HTML/CSS/JS/layout/CPU page HAP",
+      "inherits": "ohos-web-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-page-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_PAGE_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-service-smoke",
+      "displayName": "HarmonyOS original ImageDecoder native service IPC/lifecycle HAP",
+      "inherits": "ohos-page-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-service-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_SERVICE_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-resource-smoke",
+      "inherits": "ohos-service-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-resource-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_RESOURCE_PROBE": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser",
+      "inherits": "ohos-resource-smoke",
+      "binaryDir": "${sourceDir}/build/ohos-browser",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser-smoke",
+      "inherits": "ohos-browser",
+      "binaryDir": "${sourceDir}/build/ohos-browser-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_BROWSER_SMOKE": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser-webgl",
+      "inherits": "ohos-browser",
+      "binaryDir": "${sourceDir}/build/ohos-browser-webgl",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_WEBGL": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser-webgl-smoke",
+      "inherits": "ohos-browser-webgl",
+      "binaryDir": "${sourceDir}/build/ohos-browser-webgl-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_WEBGL_SMOKE": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser-webgl-shared",
+      "inherits": "ohos-browser-webgl",
+      "binaryDir": "${sourceDir}/build/ohos-browser-webgl-shared",
+      "cacheVariables": {
+        "OH_LADYBIRD_WEBGL_COMPOSITOR_SHARED_SANDBOX": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser-webgl-shared-smoke",
+      "inherits": "ohos-browser-webgl-shared",
+      "binaryDir": "${sourceDir}/build/ohos-browser-webgl-shared-smoke",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_WEBGL_SMOKE": "ON"
+      }
+    },
+    {
+      "name": "ohos-browser-webgl-shared-gpu",
+      "inherits": "ohos-browser-webgl-shared",
+      "binaryDir": "${sourceDir}/build/ohos-browser-webgl-shared-gpu",
+      "cacheVariables": {
+        "OH_LADYBIRD_ENABLE_PAGE_GPU": "ON",
+        "OHOS_SKIA_PREFIX": "${sourceDir}/.local/skia-ohos-148-gles"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "desktop-probe",
+      "configurePreset": "desktop-probe"
+    },
+    {
+      "name": "ohos-qt-probe",
+      "configurePreset": "ohos-qt-probe",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-toolchain-smoke",
+      "configurePreset": "ohos-toolchain-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-ak-smoke",
+      "configurePreset": "ohos-ak-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-core-smoke",
+      "configurePreset": "ohos-core-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-ipc-smoke",
+      "configurePreset": "ohos-ipc-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-js-smoke",
+      "configurePreset": "ohos-js-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-gfx-smoke",
+      "configurePreset": "ohos-gfx-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-image-smoke",
+      "configurePreset": "ohos-image-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-child-smoke",
+      "configurePreset": "ohos-child-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-child-parent-exit",
+      "configurePreset": "ohos-child-parent-exit",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-web-smoke",
+      "configurePreset": "ohos-web-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-page-smoke",
+      "configurePreset": "ohos-page-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-service-smoke",
+      "configurePreset": "ohos-service-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-resource-smoke",
+      "configurePreset": "ohos-resource-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-browser",
+      "configurePreset": "ohos-browser",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-browser-smoke",
+      "configurePreset": "ohos-browser-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ]
+    },
+    {
+      "name": "ohos-browser-webgl",
+      "configurePreset": "ohos-browser-webgl",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ],
+      "jobs": 4
+    },
+    {
+      "name": "ohos-browser-webgl-smoke",
+      "configurePreset": "ohos-browser-webgl-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ],
+      "jobs": 4
+    },
+    {
+      "name": "ohos-browser-webgl-shared",
+      "configurePreset": "ohos-browser-webgl-shared",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ],
+      "jobs": 4
+    },
+    {
+      "name": "ohos-browser-webgl-shared-smoke",
+      "configurePreset": "ohos-browser-webgl-shared-smoke",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ],
+      "jobs": 4
+    },
+    {
+      "name": "ohos-browser-webgl-shared-gpu",
+      "configurePreset": "ohos-browser-webgl-shared-gpu",
+      "targets": [
+        "qt_widgets_probe_make_hap"
+      ],
+      "jobs": 4
+    }
+  ]
+}

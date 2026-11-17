@@ -1,0 +1,10 @@
+{
+    global: *;
+    local:
+        _R*;
+        _ZN*17h????????????????E;
+        __rust_*;
+        __rg_*;
+        __rdl_*;
+        rust_eh_personality;
+};

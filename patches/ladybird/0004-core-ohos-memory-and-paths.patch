@@ -1,0 +1,239 @@
+diff --git a/Libraries/LibCore/AnonymousBuffer.cpp b/Libraries/LibCore/AnonymousBuffer.cpp
+index 4e423bea..31bc8eb7 100644
+--- a/Libraries/LibCore/AnonymousBuffer.cpp
++++ b/Libraries/LibCore/AnonymousBuffer.cpp
+@@ -110,8 +110,28 @@ ErrorOr<void> AnonymousBuffer::validate_backing_size() const
+     if (!is_valid())
+         return Error::from_string_literal("Cannot validate the backing store of an invalid anonymous buffer");
+ 
+-    auto file_status = TRY(Core::System::fstat(fd()));
+-    if (file_status.st_size < 0 || static_cast<u64>(file_status.st_size) < size())
++    auto file_status = Core::System::fstat(fd());
++    off_t backing_size;
++#ifdef AK_OS_OHOS
++    // The HAP domain can map and seal its memfd while fstat returns EACCES.
++    // AnonymousBuffer uses mappings and positional IO, so it does not depend on
++    // a shared file offset. Query the real extent with lseek and restore it.
++    if (file_status.is_error() && file_status.error().code() == EACCES) {
++        auto previous_offset = ::lseek(fd(), 0, SEEK_CUR);
++        if (previous_offset < 0)
++            return Error::from_errno(errno);
++        backing_size = ::lseek(fd(), 0, SEEK_END);
++        auto saved_errno = errno;
++        if (::lseek(fd(), previous_offset, SEEK_SET) < 0)
++            return Error::from_errno(errno);
++        if (backing_size < 0)
++            return Error::from_errno(saved_errno);
++    } else
++#endif
++    {
++        backing_size = TRY(file_status).st_size;
++    }
++    if (backing_size < 0 || static_cast<u64>(backing_size) < size())
+         return Error::from_string_literal("Anonymous buffer is smaller than its claimed size");
+     return {};
+ }
+diff --git a/Libraries/LibCore/Environment.cpp b/Libraries/LibCore/Environment.cpp
+index 38971f21..d2a4cb79 100644
+--- a/Libraries/LibCore/Environment.cpp
++++ b/Libraries/LibCore/Environment.cpp
+@@ -10,6 +10,11 @@
+ 
+ #include "Environment.h"
+ #include <AK/ByteString.h>
++#ifdef AK_OS_OHOS
++#    include <elf.h>
++#    include <sys/auxv.h>
++#    include <unistd.h>
++#endif
+ 
+ #if defined(AK_OS_MACOS) || defined(AK_OS_IOS)
+ #    include <crt_externs.h>
+@@ -94,8 +99,17 @@ Optional<StringView> get(StringView name, [[maybe_unused]] SecureOnly secure)
+     builder.append('\0');
+     // Note the explicit null terminators above.
+ 
++    // OHOS exposes the secure-execution auxiliary vector, but not secure_getenv.
++#if defined(AK_OS_OHOS)
++    if (secure == SecureOnly::Yes) {
++        errno = 0;
++        auto secure_execution = getauxval(AT_SECURE);
++        if (errno != 0 || secure_execution != 0 || getuid() != geteuid() || getgid() != getegid())
++            return {};
++    }
++    char* result = ::getenv(builder.string_view().characters_without_null_termination());
+     // FreeBSD < 14, Android, generic BSDs, and Windows do not support secure_getenv.
+-#if (defined(__FreeBSD__) && __FreeBSD__ >= 14) || (!defined(AK_OS_BSD_GENERIC) && !defined(AK_OS_ANDROID) && !defined(AK_OS_WINDOWS))
++#elif (defined(__FreeBSD__) && __FreeBSD__ >= 14) || (!defined(AK_OS_BSD_GENERIC) && !defined(AK_OS_ANDROID) && !defined(AK_OS_WINDOWS))
+     char* result;
+     if (secure == SecureOnly::Yes) {
+         result = ::secure_getenv(builder.string_view().characters_without_null_termination());
+diff --git a/Libraries/LibCore/Futex.cpp b/Libraries/LibCore/Futex.cpp
+index d39197d7..4a526491 100644
+--- a/Libraries/LibCore/Futex.cpp
++++ b/Libraries/LibCore/Futex.cpp
+@@ -16,7 +16,7 @@
+ #if defined(AK_OS_MACOS)
+ #    include <os/os_sync_wait_on_address.h>
+ #    include <unistd.h>
+-#elif defined(AK_OS_LINUX)
++#elif defined(AK_OS_OHOS) || defined(AK_OS_LINUX)
+ #    include <linux/futex.h>
+ #    include <sys/syscall.h>
+ #    include <time.h>
+@@ -164,7 +164,7 @@ size_t atomic_notify(void* address, size_t size, size_t max_count)
+     return 0;
+ }
+ 
+-#elif defined(AK_OS_LINUX)
++#elif defined(AK_OS_OHOS) || defined(AK_OS_LINUX)
+ 
+ AtomicWaitResult atomic_wait(void* address, u64 expected, size_t size, Optional<AK::Duration> timeout)
+ {
+diff --git a/Libraries/LibCore/StandardPaths.cpp b/Libraries/LibCore/StandardPaths.cpp
+index 9b6c68c5..fbeeba93 100644
+--- a/Libraries/LibCore/StandardPaths.cpp
++++ b/Libraries/LibCore/StandardPaths.cpp
+@@ -15,6 +15,9 @@
+ #include <LibCore/StandardPaths.h>
+ #include <LibCore/System.h>
+ #include <stdlib.h>
++#ifdef AK_OS_OHOS
++#    include <AbilityKit/ability_runtime/application_context.h>
++#endif
+ 
+ #if !defined(AK_OS_WINDOWS)
+ #    include <pwd.h>
+@@ -23,6 +26,18 @@
+ 
+ namespace Core {
+ 
++#ifdef AK_OS_OHOS
++static ByteString ohos_directory(AbilityRuntime_ErrorCode (*query)(char*, int32_t, int32_t*))
++{
++    char path[4096];
++    int32_t length = 0;
++    VERIFY(query(path, sizeof(path), &length) == ABILITY_RUNTIME_ERROR_CODE_NO_ERROR);
++    VERIFY(length > 0 && static_cast<size_t>(length) < sizeof(path));
++    VERIFY(path[0] == '/');
++    return ByteString { path, static_cast<size_t>(length) };
++}
++#endif
++
+ static Optional<StringView> get_environment_if_not_empty(StringView name)
+ {
+     auto maybe_value = Core::Environment::get(name);
+@@ -33,6 +48,9 @@ static Optional<StringView> get_environment_if_not_empty(StringView name)
+ 
+ ByteString StandardPaths::home_directory()
+ {
++#ifdef AK_OS_OHOS
++    return ohos_directory(OH_AbilityRuntime_ApplicationContextGetFilesDir);
++#endif
+ #if defined(AK_OS_WINDOWS)
+     ByteString path = getenv("USERPROFILE");
+ #else
+@@ -130,6 +148,9 @@ ByteString StandardPaths::videos_directory()
+ 
+ ByteString StandardPaths::cache_directory()
+ {
++#ifdef AK_OS_OHOS
++    return ohos_directory(OH_AbilityRuntime_ApplicationContextGetCacheDir);
++#endif
+ #if defined(AK_OS_WINDOWS) || defined(AK_OS_HAIKU)
+     return user_data_directory();
+ #else
+@@ -151,6 +172,9 @@ ByteString StandardPaths::cache_directory()
+ 
+ ByteString StandardPaths::config_directory()
+ {
++#ifdef AK_OS_OHOS
++    return ohos_directory(OH_AbilityRuntime_ApplicationContextGetPreferencesDir);
++#endif
+     StringBuilder builder;
+ #ifdef AK_OS_WINDOWS
+     if (auto appdata = get_environment_if_not_empty("APPDATA"sv); appdata.has_value())
+@@ -175,6 +199,9 @@ ByteString StandardPaths::config_directory()
+ 
+ ByteString StandardPaths::user_data_directory()
+ {
++#ifdef AK_OS_OHOS
++    return ohos_directory(OH_AbilityRuntime_ApplicationContextGetFilesDir);
++#endif
+ #ifdef AK_OS_WINDOWS
+     return ByteString::formatted("{}/Ladybird"sv, getenv("LOCALAPPDATA"));
+ #endif
+@@ -198,6 +225,9 @@ ByteString StandardPaths::user_data_directory()
+ 
+ Vector<ByteString> StandardPaths::system_data_directories()
+ {
++#ifdef AK_OS_OHOS
++    return { ohos_directory(OH_AbilityRuntime_ApplicationContextGetBundleCodeDir) };
++#endif
+ #ifdef AK_OS_WINDOWS
+     dbgln("Core::StandardPaths::system_data_directories() is not implemented");
+     VERIFY_NOT_REACHED();
+@@ -219,7 +249,19 @@ ErrorOr<ByteString> StandardPaths::runtime_directory()
+ 
+     StringBuilder builder;
+ 
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_OHOS)
++    builder.append(tempfile_directory());
++    builder.append("/runtime"sv);
++    auto existing = System::stat(builder.string_view());
++    if (existing.is_error()) {
++        if (existing.error().code() != ENOENT)
++            return existing.release_error();
++        TRY(System::mkdir(builder.string_view(), 0700));
++    } else if (!S_ISDIR(existing.value().st_mode) || (existing.value().st_mode & 0777) != 0700
++        || existing.value().st_uid != getuid()) {
++        return Error::from_errno(EACCES);
++    }
++#elif defined(AK_OS_MACOS)
+     builder.append(home_directory());
+     builder.append("/Library/Application Support"sv);
+ #elif defined(AK_OS_HAIKU)
+@@ -249,6 +291,9 @@ ErrorOr<ByteString> StandardPaths::runtime_directory()
+ 
+ ByteString StandardPaths::tempfile_directory()
+ {
++#ifdef AK_OS_OHOS
++    return ohos_directory(OH_AbilityRuntime_ApplicationContextGetTempDir);
++#endif
+ #if defined(AK_OS_WINDOWS)
+     return getenv("TEMP");
+ #else
+diff --git a/Libraries/LibCore/System.cpp b/Libraries/LibCore/System.cpp
+index 878ef9f8..4249a9e2 100644
+--- a/Libraries/LibCore/System.cpp
++++ b/Libraries/LibCore/System.cpp
+@@ -226,7 +226,7 @@ ErrorOr<void> release_address_space(void* address, size_t size)
+ ErrorOr<int> anon_create([[maybe_unused]] size_t size, [[maybe_unused]] int options, [[maybe_unused]] AllowSealing allow_sealing)
+ {
+     int fd = -1;
+-#if defined(AK_OS_LINUX) || defined(AK_OS_FREEBSD)
++#if defined(AK_OS_OHOS) || defined(AK_OS_LINUX) || defined(AK_OS_FREEBSD)
+     auto linux_options = ((options & O_CLOEXEC) > 0) ? MFD_CLOEXEC : 0;
+ #    ifdef MFD_ALLOW_SEALING
+     if (allow_sealing == AllowSealing::Yes)
+@@ -277,7 +277,7 @@ ErrorOr<int> anon_create([[maybe_unused]] size_t size, [[maybe_unused]] int opti
+     //        accepted, but the fd stays resizable (ftruncate remains possible). SAB backing relies on this seal to stop
+     //        a transferred fd from being shrunk under a peer. POSIX shared memory has no equivalent seal — so a macOS
+     //        equivalent would require implementing backing of the block with a Mach memory entry instead of an shm fd.
+-#if defined(AK_OS_LINUX)
++#if defined(AK_OS_OHOS) || defined(AK_OS_LINUX)
+     // Seal a fixed-size shared fd against resizing: A peer process holding the transferred fd must not be able to
+     // ftruncate it smaller, and SIGBUS siblings that touch the now-missing pages. Writes stay allowed on purpose (no
+     // F_SEAL_WRITE); the shared memory must remain writable. F_SEAL_SEAL is deliberately NOT set: it would block any
+@@ -890,6 +890,10 @@ ErrorOr<ByteString> current_executable_path()
+     if (sizeof(info.name) > sizeof(path))
+         return Error::from_errno(ENAMETOOLONG);
+     strlcpy(path, info.name, sizeof(path) - 1);
++#elif defined(AK_OS_OHOS)
++    // OHOS HAP entries are libraries. Browser helper dispatch must use Native
++    // Child Process entries rather than the appspawn executable's pathname.
++    return Error::from_errno(ENOTSUP);
+ #else
+ #    warning "Not sure how to get current_executable_path on this platform!"
+     // GetModuleFileName on Windows, unsure about OpenBSD.

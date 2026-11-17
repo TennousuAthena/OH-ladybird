@@ -1,0 +1,119 @@
+{
+  "zlib": {
+    "version": "1.3.1",
+    "tag": "v1.3.1",
+    "repository": "https://github.com/madler/zlib.git",
+    "revision": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  "brotli": {
+    "version": "1.2.0",
+    "tag": "v1.2.0",
+    "repository": "https://github.com/google/brotli.git",
+    "revision": "028fb5a23661f123017c060daa546b55cf4bde29",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  "freetype": {
+    "version": "2.13.3",
+    "tag": "VER-2-13-3",
+    "repository": "https://github.com/freetype/freetype.git",
+    "revision": "42608f77f20749dd6ddc9e0536788eaad70ea4b5",
+    "licenseFiles": [
+      "LICENSE.TXT",
+      "docs/FTL.TXT",
+      "docs/GPLv2.TXT"
+    ]
+  },
+  "harfbuzz": {
+    "version": "10.2.0",
+    "tag": "10.2.0",
+    "repository": "https://github.com/harfbuzz/harfbuzz.git",
+    "revision": "7b27c8edd46c674e01dd226fa9e1aa7549f5c436",
+    "licenseFiles": [
+      "COPYING"
+    ]
+  },
+  "libpng": {
+    "version": "1.6.58",
+    "tag": "v1.6.58",
+    "repository": "https://github.com/pnggroup/libpng.git",
+    "revision": "3061454d980de7d53608f594194cfac722721d2a",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "apngPatchSha512": "95a6f5bb7148b5c48dccd73811d7bcf9752a631a7bb4f4856670a7da12a7159581ac1bce1749318343794e0f5cb86972711ba2ec0f523c168f0991fa940687d5"
+  },
+  "libjpeg-turbo": {
+    "version": "3.2.0",
+    "tag": "3.2.0",
+    "repository": "https://github.com/libjpeg-turbo/libjpeg-turbo.git",
+    "revision": "c85e6b905bf237038faa936dab160ebfc5da0344",
+    "licenseFiles": [
+      "LICENSE.md",
+      "README.ijg"
+    ]
+  },
+  "woff2": {
+    "version": "1.0.2",
+    "tag": "v1.0.2",
+    "repository": "https://github.com/google/woff2.git",
+    "revision": "1bccf208bca986e53a647dfe4811322adb06ecf8",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  "skia": {
+    "version": "148",
+    "repository": "https://github.com/google/skia.git",
+    "revision": "e7c90ecca9444fe09598f1630ab7cee2c0ee027a",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "vcpkgBaseline": "7f3781e19cc7d4e4882a4caec01668c6f7b5c163",
+    "gnRevision": "b2afae122eeb6ce09c52d63f67dc53fc517dbdc8",
+    "gnSha256": "76c4542d5ad22fc944a5d50f4db5f2ad2ff3792ac48afb08d4415f0da41ce570",
+    "portfileSha256": "55680c95678651ec4a2110544b4dc8c5378ac4ca5b9909751dd69c1fb3f20e79"
+  },
+  "libwebp": {
+    "version": "1.6.0",
+    "tag": "v1.6.0",
+    "repository": "https://github.com/webmproject/libwebp.git",
+    "revision": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
+    "licenseFiles": [
+      "COPYING",
+      "PATENTS"
+    ]
+  },
+  "libavif": {
+    "version": "1.4.2",
+    "tag": "v1.4.2",
+    "repository": "https://github.com/AOMediaCodec/libavif.git",
+    "revision": "c5240fc79fe5c2407e10afd35f5505ef6333ea49",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  "dav1d": {
+    "version": "1.5.3",
+    "tag": "1.5.3",
+    "repository": "https://github.com/videolan/dav1d.git",
+    "revision": "b546257f770768b2c88258c533da38b91a06f737",
+    "licenseFiles": [
+      "COPYING",
+      "src/ext/x86/x86inc.asm"
+    ]
+  },
+  "wuffs": {
+    "version": "0.3.4",
+    "tag": "v0.3.4",
+    "repository": "https://github.com/google/wuffs-mirror-release-c.git",
+    "revision": "50869df0ea703b4f41b238bfe26aec6ec9c86889",
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  }
+}

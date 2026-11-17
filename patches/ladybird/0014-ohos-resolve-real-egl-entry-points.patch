@@ -1,0 +1,37 @@
+diff --git a/Meta/Generators/generate_libweb_webgl_functions.py b/Meta/Generators/generate_libweb_webgl_functions.py
+index 5cebbfca..d7517f4f 100644
+--- a/Meta/Generators/generate_libweb_webgl_functions.py
++++ b/Meta/Generators/generate_libweb_webgl_functions.py
+@@ -61,6 +61,10 @@ extern "C" {
+ #include <GLES3/gl3.h>
+ 
+ #include <LibCompositing/WebGL/GLFunctions.h>
++#if defined(AK_OS_OHOS)
++#    include <AK/Assertions.h>
++#    include <EGL/egl.h>
++#endif
+ 
+ namespace Compositing::WebGL {
+ """)
+@@ -72,10 +76,21 @@ namespace Compositing::WebGL {
+         call = f"::{function['name']}({forwarded_args})"
+         if function["return"] != "void":
+             call = "return " + call
++        dynamic_call = f"entry({forwarded_args})"
++        if function["return"] != "void":
++            dynamic_call = "return " + dynamic_call
+         out.write(f"""
+ {method_signature(function, "GLFunctions::")}
+ {{
++#if defined(AK_OS_OHOS)
++    // An extension entry point is provided only by the actual EGL driver.
++    // Never link an ANGLE-only symbol against the system GLES library.
++    auto entry = reinterpret_cast<decltype(&::{function['name']})>(eglGetProcAddress("{function['name']}"));
++    VERIFY(entry);
++    {dynamic_call};
++#else
+     {call};
++#endif
+ }}
+ """)
+ 

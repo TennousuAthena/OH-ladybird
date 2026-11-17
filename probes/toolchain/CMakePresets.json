@@ -1,0 +1,15 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "ohos-arm64",
+      "displayName": "Independent OHOS C++/Rust native probe",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../../build/ohos-toolchain-probe",
+      "toolchainFile": "${sourceDir}/../../cmake/ohos-arm64.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "OH_LADYBIRD_NATIVE_API": "26" }
+    }
+  ],
+  "buildPresets": [{ "name": "ohos-arm64", "configurePreset": "ohos-arm64" }]
+}

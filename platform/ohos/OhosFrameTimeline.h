@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+#include <cstdint>
+
+namespace Ladybird::OHOS {
+// Explicit diagnostics only. CLOCK_MONOTONIC is shared across these processes.
+extern "C" __attribute__((visibility("default"))) bool LadybirdConfigureFrameTimeline(bool, uint64_t warmup_end_ns);
+extern "C" __attribute__((visibility("default"))) bool LadybirdFrameTimelineEnabled();
+extern "C" __attribute__((visibility("default"))) uint64_t LadybirdFrameTimelineWarmupEnd();
+extern "C" __attribute__((visibility("default"))) uint64_t LadybirdFrameTimelineNow();
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineRegister(void const*, uint64_t context, int bitmap, uint64_t begin_ns);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineSubmitted(void const*);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelinePublish(void const*);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineDiscard(void const*);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineNewCompositor(int pid);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineResetReceipts();
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap);
+extern "C" __attribute__((visibility("default"))) uint64_t LadybirdFrameTimelineToken(uint64_t context, int bitmap);
+// Stages: 1 receipt, 2/3 Qt paint, 4 flush request, 5 surface begin,
+// 6/7 copy (aux = bytes), 8 native flush callback, 9 surface return,
+// 10 paint superseded, 11 queued surface superseded, 12 surface skipped.
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineEvent(uint64_t token, int stage, uint64_t ns, uint64_t aux, int status);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineIngest(int pid, char const*);
+extern "C" __attribute__((visibility("default"))) char const* LadybirdFrameTimelineDump();
+}

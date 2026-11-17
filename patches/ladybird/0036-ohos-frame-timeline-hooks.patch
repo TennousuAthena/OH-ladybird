@@ -1,0 +1,136 @@
+diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
+--- a/Services/Compositor/CompositorState.cpp
++++ b/Services/Compositor/CompositorState.cpp
+@@ -9,6 +9,9 @@
+ #include <AK/StdLibExtras.h>
+ #include <Compositor/CanvasHost.h>
+ #include <Compositor/CompositorState.h>
++#ifdef AK_OS_OHOS
++#    include <OhosFrameTimeline.h>
++#endif
+ #ifdef OHOS_SKIA_GLES
+ #    include <OhosPagePaintTiming.h>
+ #endif
+@@ -776,6 +779,9 @@
+ 
+ void CompositorState::present_frame(Web::CompositorContextId context_id, ContextState& context, ContextState::PendingFrame pending_frame)
+ {
++#ifdef AK_OS_OHOS
++    auto trace_begin_ns = Ladybird::OHOS::LadybirdFrameTimelineNow();
++#endif
+ #ifdef OHOS_SKIA_GLES
+     Ladybird::OHOS::PagePaintTiming painting_timing;
+ #endif
+@@ -789,6 +795,9 @@
+ #endif
+     m_pending_async_presents.append(context_id, pending_frame.viewport_rect, prepared_frame->damage_rect, prepared_frame->bitmap_id);
+     auto* pending_present = &m_pending_async_presents.last();
++#ifdef AK_OS_OHOS
++    Ladybird::OHOS::LadybirdFrameTimelineRegister(pending_present, context_id.value(), prepared_frame->bitmap_id, trace_begin_ns);
++#endif
+ 
+     auto& event_loop = Core::EventLoop::current();
+     auto self = NonnullRefPtr { *this };
+@@ -801,6 +810,9 @@
+     painting_timing.did_submit_frame();
+ #endif
+     context.did_submit_prepared_frame(pending_frame.viewport_rect);
++#ifdef AK_OS_OHOS
++    Ladybird::OHOS::LadybirdFrameTimelineSubmitted(pending_present);
++#endif
+     schedule_gpu_completion_check();
+ }
+ 
+@@ -979,6 +991,9 @@
+ 
+ void CompositorState::did_finish_async_present(PendingAsyncPresent& pending_present)
+ {
++#ifdef AK_OS_OHOS
++    auto* trace_identity = &pending_present;
++#endif
+     auto pending_present_iterator = m_pending_async_presents.begin();
+     for (; pending_present_iterator != m_pending_async_presents.end(); ++pending_present_iterator) {
+         if (&*pending_present_iterator == &pending_present)
+@@ -995,8 +1010,12 @@
+     if (m_pending_async_presents.is_empty() && m_gpu_completion_timer)
+         m_gpu_completion_timer->stop();
+ 
+-    if (was_cancelled)
+-        return;
++    if (was_cancelled) {
++#ifdef AK_OS_OHOS
++        Ladybird::OHOS::LadybirdFrameTimelineDiscard(trace_identity);
++#endif
++        return;
++    }
+ 
+     auto* context = context_if_present(context_id);
+     VERIFY(context);
+@@ -1004,7 +1023,14 @@
+     context->did_finish_gpu_present(bitmap_id);
+     if (context->presents_to_client()) {
+         VERIFY(m_client);
++#ifdef AK_OS_OHOS
++        Ladybird::OHOS::LadybirdFrameTimelinePublish(trace_identity);
++#endif
+         m_client->did_present_frame(context_id, viewport_rect, damage_rect, bitmap_id);
++    } else {
++#ifdef AK_OS_OHOS
++        Ladybird::OHOS::LadybirdFrameTimelineDiscard(trace_identity);
++#endif
+     }
+     resize_backing_stores_if_needed(context_id, *context);
+     if (auto parent_context_id = context->parent_context_id(); parent_context_id.has_value()) {
+diff --git a/Libraries/LibWebView/CompositorClient.cpp b/Libraries/LibWebView/CompositorClient.cpp
+--- a/Libraries/LibWebView/CompositorClient.cpp
++++ b/Libraries/LibWebView/CompositorClient.cpp
+@@ -5,6 +5,9 @@
+  */
+ 
+ #include <LibWebView/CompositorClient.h>
++#ifdef AK_OS_OHOS
++#    include <OhosFrameTimeline.h>
++#endif
+ 
+ #include <LibCore/EventLoop.h>
+ #include <LibWebView/Application.h>
+@@ -16,6 +19,9 @@
+ CompositorClient::CompositorClient(NonnullOwnPtr<IPC::Transport> transport)
+     : IPC::ConnectionToServer<CompositorControlClientEndpoint, CompositorControlServerEndpoint>(*this, move(transport))
+ {
++#ifdef AK_OS_OHOS
++    Ladybird::OHOS::LadybirdFrameTimelineResetReceipts();
++#endif
+ }
+ 
+ void CompositorClient::die()
+@@ -47,6 +53,9 @@
+ 
+ void CompositorClient::did_present_frame(Web::CompositorContextId context_id, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id)
+ {
++#ifdef AK_OS_OHOS
++    Ladybird::OHOS::LadybirdFrameTimelineReceipt(context_id.value(), bitmap_id);
++#endif
+     auto web_content_client = WebContentClient::client_for_compositor_context_id(context_id);
+     if (web_content_client.has_value()) {
+         auto page_id = web_content_client->page_id_for_compositor_context_id(context_id);
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -874,10 +874,13 @@
+ }
+ #endif
+ 
+-void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage_rect)
+-{
++void WebContentView::did_accept_presented_backing_store(i32 bitmap_id, Gfx::IntRect damage_rect)
++{
++#ifndef AK_OS_OHOS
++    (void)bitmap_id;
++#endif
+ #ifdef AK_OS_OHOS
+-    m_ohos_repaint.accept_damage(damage_rect);
++    m_ohos_repaint.accept_damage(damage_rect, page().compositor_context_id().value(), bitmap_id);
+ #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+     if (m_has_pending_frame_damage)
+         m_pending_frame_damage.unite(damage_rect);

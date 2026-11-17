@@ -1,0 +1,16 @@
+diff --git a/Libraries/LibGfx/Font/FontDatabase.cpp b/Libraries/LibGfx/Font/FontDatabase.cpp
+index 0758cf73..d59cce4d 100644
+--- a/Libraries/LibGfx/Font/FontDatabase.cpp
++++ b/Libraries/LibGfx/Font/FontDatabase.cpp
+@@ -133,6 +133,11 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
+         TRY(String::formatted("{}/Library/Fonts"sv, Core::StandardPaths::home_directory())),
+     } };
+ 
++#    elif defined(AK_OS_OHOS)
++    return Vector<String> { {
++        "/system/fonts"_string,
++    } };
++
+ #    elif defined(AK_OS_ANDROID)
+     return Vector<String> { {
+         // FIXME: We should be using the ASystemFontIterator NDK API here.

@@ -1,0 +1,30 @@
+diff --git a/Libraries/LibWeb/WebGL/WebGLRenderingContextImpl.cpp b/Libraries/LibWeb/WebGL/WebGLRenderingContextImpl.cpp
+index c41305fa..ec76c765 100644
+--- a/Libraries/LibWeb/WebGL/WebGLRenderingContextImpl.cpp
++++ b/Libraries/LibWeb/WebGL/WebGLRenderingContextImpl.cpp
+@@ -1265,8 +1265,10 @@ WebIDL::ExceptionOr<JS::Value> WebGLRenderingContextImpl::get_parameter(JS::Real
+         return JS::Value(result == GL_TRUE);
+     }
+     case GL_SHADING_LANGUAGE_VERSION: {
+-        auto result = reinterpret_cast<char const*>(m_context->get_string(GL_SHADING_LANGUAGE_VERSION));
+-        return JS::PrimitiveString::create(realm().vm(), Utf16String::from_ascii_without_validation(StringView { result, strlen(result) }.bytes()));
++        auto* driver_version = reinterpret_cast<char const*>(m_context->get_string(GL_SHADING_LANGUAGE_VERSION));
++        auto api_version = m_context->webgl_version() == WebGLVersion::WebGL2 ? "WebGL GLSL ES 3.00"sv : "WebGL GLSL ES 1.0"sv;
++        auto result = ByteString::formatted("{} ({})", api_version, driver_version ? driver_version : "Unavailable");
++        return JS::PrimitiveString::create(realm().vm(), Utf16String::from_ascii_without_validation(result.bytes()));
+     }
+     case GL_STENCIL_BACK_FAIL: {
+         GLint result { 0 };
+@@ -1378,8 +1380,10 @@ WebIDL::ExceptionOr<JS::Value> WebGLRenderingContextImpl::get_parameter(JS::Real
+         return JS::PrimitiveString::create(realm().vm(), Utf16String::from_ascii_without_validation(StringView { result, strlen(result) }.bytes()));
+     }
+     case GL_VERSION: {
+-        auto result = reinterpret_cast<char const*>(m_context->get_string(GL_VERSION));
+-        return JS::PrimitiveString::create(realm().vm(), Utf16String::from_ascii_without_validation(StringView { result, strlen(result) }.bytes()));
++        auto* driver_version = reinterpret_cast<char const*>(m_context->get_string(GL_VERSION));
++        auto api_version = m_context->webgl_version() == WebGLVersion::WebGL2 ? "WebGL 2.0"sv : "WebGL 1.0"sv;
++        auto result = ByteString::formatted("{} ({})", api_version, driver_version ? driver_version : "Unavailable");
++        return JS::PrimitiveString::create(realm().vm(), Utf16String::from_ascii_without_validation(result.bytes()));
+     }
+     case GL_VIEWPORT: {
+         Array<GLint, 4> result;

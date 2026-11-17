@@ -1,0 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ecfbb83..ce43e38 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -89,6 +89,13 @@ add_library(woff2enc
+             src/transform.cc
+             src/woff2_enc.cc)
+ target_link_libraries(woff2enc woff2common "${BROTLIENC_LIBRARIES}")
++if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++  # Our OHOS Brotli libraries are static; their common archive must remain
++  # in the transitive link interface for decoder and encoder consumers.
++  find_library(BROTLICOMMON_LIBRARY NAMES brotlicommon REQUIRED)
++  target_link_libraries(woff2dec "${BROTLICOMMON_LIBRARY}")
++  target_link_libraries(woff2enc "${BROTLICOMMON_LIBRARY}")
++endif()
+ add_executable(woff2_compress src/woff2_compress.cc)
+ target_link_libraries(woff2_compress woff2enc)
+ 

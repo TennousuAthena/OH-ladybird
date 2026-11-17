@@ -1,0 +1,89 @@
+diff --git a/gn/BUILDCONFIG.gn b/gn/BUILDCONFIG.gn
+index 2f12f9f..df4eb7d 100644
+--- a/gn/BUILDCONFIG.gn
++++ b/gn/BUILDCONFIG.gn
+@@ -21,6 +21,7 @@ declare_args() {
+   ar = "ar"
+   cc = "cc"
+   cxx = "c++"
++  ohos_dependency_prefix = ""
+ 
+   win_sdk = "C:/Program Files (x86)/Windows Kits/10"
+   win_sdk_version = ""
+@@ -67,6 +68,7 @@ is_android = current_os == "android"
+ is_ios = current_os == "ios" || current_os == "tvos"
+ is_tvos = current_os == "tvos"
+ is_linux = current_os == "linux"
++is_ohos = current_os == "ohos"
+ is_mac = current_os == "mac"
+ is_wasm = current_os == "wasm"
+ is_win = current_os == "win"
+diff --git a/gn/skia/BUILD.gn b/gn/skia/BUILD.gn
+index 4ef096e..6cf5621 100644
+--- a/gn/skia/BUILD.gn
++++ b/gn/skia/BUILD.gn
+@@ -15,6 +15,14 @@ declare_args() {
+   extra_cflags_c = []
+   extra_cflags_cc = []
+   extra_ldflags = []
++  # Target-only flags: native build tools must retain the host ABI.
++  ohos_cflags = []
++  ohos_cflags_c = []
++  ohos_cflags_cc = []
++  ohos_ldflags = []
++  ohos_include_dirs = []
++  ohos_lib_dirs = []
++  ohos_runtime_libs = []
+ 
+   malloc = ""
+   werror = false
+@@ -55,6 +63,16 @@ config("default") {
+   defines = []
+   ldflags = []
+   libs = []
++  if (is_ohos) {
++    assert(ohos_cflags != [], "OHOS requires explicit target/sysroot flags")
++    cflags += ohos_cflags
++    cflags_c += ohos_cflags_c
++    cflags_cc += ohos_cflags_cc
++    ldflags += ohos_ldflags
++    include_dirs = ohos_include_dirs
++    lib_dirs = ohos_lib_dirs
++    libs += ohos_runtime_libs
++  }
+ 
+   # Disable warnings about unknown attributes.
+   # (These unknown attribute warnings are on by default, so we don't make
+diff --git a/include/private/base/SkFeatures.h b/include/private/base/SkFeatures.h
+index 9ea8063..4c22069 100644
+--- a/include/private/base/SkFeatures.h
++++ b/include/private/base/SkFeatures.h
+@@ -17,6 +17,10 @@
+ 
+     #if defined(_WIN32) || defined(__SYMBIAN32__)
+         #define SK_BUILD_FOR_WIN
++    #elif defined(__OHOS__)
++        #define SK_BUILD_FOR_OHOS
++        // Use the POSIX implementation without desktop windowing backends.
++        #define SK_BUILD_FOR_UNIX
+     #elif defined(ANDROID) || defined(__ANDROID__)
+         #define SK_BUILD_FOR_ANDROID
+     #elif defined(__EMSCRIPTEN__)
+diff --git a/third_party/harfbuzz/BUILD.gn b/third_party/harfbuzz/BUILD.gn
+index bd08b05..766ab65 100644
+--- a/third_party/harfbuzz/BUILD.gn
++++ b/third_party/harfbuzz/BUILD.gn
+@@ -12,7 +12,12 @@ declare_args() {
+ 
+ if (skia_use_system_harfbuzz) {
+   system("harfbuzz") {
+-    include_dirs = [ "/usr/include/harfbuzz" ]
++    if (is_ohos) {
++        assert(ohos_dependency_prefix != "")
++        include_dirs = [ "$ohos_dependency_prefix/include/harfbuzz" ]
++    } else {
++      include_dirs = [ "/usr/include/harfbuzz" ]
++    }
+     libs = [ "harfbuzz" ]
+     if (skia_pdf_subset_harfbuzz) {
+       libs += [ "harfbuzz-subset" ]

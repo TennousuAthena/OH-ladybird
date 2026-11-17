@@ -1,0 +1,14 @@
+diff --git a/AK/Platform.h b/AK/Platform.h
+--- a/AK/Platform.h
++++ b/AK/Platform.h
+@@ -91,7 +91,9 @@
+ #    define AK_OS_SERENITY
+ #endif
+ 
+-#if defined(__linux__)
++#if defined(__OHOS__)
++#    define AK_OS_OHOS
++#elif defined(__linux__)
+ #    define AK_OS_LINUX
+ #endif
+ 

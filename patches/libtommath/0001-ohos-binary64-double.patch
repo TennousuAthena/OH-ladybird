@@ -1,0 +1,17 @@
+diff --git a/bn_mp_set_double.c b/bn_mp_set_double.c
+index a42fc70..65a80c1 100644
+--- a/bn_mp_set_double.c
++++ b/bn_mp_set_double.c
+@@ -3,7 +3,11 @@
+ /* LibTomMath, multiple-precision integer library -- Tom St Denis */
+ /* SPDX-License-Identifier: Unlicense */
+ 
+-#if defined(__STDC_IEC_559__) || defined(__GCC_IEC_559)
++#if defined(__STDC_IEC_559__) || defined(__GCC_IEC_559) || \
++    (defined(__OHOS__) && defined(__aarch64__) && __DBL_MANT_DIG__ == 53 && \
++     __DBL_MAX_EXP__ == 1024 && __SIZEOF_DOUBLE__ == 8)
++/* OHOS Clang exposes the binary64 format macros, without promising the full
++ * IEC 559 floating-point environment through __STDC_IEC_559__. */
+ mp_err mp_set_double(mp_int *a, double b)
+ {
+    uint64_t frac;

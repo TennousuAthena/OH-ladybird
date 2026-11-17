@@ -1,0 +1,93 @@
+diff --git a/Libraries/LibCore/MappedFile.cpp b/Libraries/LibCore/MappedFile.cpp
+index fbd02727..05121828 100644
+--- a/Libraries/LibCore/MappedFile.cpp
++++ b/Libraries/LibCore/MappedFile.cpp
+@@ -11,9 +11,41 @@
+ #include <LibCore/MappedFile.h>
+ #include <LibCore/System.h>
+ #include <sys/mman.h>
++#if defined(AK_OS_OHOS)
++#    include <cerrno>
++#    include <unistd.h>
++#endif
+ 
+ namespace Core {
+ 
++static ErrorOr<size_t> mapping_backing_size(int fd)
++{
++    auto status = Core::System::fstat(fd);
++    off_t extent;
++#if defined(AK_OS_OHOS)
++    // Received memfd capabilities are seekable and mappable, but their inode
++    // metadata may be denied. Query the actual extent and restore the shared
++    // file offset. Non-seekable descriptors still fail; no stat is invented.
++    if (status.is_error() && status.error().is_errno() && status.error().code() == EACCES) {
++        auto previous = ::lseek(fd, 0, SEEK_CUR);
++        if (previous < 0)
++            return Error::from_errno(errno);
++        extent = ::lseek(fd, 0, SEEK_END);
++        auto extent_errno = errno;
++        if (::lseek(fd, previous, SEEK_SET) < 0)
++            return Error::from_errno(errno);
++        if (extent < 0)
++            return Error::from_errno(extent_errno);
++    } else
++#endif
++    {
++        extent = TRY(status).st_size;
++    }
++    if (extent < 0 || !AK::is_within_range<size_t>(extent))
++        return Error::from_errno(EINVAL);
++    return static_cast<size_t>(extent);
++}
++
+ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map(StringView path, Mode mode)
+ {
+     auto const file_mode = mode == Mode::ReadOnly ? O_RDONLY : O_RDWR;
+@@ -32,12 +64,9 @@ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map_from_fd_and_close(int fd, [[m
+         (void)System::close(fd);
+     };
+ 
+-    auto stat = TRY(Core::System::fstat(fd));
+-    if (stat.st_size < 0)
+-        return Error::from_errno(EINVAL);
+-
++    auto size = TRY(mapping_backing_size(fd));
+     fd_close_guard.disarm();
+-    return map_from_fd_range_and_close(fd, path, 0, static_cast<size_t>(stat.st_size), mode);
++    return map_from_fd_range_and_close(fd, path, 0, size, mode);
+ }
+ 
+ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map_from_fd_range_and_close(int fd, [[maybe_unused]] StringView path, off_t offset, size_t size, Mode mode)
+@@ -49,11 +78,7 @@ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map_from_fd_range_and_close(int f
+     if (offset < 0 || !AK::is_within_range<size_t>(offset))
+         return Error::from_errno(EINVAL);
+ 
+-    auto stat = TRY(Core::System::fstat(fd));
+-    if (stat.st_size < 0 || !AK::is_within_range<size_t>(stat.st_size))
+-        return Error::from_errno(EINVAL);
+-
+-    auto file_size = static_cast<size_t>(stat.st_size);
++    auto file_size = TRY(mapping_backing_size(fd));
+     auto requested_offset = static_cast<size_t>(offset);
+     if (requested_offset > file_size || size > file_size - requested_offset)
+         return Error::from_errno(EINVAL);
+@@ -83,7 +108,17 @@ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map_from_fd_range_and_close(int f
+     if (mapping_size.has_overflow())
+         return Error::from_errno(EOVERFLOW);
+ 
+-    auto* mapping = TRY(Core::System::mmap(nullptr, mapping_size.value(), protection, flags, fd, page_aligned_offset, 0, path));
++    auto mapped = Core::System::mmap(nullptr, mapping_size.value(), protection, flags, fd, page_aligned_offset, 0, path);
++#if defined(AK_OS_OHOS) && defined(F_GET_SEALS) && defined(F_SEAL_WRITE)
++    // A write-sealed OHOS memfd can reject a shared mapping even when it is
++    // read-only. A private read-only mapping preserves the immutable bytes.
++    if (mapped.is_error() && mapped.error().is_errno() && mapped.error().code() == EPERM && mode == Mode::ReadOnly) {
++        auto seals = ::fcntl(fd, F_GET_SEALS);
++        if (seals >= 0 && (seals & F_SEAL_WRITE))
++            mapped = Core::System::mmap(nullptr, mapping_size.value(), protection, MAP_PRIVATE, fd, page_aligned_offset, 0, path);
++    }
++#endif
++    auto* mapping = TRY(mapped);
+     auto* data = reinterpret_cast<u8*>(mapping) + offset_in_mapping;
+ 
+     return adopt_own(*new MappedFile(mapping, mapping_size.value(), data, size, mode));

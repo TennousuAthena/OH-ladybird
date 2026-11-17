@@ -1,0 +1,184 @@
+--- a/src/plugins/platforms/ohos/qohosplatformbackingstoregl.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformbackingstoregl.cpp
+@@ -2,6 +2,10 @@
+ // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+ 
+ #include <qohosplatformbackingstoregl.h>
++#include <qohosplatformbackingstore.h>
++#include <QtCore/qcoreapplication.h>
++#include <QtCore/qvariant.h>
++#include <QtCore/qtimer.h>
+ 
+ #include <QtGui/private/qhighdpiscaling_p.h>
+ #include <QtOpenGL/private/qopenglpaintdevice_p.h>
+@@ -136,6 +140,9 @@
+ 
+ private:
+     void tryRecreatePaintDeviceIfNeeded();
++    void useSoftwareFallback(const char *reason);
++    std::unique_ptr<QPlatformBackingStore> m_softwareFallback;
++    QSize m_lastSize;
+ 
+     std::unique_ptr<QPaintDevice> m_dummyPaintDevice;
+     std::unique_ptr<QOpenGLPaintDevice> m_paintDevice;
+@@ -154,6 +161,8 @@
+ 
+ QPaintDevice *QOhosPlatformBackingStoreGL::paintDevice()
+ {
++    if (m_softwareFallback)
++        return m_softwareFallback->paintDevice();
+     return m_paintDevice ? m_paintDevice.get() : m_dummyPaintDevice.get();
+ }
+ 
+@@ -161,7 +170,10 @@
+     QWindow *targetWindow, const QRegion &relToParentWindowRegion,
+     const QPoint &relToRootWindowOffset)
+ {
+-    Q_UNUSED(relToParentWindowRegion);
++    if (m_softwareFallback) {
++        m_softwareFallback->flush(targetWindow, relToParentWindowRegion, relToRootWindowOffset);
++        return;
++    }
+ 
+     auto optSrcWindowCtxData = RenderContextData::tryCreateForQWindow(window());
+     auto optDstWidnowCtxData = RenderContextData::tryCreateForQWindow(targetWindow);
+@@ -169,17 +181,23 @@
+     if (!optSrcWindowCtxData.has_value() || !optDstWidnowCtxData.has_value())
+         return;
+ 
+-    if (!m_glContext)
++    if (!m_glContext || !m_framebuffer)
+         return;
+ 
+     auto dstWindowCtxData = optDstWidnowCtxData.value();
+ 
+     unbindFrameBufferObject(*m_framebuffer);
+-    m_glContext->makeCurrent(dstWindowCtxData.qWindow);
++    if (!m_glContext->makeCurrent(dstWindowCtxData.qWindow)) {
++        useSoftwareFallback("Qt-window-make-current");
++        return;
++    }
+ 
+     if (!m_blitter) {
+         m_blitter = std::make_unique<QOpenGLTextureBlitter>();
+-        m_blitter->create();
++        if (!m_blitter->create()) {
++            useSoftwareFallback("Qt-window-blitter");
++            return;
++        }
+     }
+ 
+     auto dstSize = dstWindowCtxData.unscaledWindowGeometry.size();
+@@ -196,7 +214,34 @@
+ 
+ void QOhosPlatformBackingStoreGL::resize(const QSize &targetSize, const QRegion &)
+ {
++    m_lastSize = targetSize;
++    if (m_softwareFallback) {
++        m_softwareFallback->resize(targetSize, {});
++        return;
++    }
+     m_pendingResizeRequest = targetSize;
++}
++
++// This application's optional shared display can return to the existing OHOS
++// software backend without changing its saved preference or other Qt clients.
++void QOhosPlatformBackingStoreGL::useSoftwareFallback(const char *reason)
++{
++    auto *app = QCoreApplication::instance();
++    if (m_softwareFallback || !app || !app->property("ohosGpuImageSharingEnabled").toBool())
++        return;
++    app->setProperty("ohosGpuImageSharingWindowFallbackReason", QString::fromUtf8(reason));
++    window()->setProperty("ohosGpuImageSharingGlBackingStore", false);
++    window()->setProperty("ohosGpuImageSharingWindowFallback", true);
++    m_paintDevice.reset();
++    m_blitter.reset();
++    m_framebuffer.reset();
++    m_glContext.reset();
++    m_softwareFallback = std::make_unique<QOhosPlatformBackingStore>(
++        window(), QOhosPlatformBackingStore::CreateInfo{.enableVsync = true});
++    m_softwareFallback->resize(m_lastSize, {});
++    QTimer::singleShot(0, window(), [target = window()] {
++        QWindowSystemInterface::handleExposeEvent(target, QRect({}, target->size()));
++    });
+ }
+ 
+ void QOhosPlatformBackingStoreGL::tryRecreatePaintDeviceIfNeeded()
+@@ -210,15 +255,30 @@
+     if (!m_glContext) {
+         m_glContext = std::make_unique<QOpenGLContext>(rootWindowCtxData.qWindow);
+         m_glContext->setFormat(rootWindowCtxData.qWindow->format());
+-        m_glContext->create();
+-    }
+-
+-    m_glContext->makeCurrent(rootWindowCtxData.qWindow);
++        auto *app = QCoreApplication::instance();
++        const bool inject = app && app->property("ohosGpuImageSharingEnabled").toBool()
++            && app->property("ohosGpuImageSharingFault").toInt() == 2;
++        if (inject)
++            app->setProperty("ohosGpuImageSharingFault", 0);
++        if (inject || !m_glContext->create()) {
++            useSoftwareFallback(inject ? "diagnostic-window-context-failure" : "Qt-window-context-create");
++            return;
++        }
++    }
++
++    if (!m_glContext->makeCurrent(rootWindowCtxData.qWindow)) {
++        useSoftwareFallback("Qt-window-make-current");
++        return;
++    }
+ 
+     auto targetFramebufferResolution = m_pendingResizeRequest.value_or(
+         rootWindowCtxData.platformWindow->windowGeometry().size());
+     if (!m_framebuffer || m_framebuffer->size() != targetFramebufferResolution) {
+         m_framebuffer = std::make_unique<QOpenGLFramebufferObject>(targetFramebufferResolution);
++        if (!m_framebuffer->isValid()) {
++            useSoftwareFallback("Qt-window-framebuffer");
++            return;
++        }
+         m_paintDevice = std::make_unique<QOpenGLPaintDevice>(targetFramebufferResolution);
+         if (QHighDpiScaling::isActive()) {
+             auto pixelDensity = static_cast<QOhosPlatformScreen *>(rootWindowCtxData.platformWindow->screen())->pixelScalingCoefficient();
+@@ -230,27 +290,40 @@
+     }
+ }
+ 
+-void QOhosPlatformBackingStoreGL::beginPaint(const QRegion &)
++void QOhosPlatformBackingStoreGL::beginPaint(const QRegion &region)
+ {
+     if (!m_framebuffer || m_pendingResizeRequest.has_value())
+         tryRecreatePaintDeviceIfNeeded();
+ 
++    if (m_softwareFallback) {
++        m_softwareFallback->beginPaint(region);
++        return;
++    }
+     if (!m_framebuffer)
+         return;
+ 
+     m_pendingResizeRequest = {};
+ 
+-    m_glContext->makeCurrent(window());
++    if (!m_glContext->makeCurrent(window())) {
++        useSoftwareFallback("Qt-window-make-current");
++        if (m_softwareFallback)
++            m_softwareFallback->beginPaint(region);
++        return;
++    }
+     m_framebuffer->bind();
+ }
+ 
+ void QOhosPlatformBackingStoreGL::endPaint()
+ {
++    if (m_softwareFallback)
++        m_softwareFallback->endPaint();
+ }
+ 
+ 
+ QImage QOhosPlatformBackingStoreGL::toImage() const
+ {
++    if (m_softwareFallback)
++        return m_softwareFallback->toImage();
+     return m_framebuffer
+         ? m_framebuffer->toImage()
+         : QImage();

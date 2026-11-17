@@ -1,0 +1,18 @@
+diff --git a/configure b/configure
+index ffa407d..8085506 100755
+--- a/configure
++++ b/configure
+@@ -5914,6 +5914,13 @@ case $target_os in
+         objformat="coff"
+         enable dos_paths
+         ;;
++    ohos)
++        enable section_data_rel_ro
++        add_cppflags -D_GNU_SOURCE
++        SLIB_INSTALL_NAME='$(SLIBNAME)'
++        SLIB_INSTALL_LINKS=
++        SHFLAGS='-shared -Wl,-soname,$(SLIBNAME)'
++        ;;
+     linux)
+         enable section_data_rel_ro
+         enabled_any arm aarch64 && enable_weak linux_perf

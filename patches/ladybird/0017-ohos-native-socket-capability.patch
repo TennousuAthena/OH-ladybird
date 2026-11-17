@@ -1,0 +1,49 @@
+diff --git a/Libraries/LibCore/SystemServerTakeover.cpp b/Libraries/LibCore/SystemServerTakeover.cpp
+index 09047f66..df2bcd56 100644
+--- a/Libraries/LibCore/SystemServerTakeover.cpp
++++ b/Libraries/LibCore/SystemServerTakeover.cpp
+@@ -14,6 +14,14 @@
+ namespace Core {
+ 
+ bool s_overtaken_sockets_parsed { false };
++#if defined(AK_OS_OHOS)
++static int s_native_socket_fd = -1;
++void install_native_socket_takeover(int owned_fd)
++{
++    VERIFY(!s_overtaken_sockets_parsed && s_native_socket_fd < 0 && owned_fd >= 0);
++    s_native_socket_fd = owned_fd;
++}
++#endif
+ 
+ static auto& overtaken_sockets()
+ {
+@@ -46,6 +54,15 @@ static void parse_sockets_from_system_server()
+ 
+ ErrorOr<NonnullOwnPtr<Core::LocalSocket>> take_over_socket_from_system_server(ByteString const& socket_path)
+ {
++#if defined(AK_OS_OHOS)
++    if (s_native_socket_fd >= 0) {
++        if (!socket_path.is_empty())
++            return Error::from_string_literal("Native service has one unnamed socket capability");
++        s_overtaken_sockets_parsed = true;
++        auto fd = exchange(s_native_socket_fd, -1);
++        return Core::LocalSocket::adopt_fd(fd);
++    }
++#endif
+     if (!s_overtaken_sockets_parsed)
+         parse_sockets_from_system_server();
+ 
+diff --git a/Libraries/LibCore/SystemServerTakeover.h b/Libraries/LibCore/SystemServerTakeover.h
+index 59b1ed98..f874369c 100644
+--- a/Libraries/LibCore/SystemServerTakeover.h
++++ b/Libraries/LibCore/SystemServerTakeover.h
+@@ -12,5 +12,9 @@
+ namespace Core {
+ 
+ CORE_API ErrorOr<NonnullOwnPtr<Core::LocalSocket>> take_over_socket_from_system_server(ByteString const& socket_path = {});
++#if defined(AK_OS_OHOS)
++// Installed once by the validated native entry after its launch-token exchange.
++CORE_API void install_native_socket_takeover(int owned_fd);
++#endif
+ 
+ }

@@ -1,0 +1,48 @@
+--- a/Services/Compositor/OpenGLContext.cpp
++++ b/Services/Compositor/OpenGLContext.cpp
+@@ -28,6 +28,9 @@
+ #include <AK/OwnPtr.h>
+ #include <AK/String.h>
+ #include <LibGfx/Bitmap.h>
++#ifdef AK_OS_OHOS
++#    include "OhosWebGLReadbackBuffer.h"
++#endif
+ #include <LibGfx/PaintingSurface.h>
+ #include <LibGfx/SharedImageBuffer.h>
+ #ifdef USE_VULKAN_DMABUF_IMAGES
+@@ -76,6 +79,10 @@
+     GLuint depth_buffer { 0 };
+     EGLint texture_target { 0 };
+     bool uses_cpu_painting_surface { false };
++
++#ifdef AK_OS_OHOS
++    OHLadybird::OhosWebGLReadbackBuffer cpu_readback;
++#endif
+ 
+ #ifdef USE_VULKAN_DMABUF_IMAGES
+     EGLImage egl_image { EGL_NO_IMAGE };
+@@ -605,7 +612,9 @@
+     VERIFY(m_impl->uses_cpu_painting_surface);
+     VERIFY(m_painting_surface);
+ 
++#    ifndef AK_OS_OHOS
+     auto bitmap = MUST(Gfx::Bitmap::create(Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Premultiplied, m_size));
++#    endif
+ 
+     GLenum framebuffer_target = GL_FRAMEBUFFER;
+     GLenum framebuffer_binding = GL_FRAMEBUFFER_BINDING;
+@@ -645,8 +654,14 @@
+         glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+     }
+ 
++#    ifdef AK_OS_OHOS
++    auto bitmap = m_impl->cpu_readback.read(m_size, Ladybird::OHOS::LadybirdBatchedWebGLReadbackEnabled(), [this](int source_y, int height, u8* pixels) {
++        glReadPixels(0, source_y, m_size.width(), height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
++    });
++#    else
+     for (int source_y = 0; source_y < m_size.height(); ++source_y)
+         glReadPixels(0, source_y, m_size.width(), 1, GL_RGBA, GL_UNSIGNED_BYTE, bitmap->scanline_u8(m_size.height() - source_y - 1));
++#    endif
+ 
+     if (m_webgl_version == WebGLVersion::WebGL2) {
+         glPixelStorei(GL_PACK_ROW_LENGTH, original_pack_row_length);

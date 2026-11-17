@@ -1,0 +1,22 @@
+diff --git a/scripts/cmake/genout.cmake.in b/scripts/cmake/genout.cmake.in
+index 242aa8a..41f84a7 100644
+--- a/scripts/cmake/genout.cmake.in
++++ b/scripts/cmake/genout.cmake.in
+@@ -19,6 +19,7 @@ set(BINDIR "@CMAKE_CURRENT_BINARY_DIR@")
+ set(APPLE "@APPLE@")
+ set(AWK "@AWK@")
+ set(CMAKE_C_COMPILER "@CMAKE_C_COMPILER@")
++set(CMAKE_C_COMPILER_TARGET "@CMAKE_C_COMPILER_TARGET@")
+ set(CMAKE_C_FLAGS @CMAKE_C_FLAGS@)
+ set(CMAKE_SYSROOT @CMAKE_SYSROOT@)
+ set(INCDIR "@CMAKE_CURRENT_BINARY_DIR@")
+@@ -29,6 +30,9 @@ set(PNGLIB_VERSION "@PNGLIB_VERSION@")
+ set(ZLIBINCDIR "@ZLIB_INCLUDE_DIRS@")
+ 
+ set(PLATFORM_C_FLAGS)
++if(CMAKE_C_COMPILER_TARGET)
++  list(APPEND PLATFORM_C_FLAGS "--target=${CMAKE_C_COMPILER_TARGET}")
++endif()
+ if(APPLE)
+   set(CMAKE_OSX_INTERNAL_ARCHITECTURES "@CMAKE_OSX_INTERNAL_ARCHITECTURES@")
+   set(CMAKE_OSX_SYSROOT "@CMAKE_OSX_SYSROOT@")

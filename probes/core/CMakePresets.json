@@ -1,0 +1,29 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "ohos-arm64",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../../build/ohos-core-probe",
+      "toolchainFile": "${sourceDir}/../../cmake/ohos-arm64.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "OH_LADYBIRD_NATIVE_API": "26",
+        "OH_LADYBIRD_RUST_TOOLCHAIN": "1.98.1",
+        "OH_LADYBIRD_MODERN_CLANG_ROOT": "$env{OH_LADYBIRD_MODERN_CLANG_ROOT}"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "ohos-arm64",
+      "configurePreset": "ohos-arm64",
+      "jobs": 4
+    }
+  ]
+}

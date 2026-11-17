@@ -1,0 +1,286 @@
+diff --git a/src/common/platform.h b/src/common/platform.h
+index 48d6c5d..0245cce 100644
+--- a/src/common/platform.h
++++ b/src/common/platform.h
+@@ -17,6 +17,9 @@
+ #elif defined(__APPLE__)
+ #    define ANGLE_PLATFORM_APPLE 1
+ #    define ANGLE_PLATFORM_POSIX 1
++#elif defined(__OHOS__) || defined(ANGLE_IS_OHOS)
++#    define ANGLE_PLATFORM_OHOS 1
++#    define ANGLE_PLATFORM_POSIX 1
+ #elif defined(ANDROID) && !defined(ANGLE_ANDROID_DMA_BUF)
+ #    define ANGLE_PLATFORM_ANDROID 1
+ #    define ANGLE_PLATFORM_POSIX 1
+diff --git a/src/common/system_utils_posix.cpp b/src/common/system_utils_posix.cpp
+index 76c5c99..c6ebef9 100644
+--- a/src/common/system_utils_posix.cpp
++++ b/src/common/system_utils_posix.cpp
+@@ -486,6 +486,11 @@ PageFaultHandler *CreatePageFaultHandler(PageFaultCallback callback)
+ 
+ uint64_t GetProcessMemoryUsageKB()
+ {
++#if defined(ANGLE_PLATFORM_OHOS)
++    // No current-RSS API is available in the isolated native service. Zero is
++    // the existing unavailable result, not a measured memory value.
++    return 0;
++#else
+     FILE *file = fopen("/proc/self/status", "r");
+ 
+     if (!file)
+@@ -513,5 +518,6 @@ uint64_t GetProcessMemoryUsageKB()
+     fclose(file);
+ 
+     return kb;
++#endif
+ }
+ }  // namespace angle
+diff --git a/src/libANGLE/Display.cpp b/src/libANGLE/Display.cpp
+index 739f3ca..8666302 100644
+--- a/src/libANGLE/Display.cpp
++++ b/src/libANGLE/Display.cpp
+@@ -58,6 +58,8 @@
+ #        include "libANGLE/renderer/gl/wgl/DisplayWGL.h"
+ #    elif ANGLE_ENABLE_CGL
+ #        include "libANGLE/renderer/gl/cgl/DisplayCGL.h"
++#    elif defined(ANGLE_PLATFORM_OHOS)
++#        include "libANGLE/renderer/gl/egl/DisplayEGL.h"
+ #    elif defined(ANGLE_PLATFORM_LINUX)
+ #        include "libANGLE/renderer/gl/egl/DisplayEGL.h"
+ #        if defined(ANGLE_USE_X11)
+@@ -449,6 +451,10 @@ rx::DisplayImpl *CreateDisplayFromAttribs(EGLAttrib displayType,
+             }
+             break;
+ 
++#    elif defined(ANGLE_PLATFORM_OHOS)
++            // HarmonyOS exposes native OpenGL ES through EGL.
++            impl = nullptr;
++            break;
+ #    elif defined(ANGLE_PLATFORM_ANDROID)
+             // No GL support on this platform, fail display creation.
+             impl = nullptr;
+@@ -496,6 +502,11 @@ rx::DisplayImpl *CreateDisplayFromAttribs(EGLAttrib displayType,
+                     break;
+                 }
+             }
++#    elif defined(ANGLE_PLATFORM_OHOS)
++            if (platformType == 0 && deviceType == EGL_PLATFORM_ANGLE_DEVICE_TYPE_EGL_ANGLE)
++            {
++                impl = new rx::DisplayEGL(state);
++            }
+ #    elif defined(ANGLE_PLATFORM_ANDROID)
+             impl = new rx::DisplayAndroid(state);
+ #    else
+@@ -2183,7 +2194,7 @@ static ClientExtensions GenerateClientExtensions()
+     extensions.x11Visual = true;
+ #endif
+ 
+-#if defined(ANGLE_PLATFORM_LINUX)
++#if defined(ANGLE_PLATFORM_LINUX) || (defined(ANGLE_PLATFORM_OHOS) && defined(ANGLE_ENABLE_OPENGL))
+     extensions.platformANGLEDeviceTypeEGLANGLE = true;
+ #endif
+ 
+diff --git a/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp b/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
+index 1032cc7..26f7857 100644
+--- a/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
++++ b/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
+@@ -103,7 +103,9 @@ EGLSyncImpl *DisplayEGL::createSync()
+ 
+ const char *DisplayEGL::getEGLPath() const
+ {
+-#if defined(ANGLE_PLATFORM_ANDROID)
++#if defined(ANGLE_PLATFORM_OHOS)
++    return "libEGL.so";
++#elif defined(ANGLE_PLATFORM_ANDROID)
+ #    if defined(__LP64__)
+     return "/system/lib64/libEGL.so";
+ #    else
+@@ -181,6 +183,32 @@ egl::Error DisplayEGL::initializeContext(EGLContext shareContext,
+ 
+     for (const egl::AttributeMap &attribs : contextAttribLists)
+     {
++#if defined(ANGLE_PLATFORM_OHOS)
++        // WebGL requires robust buffer access in the underlying native context.
++        // EGL 1.5 promotes EXT's boolean attribute; KHR flags alone do not
++        // guarantee robust access for OpenGL ES. Never fall back to an unsafe context.
++        if (eglVersion < gl::Version(1, 5) && !mHasEXTCreateContextRobustness)
++        {
++            return egl::Error(EGL_BAD_MATCH, "Native EGL has no robust OpenGL ES context support");
++        }
++        egl::AttributeMap robustAttribs(attribs);
++        robustAttribs.insert(eglVersion >= gl::Version(1, 5)
++                                 ? EGL_CONTEXT_OPENGL_ROBUST_ACCESS
++                                 : EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT,
++                             EGL_TRUE);
++        robustAttribs.insert(eglVersion >= gl::Version(1, 5)
++                                 ? EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY
++                                 : EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT,
++                             EGL_LOSE_CONTEXT_ON_RESET);
++        native_egl::AttributeVector robustVector = robustAttribs.toIntVector();
++        EGLContext robustContext = mEGL->createContext(mConfig, shareContext, robustVector.data());
++        if (robustContext != EGL_NO_CONTEXT)
++        {
++            *outContext = robustContext;
++            return egl::NoError();
++        }
++        continue;
++#endif
+         // If robustness is supported, try to create a context with robustness enabled. If it fails,
+         // fall back to creating a context without the robustness parameters. We've seen devices
+         // that expose the robustness extensions but fail to create robust contexts.
+diff --git a/src/libANGLE/renderer/gl/egl/FunctionsEGL.cpp b/src/libANGLE/renderer/gl/egl/FunctionsEGL.cpp
+index cb52de2..80a5a9d 100644
+--- a/src/libANGLE/renderer/gl/egl/FunctionsEGL.cpp
++++ b/src/libANGLE/renderer/gl/egl/FunctionsEGL.cpp
+@@ -261,10 +261,25 @@ egl::Error FunctionsEGL::initialize(EGLAttrib platformType, EGLNativeDisplayType
+         }
+     }
+ 
++#if defined(ANGLE_PLATFORM_OHOS)
++    if (mEGLDisplay == EGL_NO_DISPLAY)
++    {
++        std::ostringstream err;
++        err << "Native eglGetDisplay failed with EGL error " << mFnPtrs->getErrorPtr();
++        return egl::Error(EGL_NOT_INITIALIZED, err.str());
++    }
++#endif
+     if (mEGLDisplay != EGL_NO_DISPLAY &&
+         mFnPtrs->initializePtr(mEGLDisplay, &majorVersion, &minorVersion) != EGL_TRUE)
+     {
++#if defined(ANGLE_PLATFORM_OHOS)
++        std::ostringstream err;
++        err << "Native eglInitialize failed with EGL error " << mFnPtrs->getErrorPtr();
++        mEGLDisplay = EGL_NO_DISPLAY;
++        return egl::Error(EGL_NOT_INITIALIZED, err.str());
++#else
+         mEGLDisplay = EGL_NO_DISPLAY;
++#endif
+     }
+     if (mEGLDisplay == EGL_NO_DISPLAY)
+     {
+diff --git a/src/libANGLE/renderer/gl/egl/FunctionsEGLDL.cpp b/src/libANGLE/renderer/gl/egl/FunctionsEGLDL.cpp
+index ddf8455..c3d1424 100644
+--- a/src/libANGLE/renderer/gl/egl/FunctionsEGLDL.cpp
++++ b/src/libANGLE/renderer/gl/egl/FunctionsEGLDL.cpp
+@@ -22,6 +22,9 @@ namespace
+ // This is consistent with Chromium's CleanupNativeLibraries() code,
+ // referencing crbug.com/250813 and http://www.xfree86.org/4.3.0/DRI11.html
+ void *nativeEGLHandle;
++#if defined(ANGLE_PLATFORM_OHOS)
++void *nativeGLESHandle;
++#endif
+ }  // anonymous namespace
+ 
+ FunctionsEGLDL::FunctionsEGLDL() : mGetProcAddressPtr(nullptr) {}
+@@ -52,6 +55,18 @@ egl::Error FunctionsEGLDL::initialize(EGLAttrib platformType,
+         }
+     }
+ 
++#if defined(ANGLE_PLATFORM_OHOS)
++    if (!nativeGLESHandle)
++    {
++        nativeGLESHandle = dlopen("libGLESv3.so", RTLD_NOW | RTLD_LOCAL);
++        if (!nativeGLESHandle)
++        {
++            std::ostringstream err;
++            err << "Could not dlopen native GLES: " << dlerror();
++            return egl::Error(EGL_NOT_INITIALIZED, err.str());
++        }
++    }
++#endif
+     mGetProcAddressPtr =
+         reinterpret_cast<PFNEGLGETPROCADDRESSPROC>(dlsym(nativeEGLHandle, "eglGetProcAddress"));
+     if (!mGetProcAddressPtr)
+@@ -64,6 +79,16 @@ egl::Error FunctionsEGLDL::initialize(EGLAttrib platformType,
+ 
+ void *FunctionsEGLDL::getProcAddress(const char *name) const
+ {
++#if defined(ANGLE_PLATFORM_OHOS)
++    // EGL's wrapper dispatch can contain interposed ANGLE exports. Resolve
++    // native core entry points from their actual SDK library handles first.
++    // Extension procedures still use the real driver's eglGetProcAddress.
++    void *native = dlsym(name[0] == 'e' ? nativeEGLHandle : nativeGLESHandle, name);
++    if (native)
++    {
++        return native;
++    }
++#endif
+     void *f = reinterpret_cast<void *>(mGetProcAddressPtr(name));
+     if (f)
+     {
+diff --git a/src/libANGLE/renderer/gl/gl_backend.gni b/src/libANGLE/renderer/gl/gl_backend.gni
+index b6b997e..59f21e4 100644
+--- a/src/libANGLE/renderer/gl/gl_backend.gni
++++ b/src/libANGLE/renderer/gl/gl_backend.gni
+@@ -118,7 +118,7 @@ if (angle_use_x11) {
+   ]
+ }
+ 
+-if (is_android || is_linux || is_chromeos) {
++if (is_android || is_linux || is_chromeos || is_ohos) {
+   gl_backend_sources += [
+     "egl/ContextEGL.cpp",
+     "egl/ContextEGL.h",
+diff --git a/src/libGLESv2.gni b/src/libGLESv2.gni
+index 1341a9c..4a073fb 100644
+--- a/src/libGLESv2.gni
++++ b/src/libGLESv2.gni
+@@ -114,6 +114,13 @@ if (is_android && angle_enable_unwind_backtrace_support) {
+   libangle_common_sources += [ "src/common/backtrace_utils_noop.cpp" ]
+ }
+ 
++if (is_ohos) {
++  libangle_common_sources += [
++    "src/common/system_utils_ohos.cpp",
++    "src/common/system_utils_posix.cpp",
++  ]
++}
++
+ if (is_linux || is_chromeos || is_android || is_fuchsia) {
+   libangle_common_sources += [
+     "src/common/system_utils_linux.cpp",
+diff --git a/src/common/system_utils_ohos.cpp b/src/common/system_utils_ohos.cpp
+new file mode 100644
+index 0000000..2b46499
+--- /dev/null
++++ b/src/common/system_utils_ohos.cpp
+@@ -0,0 +1,22 @@
++// Copyright 2026 The OH-Ladybird Authors. SPDX-License-Identifier: BSD-3-Clause
++#include "common/system_utils.h"
++#include <pthread.h>
++#include <time.h>
++
++namespace angle
++{
++// Native Child Process applications have no public executable-path API.
++std::string GetExecutablePath() { return {}; }
++std::string GetExecutableDirectory() { return {}; }
++const char *GetSharedLibraryExtension() { return "so"; }
++double GetCurrentSystemTime()
++{
++    timespec now{};
++    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
++    return now.tv_sec + now.tv_nsec * 1e-9;
++}
++void SetCurrentThreadName(const char *name)
++{
++    pthread_setname_np(pthread_self(), name);
++}
++} // namespace angle
+diff --git a/src/gpu_info_util/SystemInfo_ohos.cpp b/src/gpu_info_util/SystemInfo_ohos.cpp
+new file mode 100644
+index 0000000..49b3d9d
+--- /dev/null
++++ b/src/gpu_info_util/SystemInfo_ohos.cpp
+@@ -0,0 +1,11 @@
++// Copyright 2026 The OH-Ladybird Authors. SPDX-License-Identifier: BSD-3-Clause
++#include "gpu_info_util/SystemInfo.h"
++namespace angle
++{
++bool GetSystemInfo(SystemInfo *)
++{
++    // HarmonyOS exposes no PCI inventory to this sandbox. The GL renderer
++    // still derives vendor and capabilities from the actual native GL queries.
++    return false;
++}
++} // namespace angle

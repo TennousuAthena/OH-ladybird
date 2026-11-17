@@ -1,0 +1,102 @@
+diff --git a/Services/Compositor/CMakeLists.txt b/Services/Compositor/CMakeLists.txt
+index aeae73a0..a7c5155d 100644
+--- a/Services/Compositor/CMakeLists.txt
++++ b/Services/Compositor/CMakeLists.txt
+@@ -40,7 +40,11 @@ set(GENERATED_SOURCES
+ add_library(compositorservice STATIC ${SOURCES} ${GENERATED_SOURCES})
+ ladybird_generated_sources(compositorservice)
+ 
+-add_executable(Compositor main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(Compositor main.cpp)
++else()
++    add_executable(Compositor main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(Compositor PRIVATE SandboxLinux.cpp)
+diff --git a/Services/ImageDecoder/CMakeLists.txt b/Services/ImageDecoder/CMakeLists.txt
+index 8961a55f..e3641666 100644
+--- a/Services/ImageDecoder/CMakeLists.txt
++++ b/Services/ImageDecoder/CMakeLists.txt
+@@ -17,7 +17,11 @@ else()
+     add_library(imagedecoderservice STATIC ${SOURCES})
+ endif()
+ 
+-add_executable(ImageDecoder main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(ImageDecoder main.cpp)
++else()
++    add_executable(ImageDecoder main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(ImageDecoder PRIVATE SandboxLinux.cpp)
+diff --git a/Services/MediaServer/CMakeLists.txt b/Services/MediaServer/CMakeLists.txt
+index 20c53dc0..c7278342 100644
+--- a/Services/MediaServer/CMakeLists.txt
++++ b/Services/MediaServer/CMakeLists.txt
+@@ -4,7 +4,11 @@ set(SOURCES
+ )
+ 
+ add_library(mediaserverservice STATIC ${SOURCES})
+-add_executable(MediaServer main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(MediaServer main.cpp)
++else()
++    add_executable(MediaServer main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(MediaServer PRIVATE SandboxLinux.cpp)
+diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
+index 604cdf23..d76b8431 100644
+--- a/Services/RequestServer/CMakeLists.txt
++++ b/Services/RequestServer/CMakeLists.txt
+@@ -37,7 +37,11 @@ endif()
+ add_library(requestserverservice ${RS_LIB_TYPE} ${SOURCES} ${GENERATED_SOURCES})
+ ladybird_generated_sources(requestserverservice)
+ 
+-add_executable(RequestServer main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(RequestServer main.cpp)
++else()
++    add_executable(RequestServer main.cpp)
++endif()
+ 
+ target_include_directories(requestserverservice PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/../..)
+ target_include_directories(requestserverservice PRIVATE ${LADYBIRD_SOURCE_DIR}/Services/)
+diff --git a/Services/WebContent/CMakeLists.txt b/Services/WebContent/CMakeLists.txt
+index 2fab5943..649af972 100644
+--- a/Services/WebContent/CMakeLists.txt
++++ b/Services/WebContent/CMakeLists.txt
+@@ -39,7 +39,11 @@ target_link_libraries(webcontentservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
+ target_link_libraries(webcontentservice PRIVATE SDL3::SDL3)
+ target_compile_options(webcontentservice PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>:-Wexit-time-destructors>)
+ 
+-add_executable(WebContent main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(WebContent main.cpp)
++else()
++    add_executable(WebContent main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
+diff --git a/Services/WebWorker/CMakeLists.txt b/Services/WebWorker/CMakeLists.txt
+index 28ccb246..2b64ec4d 100644
+--- a/Services/WebWorker/CMakeLists.txt
++++ b/Services/WebWorker/CMakeLists.txt
+@@ -20,7 +20,11 @@ if (ENABLE_CRANELIFT_JIT)
+ endif()
+ target_link_libraries(webworkerservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
+ 
+-add_executable(WebWorker main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(WebWorker main.cpp)
++else()
++    add_executable(WebWorker main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(WebWorker PRIVATE ../RendererSandboxLinux.cpp)

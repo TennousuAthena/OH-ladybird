@@ -1,0 +1,70 @@
+diff --git a/icu4c/source/acinclude.m4 b/icu4c/source/acinclude.m4
+index da29400..b2b90c1 100644
+--- a/icu4c/source/acinclude.m4
++++ b/icu4c/source/acinclude.m4
+@@ -33,6 +33,7 @@ powerpc*-*-linux*)
+ 	else
+ 		icu_cv_host_frag=mh-linux-va
+ 	fi ;;
++*-*-linux-ohos*) icu_cv_host_frag=mh-ohos ;;
+ *-*-linux*|*-*-gnu|*-*-k*bsd*-gnu|*-*-kopensolaris*-gnu) icu_cv_host_frag=mh-linux ;;
+ i[[34567]]86-*-cygwin) 
+ 	if test "$GCC" = yes; then
+@@ -492,4 +493,3 @@ AC_DEFUN([AC_CHECK_STRICT_COMPILE],
+     fi
+ ])
+ 
+-
+diff --git a/icu4c/source/common/unicode/platform.h b/icu4c/source/common/unicode/platform.h
+index b45048d..3d20039 100644
+--- a/icu4c/source/common/unicode/platform.h
++++ b/icu4c/source/common/unicode/platform.h
+@@ -136,6 +136,8 @@
+ #define U_PF_HAIKU 4080
+ /** Fuchsia is a POSIX-ish platform. @internal */
+ #define U_PF_FUCHSIA 4100
++/** OpenHarmony, with an OHOS NDK and Linux kernel. */
++#define U_PF_OHOS 4200
+ /* Maximum value for Linux-based platform is 4499 */
+ /**
+  * Emscripten is a C++ transpiler for the Web that can target asm.js or
+@@ -168,6 +170,8 @@
+ #   define U_PLATFORM U_PF_BROWSER_NATIVE_CLIENT
+ #elif defined(__Fuchsia__)
+ #   define U_PLATFORM U_PF_FUCHSIA
++#elif defined(__OHOS__)
++#   define U_PLATFORM U_PF_OHOS
+ #elif defined(linux) || defined(__linux__) || defined(__linux)
+ #   define U_PLATFORM U_PF_LINUX
+ #elif defined(__APPLE__) && defined(__MACH__)
+diff --git a/icu4c/source/configure b/icu4c/source/configure
+index a6df219..ace5f26 100755
+--- a/icu4c/source/configure
++++ b/icu4c/source/configure
+@@ -5764,6 +5764,7 @@ powerpc*-*-linux*)
+ 	else
+ 		icu_cv_host_frag=mh-linux-va
+ 	fi ;;
++*-*-linux-ohos*) icu_cv_host_frag=mh-ohos ;;
+ *-*-linux*|*-*-gnu|*-*-k*bsd*-gnu|*-*-kopensolaris*-gnu) icu_cv_host_frag=mh-linux ;;
+ i[34567]86-*-cygwin)
+ 	if test "$GCC" = yes; then
+@@ -9648,4 +9649,3 @@ then
+ fi
+ 
+ $as_unset _CXX_CXXSUFFIX
+-
+diff --git a/icu4c/source/config/mh-ohos b/icu4c/source/config/mh-ohos
+new file mode 100644
+index 0000000..71fe0a4
+--- /dev/null
++++ b/icu4c/source/config/mh-ohos
+@@ -0,0 +1,8 @@
++# OpenHarmony ELF/POSIX compiler rules with HAP native-library names.
++include $(top_srcdir)/config/mh-linux
++LD_RPATH =
++LD_RPATH_PRE =
++LD_SONAME = -Wl,-soname -Wl,$(notdir $(SO_TARGET))
++# Host pkgdata generates the target data library. Its final link flags must
++# override the default major-version SONAME with the HAP library filename.
++BIR_LDFLAGS = -Wl,-Bsymbolic -Wl,-soname,libicudata.so

@@ -1,0 +1,14 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+index fe67f629..b8530d01 100644
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -394,6 +394,9 @@ void BrowserWindow::initialize_hamburger_menu()
+     auto& application = Application::the();
+ 
+     m_hamburger_menu = new QMenu(this);
++#ifdef AK_OS_OHOS
++    m_hamburger_menu->setObjectName(QStringLiteral("OHOSBrowserMenu"));
++#endif
+     QObject::connect(m_hamburger_menu, &QMenu::aboutToShow, this, &BrowserWindow::update_hamburger_zoom_label);
+ 
+     m_hamburger_menu->addAction(application.new_tab_action());

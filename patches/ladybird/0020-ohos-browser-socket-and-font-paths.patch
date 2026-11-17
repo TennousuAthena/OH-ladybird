@@ -1,0 +1,64 @@
+--- a/Libraries/LibWebView/Process.cpp
++++ b/Libraries/LibWebView/Process.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <AK/AnyOf.h>
++#include <AK/ScopeGuard.h>
+ #include <AK/Array.h>
+ #include <LibCore/Environment.h>
+ #include <LibCore/File.h>
+@@ -348,7 +349,7 @@
+     TRY(Core::System::fcntl(socket_fd, F_SETFD, FD_CLOEXEC));
+ #    endif
+ 
+-#    if !defined(AK_OS_BSD_GENERIC) && !defined(AK_OS_GNU_HURD)
++#    if !defined(AK_OS_BSD_GENERIC) && !defined(AK_OS_GNU_HURD) && !defined(AK_OS_OHOS)
+     TRY(Core::System::fchmod(socket_fd, 0600));
+ #    endif
+ #endif
+@@ -356,9 +357,28 @@
+     auto socket_address = Core::SocketAddress::local(socket_path);
+     auto socket_address_un = socket_address.to_sockaddr_un().release_value();
+ 
++#if defined(AK_OS_OHOS)
++    bool bound = false;
++    ArmedScopeGuard close_failed_socket = [&] {
++        (void)Core::System::close(socket_fd);
++        if (bound)
++            (void)Core::System::unlink(socket_path);
++    };
++#endif
+     TRY(Core::System::bind(socket_fd, reinterpret_cast<sockaddr*>(&socket_address_un), sizeof(socket_address_un)));
++#if defined(AK_OS_OHOS)
++    // An unbound socket has no filesystem inode on OHOS. Apply permissions
++    // to the actual bound pathname, then verify the resulting owner and mode.
++    bound = true;
++    TRY(Core::System::chmod(socket_path, 0600));
++    auto status = TRY(Core::System::stat(socket_path));
++    if (!S_ISSOCK(status.st_mode) || status.st_uid != getuid() || (status.st_mode & 0777) != 0600)
++        return Error::from_errno(EACCES);
++#endif
+     TRY(Core::System::listen(socket_fd, 16));
+-
++#if defined(AK_OS_OHOS)
++    close_failed_socket.disarm();
++#endif
+     return socket_fd;
+ }
+ 
+--- a/Libraries/LibGfx/Font/FontDatabase.cpp
++++ b/Libraries/LibGfx/Font/FontDatabase.cpp
+@@ -96,7 +96,11 @@
+ 
+ ErrorOr<Vector<String>> FontDatabase::font_directories()
+ {
+-#if defined(USE_FONTCONFIG)
++#if defined(AK_OS_OHOS)
++    // Fontconfig's desktop configuration is not installed in the application
++    // sandbox. The platform font directory is the measured OHOS source.
++    return Vector<String> { "/system/fonts"_string };
++#elif defined(USE_FONTCONFIG)
+     Vector<String> paths;
+     FcConfig* config = Gfx::GlobalFontConfig::the().get();
+     FcStrList* dirs = FcConfigGetFontDirs(config);

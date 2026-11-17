@@ -1,0 +1,123 @@
+--- a/Services/Compositor/BackingStoreManager.cpp
++++ b/Services/Compositor/BackingStoreManager.cpp
+@@ -21,6 +21,10 @@
+ #    include <LibGfx/D3DSharedTexture.h>
+ #endif
+ 
++#ifdef OHOS_SKIA_GLES
++#    include <OhosSharedImageFrame.h>
++#endif
++
+ namespace Compositor {
+ 
+ #if defined(USE_DIRECTX) || defined(USE_VULKAN) || defined(OHOS_SKIA_GLES)
+@@ -29,6 +33,9 @@
+     auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context);
+     auto bitmap = buffer.bitmap();
+     surface->on_flush = [bitmap = move(bitmap)](auto& surface) {
++#ifdef OHOS_SKIA_GLES
++        if (Ladybird::OHOS::try_present_shared_image(surface)) return;
++#endif
+         surface.read_into_bitmap(*bitmap);
+     };
+     return surface;
+--- a/Services/Compositor/CompositorState.cpp
++++ b/Services/Compositor/CompositorState.cpp
+@@ -14,6 +14,7 @@
+ #endif
+ #ifdef OHOS_SKIA_GLES
+ #    include <OhosPagePaintTiming.h>
++#    include <OhosSharedImageFrame.h>
+ #endif
+ #include <LibCore/EventLoop.h>
+ #include <LibCore/Timer.h>
+@@ -801,6 +802,9 @@
+ 
+     auto& event_loop = Core::EventLoop::current();
+     auto self = NonnullRefPtr { *this };
++#ifdef OHOS_SKIA_GLES
++    Ladybird::OHOS::SharedImageFrame shared_frame(context_id.value(), prepared_frame->bitmap_id, *prepared_frame->rendered_surface);
++#endif
+     m_display_list_player->flush_async(*prepared_frame->rendered_surface, [self = move(self), &event_loop, pending_present] {
+         event_loop.deferred_invoke([self = move(self), pending_present] {
+             self->did_finish_async_present(*pending_present);
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -880,6 +880,7 @@
+     (void)bitmap_id;
+ #endif
+ #ifdef AK_OS_OHOS
++    m_ohos_shared_image.accept(page().compositor_context_id().value(), bitmap_id);
+     m_ohos_repaint.accept_damage(damage_rect, page().compositor_context_id().value(), bitmap_id);
+ #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+     if (m_has_pending_frame_damage)
+@@ -912,8 +913,13 @@
+     }
+ 
+     if (bitmap) {
+-        QImage q_image(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_RGB32);
+-        painter.drawImage(QPoint(0, 0), q_image, QRect(0, 0, bitmap_size.width(), bitmap_size.height()));
++#ifdef AK_OS_OHOS
++        if (!m_ohos_shared_image.paint(painter, *this, *event, QSize(bitmap->width(), bitmap->height()), QSize(bitmap_size.width(), bitmap_size.height())))
++#endif
++        {
++            QImage q_image(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_RGB32);
++            painter.drawImage(QPoint(0, 0), q_image, QRect(0, 0, bitmap_size.width(), bitmap_size.height()));
++        }
+ 
+         auto background_color = page_background_color();
+         auto fallback_color = QColor(background_color.red(), background_color.green(), background_color.blue());
+@@ -940,6 +946,13 @@
+ 
+     QImage snapshot;
+     if (auto bitmap = paintable->shared_image_buffer->bitmap_if_present()) {
++#ifdef AK_OS_OHOS
++        if (m_ohos_shared_image.enabled()) {
++            auto rendered = const_cast<WebContentView*>(this)->grab().toImage();
++            if (rendered.isNull()) return {};
++            return QPixmap::fromImage(rendered).scaled(maximum_size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
++        }
++#endif
+         auto width = min(bitmap->width(), paintable->bitmap_size.width());
+         auto height = min(bitmap->height(), paintable->bitmap_size.height());
+         if (width <= 0 || height <= 0)
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -30,6 +30,7 @@
+ 
+ #ifdef AK_OS_OHOS
+ #    include <OhosRepaintAdapter.h>
++#    include <OhosSharedImageConsumer.h>
+ #endif
+ 
+ #ifdef AK_OS_MACOS
+@@ -180,6 +181,7 @@
+     void schedule_repaint();
+ #ifdef AK_OS_OHOS
+     OHLadybird::OhosRepaintAdapter m_ohos_repaint;
++    Ladybird::OHOS::OhosSharedImageConsumer m_ohos_shared_image;
+ #endif
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     void schedule_frame_damage_repaint();
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -37,6 +37,9 @@
+ #include <LibWebView/URL.h>
+ #include <LibWebView/UserAgent.h>
+ #include <LibWebView/ViewImplementation.h>
++#ifdef AK_OS_OHOS
++#    include <ServicePolicy.h>
++#endif
+ 
+ namespace WebView {
+ 
+@@ -3490,6 +3493,9 @@
+         } else if (m_backup_shared_image_buffer) {
+             visible_bitmap = m_backup_shared_image_buffer->bitmap_if_present();
+         }
++#ifdef AK_OS_OHOS
++        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) visible_bitmap = nullptr;
++#endif
+         if (visible_bitmap) {
+             if (auto result = save_screenshot(visible_bitmap.ptr()); result.is_error())
+                 promise->reject(result.release_error());

@@ -1,0 +1,167 @@
+diff --git a/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp b/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp
+--- a/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp
+@@ -12,6 +12,9 @@
+ #include <render/qohosview.h>
+ #include <QtCore/private/qohoslogger_p.h>
+ #include <QtCore/qendian.h>
++#include <QtCore/qvariant.h>
++#include <QtCore/qmap.h>
++#include <time.h>
+ #include <algorithm>
+ #include <cstdint>
+ #include <cstring>
+@@ -24,6 +27,54 @@
+ {
+ 
+ constexpr std::int32_t ohNativeWindowErrorCodeSuccess = 0;
++
++// Optional, application-provided diagnostic callback. No library dependency or
++// scheduling change; these properties are absent during ordinary startup.
++using FrameTimelineCallback = void (*)(std::uint64_t, int, std::uint64_t, std::uint64_t, int);
++FrameTimelineCallback frameTimelineCallback(QWindow *window)
++{
++    return reinterpret_cast<FrameTimelineCallback>(
++        static_cast<quintptr>(window->property("ohosFrameTimelineCallback").toULongLong()));
++}
++void frameTimelineRecord(FrameTimelineCallback callback, const QVariantMap &tokens,
++                         int stage, std::uint64_t auxiliary = 0, int status = 0)
++{
++    if (!callback || tokens.isEmpty())
++        return;
++    timespec time{};
++    if (clock_gettime(CLOCK_MONOTONIC, &time) != 0)
++        return;
++    const auto ns = static_cast<std::uint64_t>(time.tv_sec) * 1000000000 + time.tv_nsec;
++    for (auto token : tokens) {
++        if (auto value = token.toULongLong())
++            callback(value, stage, ns, auxiliary, status);
++    }
++}
++void frameTimelineQueue(QWindow *window)
++{
++    auto callback = frameTimelineCallback(window);
++    if (!callback)
++        return;
++    auto painted = window->property("ohosFrameTimelinePaintedTokens").toMap();
++    window->setProperty("ohosFrameTimelinePaintedTokens", QVariantMap{});
++    auto pending = window->property("ohosFrameTimelinePendingTokens").toMap();
++    for (auto it = painted.cbegin(); it != painted.cend(); ++it) {
++        if (pending.contains(it.key()) && pending[it.key()] != it.value())
++            frameTimelineRecord(callback, {{it.key(), pending[it.key()]}}, 11);
++        pending[it.key()] = it.value();
++    }
++    frameTimelineRecord(callback, painted, 4);
++    window->setProperty("ohosFrameTimelinePendingTokens", pending);
++}
++QVariantMap frameTimelineTake(QWindow *window)
++{
++    if (!frameTimelineCallback(window))
++        return {};
++    auto pending = window->property("ohosFrameTimelinePendingTokens").toMap();
++    window->setProperty("ohosFrameTimelinePendingTokens", QVariantMap{});
++    return pending;
++}
++
+ 
+ std::uint64_t getNativeWindowBufferQueueSize(::OHNativeWindow *nativeWindow)
+ {
+@@ -157,6 +208,7 @@
+ 
+ void QOhosPlatformBackingStore::flush(QWindow *window, const QRegion &region, const QPoint &offset)
+ {
++    frameTimelineQueue(window);
+     if (m_reinitializeContextManager) {
+         m_windowContextManager = WindowContextManager(m_vsyncEnabled, m_flushFunc);
+         m_reinitializeContextManager = false;
+@@ -166,11 +218,14 @@
+     auto *surface = platformWindow != nullptr ? platformWindow->ownedSurfaceOrNull() : nullptr;
+     auto bounds = region.translated(offset).boundingRect() & m_image.rect();
+ 
+-    if (bounds.isEmpty())
+-        return;
++    if (bounds.isEmpty()) {
++        frameTimelineRecord(frameTimelineCallback(window), frameTimelineTake(window), 12, 0, 1);
++        return;
++    }
+ 
+     if (surface == nullptr) {
+         qOhosPrintfDebug("Window %p has no surface", window);
++        frameTimelineRecord(frameTimelineCallback(window), frameTimelineTake(window), 12, 0, 2);
+         return;
+     }
+ 
+@@ -382,11 +437,14 @@
+ 
+ void QOhosPlatformBackingStore::flushImmediate(QWindow *window)
+ {
++    const auto timelineCallback = frameTimelineCallback(window);
++    const auto timelineTokens = frameTimelineTake(window);
+     auto *platformWindow = QOhosPlatformWindow::fromQWindowOrNull(window);
+     auto *surface = platformWindow != nullptr ? platformWindow->ownedSurfaceOrNull() : nullptr;
+ 
+     if (surface == nullptr) {
+         qOhosPrintfDebug("Window %p has no surface", window);
++        frameTimelineRecord(timelineCallback, timelineTokens, 12, 0, 2);
+         return;
+     }
+ 
+@@ -399,8 +457,10 @@
+     QPoint rootWindowOffset;
+     std::tie(region, rootWindowOffset) = windowContext.flushData().fetchAndReset();
+ 
+-    if (region.isEmpty())
+-        return;
++    if (region.isEmpty()) {
++        frameTimelineRecord(timelineCallback, timelineTokens, 12, 0, 1);
++        return;
++    }
+ 
+     auto &bufferRegionHandler = m_windowContextManager
+         .getOrCreateWindowContext(window, nativeWindow).bufferRegionHandler();
+@@ -410,6 +470,7 @@
+         : QRect(rootWindowOffset, platformWindow->geometry().size()).intersected(QRect({}, m_image.size()));
+     if (srcImageRect.isEmpty()) {
+         qOhosPrintfDebug("Cannot get source image rect, ignore flush call");
++        frameTimelineRecord(timelineCallback, timelineTokens, 12, 0, 3);
+         return;
+     }
+ 
+@@ -420,6 +481,7 @@
+         .intersected(srcImageRect)
+         .translated(-rootWindowOffset);
+ 
++    frameTimelineRecord(timelineCallback, timelineTokens, 5);
+     surface->paintOnNativeWindowSurface(
+         [&](QImage &dstImage, ::BufferHandle *bufferHandle) {
+             if (srcImage.bytesPerPixel() != qImageBytesPerPixel(dstImage)) {
+@@ -432,7 +494,17 @@
+             const auto windowVisibleRegion = QRegion(QRect(dstImageOffset, srcImage.size()));
+             const auto requestedRegion = mergedRegionOpt.value_or(windowVisibleRegion);
+             const auto sourceRegionToFlush = requestedRegion.translated(-dstImageOffset);
++            frameTimelineRecord(timelineCallback, timelineTokens, 6);
+             copyImage(srcImage, dstImage, sourceRegionToFlush, dstImageOffset);
++            if (timelineCallback) {
++                const auto copiedRegion = sourceRegionToFlush.intersected(QRect({}, srcImage.size()))
++                    .intersected(QRect({}, dstImage.size()).translated(-dstImageOffset));
++                std::uint64_t copiedBytes = 0;
++                for (const auto &rect : copiedRegion)
++                    copiedBytes += static_cast<std::uint64_t>(rect.width()) * rect.height()
++                        * std::min(srcImage.bytesPerPixel(), qImageBytesPerPixel(dstImage));
++                frameTimelineRecord(timelineCallback, timelineTokens, 7, copiedBytes);
++            }
+ 
+             if (m_debugDrawFlushedRegion)
+                 debugDrawFlushedQRegion(dstImage, rootWindowRegionToFlush);
+@@ -441,8 +513,11 @@
+                 mergedRegionOpt.value_or(QRegion()), isRootWindow ? QPoint{} : rootWindowOffset, dstImage.size());
+         },
+         [&](::BufferHandle *bufferHandle) {
++            // QOhosSurface calls this only after NativeWindowFlushBuffer succeeds.
++            frameTimelineRecord(timelineCallback, timelineTokens, 8);
+             bufferRegionHandler.storeRegionForBufferHandle(bufferHandle, rootWindowRegionToFlush);
+         });
++    frameTimelineRecord(timelineCallback, timelineTokens, 9);
+ 
+     if (isRootWindow) {
+         auto *view = platformWindow->ownedViewOrNull();
