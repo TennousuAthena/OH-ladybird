@@ -42,3 +42,10 @@ if(OpenSSL_FOUND)
 else()
     message(WARNING "Host OpenSSL 3 not found; certificate-binding test skipped")
 endif()
+
+# Touch gesture recognizer (pure C++, no Qt or SDK dependency).
+add_executable(touch-gestures touch_gestures.cpp "${root}/platform/ohos/OhosTouchGestureRecognizer.cpp")
+target_include_directories(touch-gestures PRIVATE "${root}/platform/ohos")
+target_compile_options(touch-gestures PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME touch-gestures COMMAND touch-gestures)
+set_tests_properties(touch-gestures PROPERTIES TIMEOUT 10)
