@@ -24,4 +24,4 @@
 
 ## 仍需真机确认
 
-以上改动均未上真机。下一次打包后至少需要：普通 HTTPS 页面（含 `debug.kiwi.moe`）加载成功、证书错误页负例、开启 WebGL 的 1／2 功能检查、普通包确认不再含 `LadybirdRunNativeImageSharingProbe` 导出。
+**更新：已在真机验证，结果见[真机测试记录](e2e-device-test-2026-11-17.md)。** 以下是原先列出的待确认项，其中普通包不含探针一项仍未验证：普通 HTTPS 页面（含 `debug.kiwi.moe`）加载成功、证书错误页负例、开启 WebGL 的 1／2 功能检查、普通包确认不再含 `LadybirdRunNativeImageSharingProbe` 导出。
