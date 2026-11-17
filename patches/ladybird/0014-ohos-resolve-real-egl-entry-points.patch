@@ -1,19 +1,21 @@
 diff --git a/Meta/Generators/generate_libweb_webgl_functions.py b/Meta/Generators/generate_libweb_webgl_functions.py
-index 5cebbfca..d7517f4f 100644
+index 5cebbfca..ef8c9e7f 100644
 --- a/Meta/Generators/generate_libweb_webgl_functions.py
 +++ b/Meta/Generators/generate_libweb_webgl_functions.py
-@@ -61,6 +61,10 @@ extern "C" {
+@@ -61,6 +61,12 @@ extern "C" {
  #include <GLES3/gl3.h>
  
  #include <LibCompositing/WebGL/GLFunctions.h>
 +#if defined(AK_OS_OHOS)
 +#    include <AK/Assertions.h>
++#    include <AK/Atomic.h>
++#    include <AK/Format.h>
 +#    include <EGL/egl.h>
 +#endif
  
  namespace Compositing::WebGL {
  """)
-@@ -72,10 +76,21 @@ namespace Compositing::WebGL {
+@@ -72,10 +78,30 @@ namespace Compositing::WebGL {
          call = f"::{function['name']}({forwarded_args})"
          if function["return"] != "void":
              call = "return " + call
@@ -26,8 +28,17 @@ index 5cebbfca..d7517f4f 100644
 +#if defined(AK_OS_OHOS)
 +    // An extension entry point is provided only by the actual EGL driver.
 +    // Never link an ANGLE-only symbol against the system GLES library.
-+    auto entry = reinterpret_cast<decltype(&::{function['name']})>(eglGetProcAddress("{function['name']}"));
-+    VERIFY(entry);
++    // Resolve once: EGL entry points are context-independent.
++    static Atomic<decltype(&::{function['name']})> cached {{ nullptr }};
++    auto entry = cached.load(AK::MemoryOrder::memory_order_relaxed);
++    if (!entry) {{
++        entry = reinterpret_cast<decltype(&::{function['name']})>(eglGetProcAddress("{function['name']}"));
++        if (!entry) {{
++            dbgln("OHOS: EGL entry point {function['name']} is unavailable");
++            VERIFY_NOT_REACHED();
++        }}
++        cached.store(entry, AK::MemoryOrder::memory_order_relaxed);
++    }}
 +    {dynamic_call};
 +#else
      {call};
