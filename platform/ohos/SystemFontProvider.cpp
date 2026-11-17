@@ -1,4 +1,6 @@
+// SPDX-License-Identifier: BSD-2-Clause
 #include "SystemFontProvider.h"
+#include "FontMatchPolicy.h"
 #include <AK/HashTable.h>
 #include <AK/NumericLimits.h>
 #include <LibGfx/Font/Font.h>
@@ -91,16 +93,7 @@ void SystemFontProvider::for_each_typeface_with_family_name(FlyString const& fam
 
 Optional<FlyString> SystemFontProvider::resolve_generic_family(StringView family, u16 weight, u8 slope)
 {
-    Vector<StringView> candidates;
-    if (family == "monospace"sv)
-        candidates = { "Noto Sans Mono"sv, "DejaVu Sans Mono"sv };
-    else if (family == "serif"sv)
-        candidates = { "Noto Serif"sv, "Noto Serif CJK SC"sv };
-    else if (family == "cursive"sv)
-        candidates = { "KaiTi"sv, "Noto Serif"sv };
-    else
-        candidates = { "HarmonyOS Sans"sv, "Noto Sans"sv, "Roboto"sv };
-    for (auto name : candidates) {
+    for (auto name : ::Ladybird::OHOS::generic_family_candidates(family)) {
         if (auto match = m_catalog->match_style(name, weight, Gfx::FontWidth::Normal, slope); match.has_value())
             return m_faces[match->face_id - 1]->family();
     }
@@ -116,21 +109,12 @@ RefPtr<Gfx::Font> SystemFontProvider::get_font_for_code_point(u32 code_point, fl
         if (!face->glyph_id_for_code_point(code_point))
             continue;
         auto family = face->family().bytes_as_string_view();
-        auto emoji = family.contains("Emoji"sv);
-        unsigned family_score = 3000;
-        if (prefer_color_emoji && emoji)
-            family_score = 0;
-        else if (family == "HarmonyOS Sans SC"sv || family == "HarmonyOS Sans"sv)
-            family_score = 1000;
-        else if (family == "Noto Sans CJK SC"sv || family == "Noto Sans"sv)
-            family_score = 2000;
-        if (!prefer_color_emoji && emoji)
-            family_score = 5000;
-        auto score = family_score + abs(static_cast<int>(face->weight()) - weight)
-            + 100 * abs(static_cast<int>(face->width()) - width)
-            + 1000 * (face->slope() != slope);
-        if (score < best_score || (score == best_score && best
-                && family < best->family().bytes_as_string_view())) {
+        auto score = ::Ladybird::OHOS::code_point_fallback_score({ family, face->weight(), face->width(), face->slope() },
+            weight, width, slope, prefer_color_emoji);
+        Optional<StringView> best_family;
+        if (best)
+            best_family = best->family().bytes_as_string_view();
+        if (::Ladybird::OHOS::is_better_fallback(score, family, best_score, best_family)) {
             best_score = score;
             best = face;
         }
