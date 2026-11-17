@@ -71,7 +71,9 @@ else()
     target_link_libraries(compositorservice PRIVATE EGL GLESv3)
 endif()
 target_link_libraries(WebContent PRIVATE SDL3::SDL3)
-target_sources(requestserverservice PRIVATE "${probe_root}/platform/ohos/SystemCertificateVerifier.cpp")
+target_sources(requestserverservice PRIVATE
+    "${probe_root}/platform/ohos/SystemCertificateVerifier.cpp"
+    "${probe_root}/platform/ohos/CertificateChainBinding.cpp")
 target_link_libraries(requestserverservice PRIVATE net_ssl)
 target_link_options(requestserverservice INTERFACE
     "LINKER:--exclude-libs,libcurl.a:libnghttp2.a:libnghttp3.a:libngtcp2.a:libngtcp2_crypto_ossl.a:libzstd.a:libpsl.a:libbrotlidec.a:libbrotlicommon.a")

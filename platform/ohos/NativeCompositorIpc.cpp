@@ -113,10 +113,21 @@ int child_request(uint32_t code, OHIPCParcel const* data, OHIPCParcel* reply, vo
     state.changed.notify_all();
     return 0;
 }
+#ifndef OH_LADYBIRD_COMPOSITOR_CONNECT_TIMEOUT_MS
+#    define OH_LADYBIRD_COMPOSITOR_CONNECT_TIMEOUT_MS 20000
+#endif
+#ifndef OH_LADYBIRD_COMPOSITOR_QUARANTINE_MS
+// Longer than the 35 s a never-initialized child waits before _exit(71) in
+// NativeChildProcess_OnConnect, so any proxy from an abandoned attempt is dead.
+#    define OH_LADYBIRD_COMPOSITOR_QUARANTINE_MS 45000
+#endif
+constexpr std::chrono::milliseconds compositor_connect_timeout { OH_LADYBIRD_COMPOSITOR_CONNECT_TIMEOUT_MS };
+constexpr std::chrono::milliseconds compositor_quarantine { OH_LADYBIRD_COMPOSITOR_QUARANTINE_MS };
 struct ParentStart {
     std::mutex mutex;
     std::condition_variable changed;
     bool accepting { false }, called { false }, abandoned { false };
+    std::chrono::steady_clock::time_point abandoned_at {};
     int code { NCP_ERR_INTERNAL };
     OHIPCRemoteProxy* proxy { nullptr };
 };
@@ -126,7 +137,13 @@ void on_started(int code, OHIPCRemoteProxy* proxy)
     auto& state = pending();
     {
         std::lock_guard lock(state.mutex);
-        if (!state.accepting || state.called) { if (proxy) OH_IPCRemoteProxy_Destroy(proxy); return; }
+        if (!state.accepting || state.called) {
+            // The late callback of a timed-out attempt has now been consumed;
+            // it can no longer be mistaken for a later helper's connection.
+            if (!state.accepting) state.abandoned = false;
+            if (proxy) OH_IPCRemoteProxy_Destroy(proxy);
+            return;
+        }
         state.called = true; state.code = code; state.proxy = proxy;
     }
     state.changed.notify_all();
@@ -260,6 +277,10 @@ NativeCompositorIpcStart start_native_compositor_ipc(Ability_ChildProcessConfigs
         std::lock_guard lock(state.mutex);
         // The SDK callback has no userData. After a timed-out attempt, a late
         // callback must never be mistaken for a later helper's connection.
+        // If it never arrives, the quarantine outlasts the abandoned child's
+        // own self-exit deadline; a stale proxy would then fail initialization.
+        if (state.abandoned && std::chrono::steady_clock::now() - state.abandoned_at >= compositor_quarantine)
+            state.abandoned = false;
         if (state.abandoned || state.accepting) return { NCP_ERR_BUSY };
         state.accepting = true; state.called = false; state.code = NCP_ERR_INTERNAL;
     }
@@ -267,8 +288,8 @@ NativeCompositorIpcStart start_native_compositor_ipc(Ability_ChildProcessConfigs
     OHIPCRemoteProxy* proxy = nullptr;
     {
         std::unique_lock lock(state.mutex);
-        if (!code && !state.changed.wait_for(lock, std::chrono::seconds(20), [&] { return state.called; })) {
-            state.abandoned = true; code = NCP_ERR_TIMEOUT;
+        if (!code && !state.changed.wait_for(lock, compositor_connect_timeout, [&] { return state.called; })) {
+            state.abandoned = true; state.abandoned_at = std::chrono::steady_clock::now(); code = NCP_ERR_TIMEOUT;
         }
         state.accepting = false;
         if (!code) code = state.code;

@@ -53,8 +53,10 @@ Ability_NativeChildProcess_ErrCode OH_Ability_StartNativeChildProcessWithConfigs
     return NCP_NO_ERROR;
 }
 Ability_NativeChildProcess_ErrCode OH_Ability_KillChildProcess(int32_t) { return NCP_NO_ERROR; }
+static bool defer_connect = false;
+static OH_Ability_OnNativeChildProcessStarted deferred_connect;
 Ability_NativeChildProcess_ErrCode OH_Ability_CreateNativeChildProcessWithConfigs(const char*, Ability_ChildProcessConfigs*, OH_Ability_OnNativeChildProcessStarted cb)
-{ cb(NCP_NO_ERROR, new OHIPCRemoteProxy); return NCP_NO_ERROR; }
+{ if (defer_connect) deferred_connect = cb; else cb(NCP_NO_ERROR, new OHIPCRemoteProxy); return NCP_NO_ERROR; }
 OHIPCParcel* OH_IPCParcel_Create() { return new OHIPCParcel; }
 void OH_IPCParcel_Destroy(OHIPCParcel* p) { delete p; }
 int OH_IPCParcel_WriteString(OHIPCParcel*, const char*) { return 0; }
@@ -134,6 +136,31 @@ int main(int argc, char** argv)
     }
     // Reentrant registry access from system-object cleanup used to deadlock.
     assert(manager.forget_exited(child_pid) && released); on_proxy_destroy = {};
+    assert(manager.running_count() == 0);
+
+    // A timed-out compositor connection must not disable the compositor for the
+    // rest of the session. Timeouts are shortened via compile definitions.
+    auto start_compositor = [&] { return manager.start(Helper::Compositor, "Compositor", Isolation::Shared, "{}", {}).code; };
+    auto forget_compositor = [&] {
+        auto [pid, ipc] = manager.compositor_ipc(); assert(pid > 0 && ipc);
+        assert(manager.wait_for_exit(pid, 0ms).has_value() && manager.forget_exited(pid));
+    };
+    defer_connect = true;
+    assert(start_compositor() == NCP_ERR_TIMEOUT);
+    assert(start_compositor() == NCP_ERR_BUSY);
+    int destroyed = 0; on_proxy_destroy = [&] { ++destroyed; };
+    deferred_connect(NCP_NO_ERROR, new OHIPCRemoteProxy); // Late callback is discarded...
+    assert(destroyed == 1); on_proxy_destroy = {};
+    defer_connect = false;
+    assert(start_compositor() == NCP_NO_ERROR);           // ...and unblocks the next start.
+    forget_compositor();
+    defer_connect = true;
+    assert(start_compositor() == NCP_ERR_TIMEOUT);        // Callback never arrives:
+    assert(start_compositor() == NCP_ERR_BUSY);
+    std::this_thread::sleep_for(std::chrono::milliseconds(OH_LADYBIRD_COMPOSITOR_QUARANTINE_MS + 20));
+    defer_connect = false;
+    assert(start_compositor() == NCP_NO_ERROR);           // quarantine expires.
+    forget_compositor();
     assert(manager.running_count() == 0);
     bool passed = returned_without_ipc && short_wait_ms < 40;
     printf("{\"passed\":%s,\"shortWaitMs\":%.3f,\"livenessWhileIpcBlockedMs\":%.3f,\"returnedWithoutIpc\":%s,\"reentrantReleaseChecked\":%s,\"scope\":\"host fakes and test-owned host child only\"}\n",

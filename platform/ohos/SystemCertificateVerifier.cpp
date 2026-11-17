@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SystemCertificateVerifier.h"
+#include "CertificateChainBinding.h"
 #include <AK/ByteBuffer.h>
 #include <AK/Vector.h>
 #include <arpa/inet.h>
@@ -11,6 +12,25 @@
 #include <openssl/x509v3.h>
 
 namespace Ladybird::OHOS {
+// Result codes documented for OH_NetStack_CreateAndVerifySortedCertChain (API 26).
+static constexpr uint32_t netstack_unable_to_get_issuer = 2305002;
+static constexpr uint32_t netstack_not_yet_valid = 2305009;
+static constexpr uint32_t netstack_expired = 2305010;
+static constexpr uint32_t netstack_hostname_mismatch = 2305062;
+static constexpr uint32_t netstack_untrusted = 2305027;
+
+static int x509_error_for_netstack_result(uint32_t result)
+{
+    switch (result) {
+    case netstack_unable_to_get_issuer: return X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+    case netstack_not_yet_valid: return X509_V_ERR_CERT_NOT_YET_VALID;
+    case netstack_expired: return X509_V_ERR_CERT_HAS_EXPIRED;
+    case netstack_hostname_mismatch: return X509_V_ERR_HOSTNAME_MISMATCH;
+    case netstack_untrusted: return X509_V_ERR_CERT_UNTRUSTED;
+    default: return X509_V_ERR_APPLICATION_VERIFICATION;
+    }
+}
+
 static void free_hostname(void*, void* data, CRYPTO_EX_DATA*, int, long, void*) { free(data); }
 static int hostname_index()
 {
@@ -25,7 +45,13 @@ int verify_system_certificate_chain(X509_STORE_CTX* context)
         return 0;
     };
     auto* ssl = static_cast<SSL*>(X509_STORE_CTX_get_ex_data(context, SSL_get_ex_data_X509_STORE_CTX_idx()));
-    auto* hostname = ssl ? static_cast<char*>(SSL_CTX_get_ex_data(SSL_get_SSL_CTX(ssl), hostname_index())) : nullptr;
+    // Prefer the SNI that curl set on this exact connection. It follows the
+    // TLS peer being verified (origin or HTTPS proxy) even when an SSL_CTX is
+    // reused; the URL host recorded at context setup is only a fallback for
+    // IP literals, where curl sends no SNI.
+    char const* hostname = ssl ? SSL_get_servername(ssl, TLSEXT_NAMETYPE_host_name) : nullptr;
+    if ((!hostname || !*hostname) && ssl)
+        hostname = static_cast<char const*>(SSL_CTX_get_ex_data(SSL_get_SSL_CTX(ssl), hostname_index()));
     auto* leaf = X509_STORE_CTX_get0_cert(context);
     if (!hostname || !*hostname || !leaf || X509_check_purpose(leaf, X509_PURPOSE_SSL_SERVER, 0) != 1)
         return fail();
@@ -62,26 +88,42 @@ int verify_system_certificate_chain(X509_STORE_CTX* context)
     }
     for (auto& data : encoded)
         certificates.append({ NETSTACK_CERT_TYPE_DER, static_cast<uint32_t>(data.size()), data.data() });
-    size_t sorted_count = 0;
     // Native NetworkKit verifies against the platform's preset trust store.
     // No root-directory enumeration or user/private credential access occurs.
-    // API 26 headers declare this API, but this installed SDK's link stub
-    // does not export it. Require the real device implementation at runtime.
-    static auto verify = [] {
+    // API 26 headers declare these APIs, but this installed SDK's link stub
+    // does not export them. Require the real device implementation at runtime.
+    struct PlatformTrust {
+        decltype(&OH_NetStack_CreateAndVerifySortedCertChain) verify { nullptr };
+        decltype(&OH_NetStack_FreeCertChain) free_chain { nullptr };
+    };
+    static auto const platform = [] {
+        PlatformTrust functions;
         auto* library = dlopen("libnet_ssl.so", RTLD_NOW | RTLD_LOCAL);
-        return library ? reinterpret_cast<decltype(&OH_NetStack_CreateAndVerifySortedCertChain)>(
-            dlsym(library, "OH_NetStack_CreateAndVerifySortedCertChain")) : nullptr;
+        if (!library) return functions;
+        functions.verify = reinterpret_cast<decltype(functions.verify)>(
+            dlsym(library, "OH_NetStack_CreateAndVerifySortedCertChain"));
+        functions.free_chain = reinterpret_cast<decltype(functions.free_chain)>(
+            dlsym(library, "OH_NetStack_FreeCertChain"));
+        return functions;
     }();
-    if (!verify) {
+    if (!platform.verify || !platform.free_chain) {
         fprintf(stderr, "OHLadybird.PlatformTrust verifierUnavailable=true\n");
         return fail();
     }
-    auto result = verify(certificates.data(), certificates.size(), nullptr, hostname, nullptr, &sorted_count);
-    fprintf(stderr, "OHLadybird.PlatformTrust result=%u certificates=%zu\n", result, certificates.size());
+    NetStack_CertBlob* sorted = nullptr;
+    size_t sorted_count = 0;
+    auto result = platform.verify(certificates.data(), certificates.size(), nullptr, hostname, &sorted, &sorted_count);
     if (result != 0) {
-        X509_STORE_CTX_set_error(context, result == 2305002
-            ? X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY : X509_V_ERR_APPLICATION_VERIFICATION);
+        if (sorted) platform.free_chain(sorted, sorted_count);
+        fprintf(stderr, "OHLadybird.PlatformTrust result=%u certificates=%zu\n", result, certificates.size());
+        X509_STORE_CTX_set_error(context, x509_error_for_netstack_result(result));
         return 0;
+    }
+    auto bound = sorted_chain_starts_with_leaf(leaf, sorted, sorted_count);
+    if (sorted) platform.free_chain(sorted, sorted_count);
+    if (!bound) {
+        fprintf(stderr, "OHLadybird.PlatformTrust leafMismatch=true sorted=%zu certificates=%zu\n", sorted_count, certificates.size());
+        return fail();
     }
     X509_STORE_CTX_set_error(context, X509_V_OK);
     return 1;
