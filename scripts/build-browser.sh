@@ -102,6 +102,7 @@ export JAVA_HOME="${JAVA_HOME:-/Applications/DevEco-Studio.app/Contents/jbr/Cont
 export DEVECO_SDK_HOME="${DEVECO_SDK_HOME:-/Applications/DevEco-Studio.app/Contents/sdk}"
 export QT_HARMONYOS_HVIGOR="${QT_HARMONYOS_HVIGOR:-/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw}"
 cd "$probe_root"
+bash "$probe_root/scripts/build-toolchain-probe.sh"
 cmake --preset "$browser_preset" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" -DOHOS_SKIA_PREFIX="$skia_prefix" \
     -DOH_LADYBIRD_COMPILE_API=26 -DOH_LADYBIRD_TARGET_API=26 -DOH_LADYBIRD_COMPATIBLE_API=26 \
