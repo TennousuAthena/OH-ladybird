@@ -42,6 +42,12 @@ fi
 bash "$probe_root/scripts/bootstrap-ladybird-source.sh"
 bash "$probe_root/scripts/build-qt-ohos-platform.sh"
 python3 "$probe_root/scripts/bootstrap-web-dependencies.py" --only angle
+# Device diagnostics ship only in smoke and the experimental GPU package unless overridden.
+case "$browser_preset" in
+    *-smoke|ohos-browser-webgl-shared-gpu) diagnostics_default=ON ;;
+    *) diagnostics_default=OFF ;;
+esac
+diagnostics="${OH_LADYBIRD_DIAGNOSTICS:-$diagnostics_default}"
 webgl_enabled=OFF
 shared_compositor=OFF
 page_gpu=OFF
@@ -81,6 +87,7 @@ cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" \
     -DOH_LADYBIRD_ENABLE_BROWSER_SERVICES=ON \
     -DOH_LADYBIRD_ENABLE_RESOURCE_PROBE=ON \
     -DOH_LADYBIRD_ENABLE_QT_FRONTEND=ON \
+    -DOH_LADYBIRD_ENABLE_DIAGNOSTICS="$diagnostics" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" \
     -DOHOS_SKIA_PREFIX="$skia_prefix" \
     -DOH_LADYBIRD_ENABLE_WEBGL="$webgl_enabled" \

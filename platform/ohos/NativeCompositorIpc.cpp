@@ -17,9 +17,16 @@
 
 // The bounded image probe and the actual Compositor share only the SDK's two
 // fixed export names. Their requests and process lifetimes remain separate.
+// The probe is diagnostic-only and absent from ordinary packages.
+#if defined(OH_LADYBIRD_NATIVE_IMAGE_PROBE)
 int ladybird_native_image_child_request(uint32_t, OHIPCParcel const*, OHIPCParcel*);
 void ladybird_native_image_child_main_entered();
 void ladybird_native_image_child_main();
+#else
+static int ladybird_native_image_child_request(uint32_t, OHIPCParcel const*, OHIPCParcel*) { return 1909001; }
+static void ladybird_native_image_child_main_entered() { }
+[[noreturn]] static void ladybird_native_image_child_main() { _exit(73); }
+#endif
 
 namespace {
 constexpr char descriptor[] = "moe.kiwi.ladybird.NativeCompositor.v1";
