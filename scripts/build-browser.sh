@@ -69,7 +69,7 @@ fi
 # original Qt copy target first so edited about-page assets and their signed
 # catalog describe the same bytes in both normal and isolated processes.
 cmake --build "$probe_root/build/ohos-core-probe" --target ladybird_build_resource_files --parallel 4
-cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" \
+cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$probe_root/cmake/ohos-arm64.cmake" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DBUILD_TESTING=OFF \

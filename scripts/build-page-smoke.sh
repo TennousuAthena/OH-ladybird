@@ -14,7 +14,7 @@ export CARGO_BUILD_JOBS=4
 # Keep the source patch checks and all feature switches explicit for fresh caches.
 bash "$probe_root/scripts/bootstrap-ladybird-source.sh"
 python3 "$probe_root/scripts/bootstrap-web-dependencies.py" --only angle
-cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" \
+cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$probe_root/cmake/ohos-arm64.cmake" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DOH_LADYBIRD_NATIVE_API=26 \
