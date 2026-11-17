@@ -423,3 +423,20 @@ mkdir "$BROWSER_CAPTURE"
 - [Qt 和真机基线](stage0-validation.md)
 - [浏览器与服务记录](stage2-browser-services-validation.md)
 - [WebGL 验证记录](stage5-webgl-validation.md)
+
+## 主机回归测试
+
+不需要设备，覆盖子进程管理、合成器 IPC 超时恢复和 HTTPS 证书链绑定：
+
+```bash
+cmake -S probes/process-host -B build/host-tests -G Ninja \
+  -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+cmake --build build/host-tests
+ctest --test-dir build/host-tests --output-on-failure
+```
+
+找不到主机 OpenSSL 3 时只跳过 `certificate-binding`。
+
+## 设备诊断开关
+
+`OH_LADYBIRD_ENABLE_DIAGNOSTICS`（默认关闭）控制 NativeImage 共享探针和共享显示生命周期检查是否进入安装包。`scripts/build-browser.sh` 对 `*-smoke` 和 `ohos-browser-webgl-shared-gpu` 默认开启，其余默认关闭；可用环境变量 `OH_LADYBIRD_DIAGNOSTICS=ON|OFF` 覆盖。`collect-native-image-sharing.py`、`collect-shared-display-lifecycle.py` 需要开启诊断的包。
