@@ -2,6 +2,7 @@
 set -euo pipefail
 
 probe_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+rust_toolchain="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$probe_root/rust-toolchain.toml")"
 export OHOS_SDK_ROOT="${OHOS_SDK_ROOT:-/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony}"
 export OH_LADYBIRD_MODERN_CLANG_ROOT="${OH_LADYBIRD_MODERN_CLANG_ROOT:-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin}"
 export OH_LADYBIRD_QT_HOST_PREFIX="${OH_LADYBIRD_QT_HOST_PREFIX:-$probe_root/.local/qt-host-6.12.0}"
@@ -17,7 +18,7 @@ cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" \
     -DCMAKE_TOOLCHAIN_FILE="$probe_root/cmake/ohos-arm64.cmake" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DOH_LADYBIRD_NATIVE_API=26 \
-    -DOH_LADYBIRD_RUST_TOOLCHAIN=1.98.1 \
+    -DOH_LADYBIRD_RUST_TOOLCHAIN="$rust_toolchain" \
     -DOH_LADYBIRD_MODERN_CLANG_ROOT="$OH_LADYBIRD_MODERN_CLANG_ROOT" \
     -DOH_LADYBIRD_ENABLE_IPC_PROBE=ON \
     -DOH_LADYBIRD_ENABLE_ENGINE_FOUNDATION=ON \

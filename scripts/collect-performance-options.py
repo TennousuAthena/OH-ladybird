@@ -21,7 +21,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=False)
-    hdc = "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc"
+    hdc = os.environ.get("HDC") or os.path.join(os.environ.get("OHOS_SDK_ROOT", "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony"), "toolchains", "hdc")
     bundle = "moe.kiwi.ladybird"
 
     def run(*command):

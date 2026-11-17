@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Record an already preserved native smoke HAP and compare its built ELF sections."""
 
+import re
 import argparse
 import datetime
 import hashlib
@@ -100,7 +101,7 @@ def main():
               "sharedLibraryCount": len(native["libraries"]), "nativeRuntime": "PASS",
               "scope": args.scope, "gateB": "PENDING", "bundleName": runtime["bundleName"],
               "sdkVersion": "26.0.0", "ladybirdRevision": "921bc80b58a0d0e016c4311480280122233f4cb8",
-              "rustVersion": "1.98.1", "icuVersion": "78.3",
+              "rustVersion": re.search(r'^channel = "([^"]+)"$', (Path(__file__).resolve().parents[1] / "rust-toolchain.toml").read_text(), re.M).group(1), "icuVersion": "78.3",
               "capturedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "resources": resource_record,
               "packagingComparisons": comparisons,

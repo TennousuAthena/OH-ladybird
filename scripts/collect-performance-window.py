@@ -26,7 +26,7 @@ def main():
         parser.error("Image sharing requires page GPU on")
     args.output_dir.mkdir(parents=True, exist_ok=False)
     bundle = "moe.kiwi.ladybird"
-    hdc = "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc"
+    hdc = os.environ.get("HDC") or os.path.join(os.environ.get("OHOS_SDK_ROOT", "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony"), "toolchains", "hdc")
     private = "/data/storage/el2/base/files/"
 
     def run(*command):

@@ -295,7 +295,7 @@ v1 的图像检查失败，v2／v3 的图像已通过，但当时只用 IPC 缓�
 
 ```bash
 python3 scripts/collect-native-image-sharing.py \
-  --device 3BT0226106000273 \
+  --device DEVICE_KEY \
   --isolation shared \
   --hap build/stage1/artifacts/browser-native-image-sharing-v4-signed.hap \
   --output-dir build/stage1/performance-runtime/native-image-sharing-v4/new-shared-run
@@ -349,7 +349,7 @@ Create 接口的子进程不属于系统退出回调支持的范围，见 [鸿�
 
 ```bash
 python3 scripts/collect-browser-performance.py \
-  --device 3BT0226106000273 --mode quiet --workload gpu2d \
+  --device DEVICE_KEY --mode quiet --workload gpu2d \
   --page-gpu on --partial-repaint off --webgl-readback off --frame-scheduling off \
   --native-compositor-ipc --preserve-webgl-setting --expect-backing-store \
   --hap build/stage1/artifacts/browser-compositor-ipc-v1-signed.hap \

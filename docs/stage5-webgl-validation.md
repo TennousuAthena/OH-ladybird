@@ -69,7 +69,7 @@
 证据：`build/stage1/zhuoyuan-li-runtime/acceptance.json`、`enabled-observed/` 和 `browser-open-url-v2-artifact.json`。普通包全部诊断编译开关关闭。启动调用示例：
 
 ```sh
-hdc -t 3BT0226106000273 shell aa start -a QAbility -b org.ohladybird.qtprobe -m entry --ps io.qt.appArgsJson '["https://zhuoyuan.li/"]'
+hdc -t DEVICE_KEY shell aa start -a QAbility -b org.ohladybird.qtprobe -m entry --ps io.qt.appArgsJson '["https://zhuoyuan.li/"]'
 ```
 
 ## 先前 WebGL 1 扩展验证与修复

@@ -52,7 +52,7 @@ GPU 开关与 WebGL 独立。开启任意一项需要的绘图进程权限会在
 
 ```bash
 python3 scripts/collect-browser-performance.py \
-  --device 3BT0226106000273 --mode quiet --workload smallregion \
+  --device DEVICE_KEY --mode quiet --workload smallregion \
   --partial-repaint on --webgl-readback off --expect-backing-store \
   --hap build/stage1/artifacts/browser-performance-switches-v5-signed.hap \
   --output-dir build/stage1/performance-runtime/manual-smallregion-on-01
@@ -74,7 +74,7 @@ Qt 鸿蒙窗口补丁位于 `patches/qt/`。`build-browser.sh` 会校验固定 Q
 
 ```bash
 python3 scripts/collect-page-gpu-recovery.py \
-  --device 3BT0226106000273 --fault loss \
+  --device DEVICE_KEY --fault loss \
   --hap build/stage1/artifacts/browser-gpu-recovery-v11-signed.hap \
   --output-dir build/stage1/performance-runtime/manual-gpu-loss-01
 ```
