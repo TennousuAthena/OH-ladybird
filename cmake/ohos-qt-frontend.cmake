@@ -18,6 +18,7 @@ find_package(Qt6 REQUIRED COMPONENTS OpenGL)
 add_subdirectory("${LADYBIRD_SOURCE_DIR}/UI/Qt" "UI/Qt")
 target_include_directories(ladybird PRIVATE "${probe_root}/platform/ohos")
 target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosSharedImageConsumer.cpp")
+target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosTouchGestureRecognizer.cpp")
 if(OH_LADYBIRD_ENABLE_DIAGNOSTICS)
     # Reached only through dlsym from the diagnostic loader option.
     target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosSharedDisplayValidation.cpp")

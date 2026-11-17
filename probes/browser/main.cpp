@@ -40,6 +40,8 @@ static void save_report();
 #    include "WebGLConsentSmoke.h"
 #endif
 
+static bool s_disable_touch_gestures = false;
+
 static void save_report()
 {
     s_report["pid"] = static_cast<int>(getpid());
@@ -66,6 +68,8 @@ static void observe_browser_window()
         if (frontend) dlclose(frontend);
     }
     s_report["gpuImageSharingFaultDiagnostic"] = s_gpu_image_sharing_fault;
+    QApplication::instance()->setProperty("ohosTouchGesturesDisabled", s_disable_touch_gestures);
+    s_report["touchGesturesDisabled"] = s_disable_touch_gestures;
     QApplication::instance()->setProperty("ohosPartialRepaintEnabled", s_active_performance_options["partialRepaint"].toBool());
     QApplication::instance()->setProperty("ohosPaintMetricsEnabled", !s_performance_mode.isEmpty() || s_performance_window_check || s_shared_lifecycle_check);
     QApplication::instance()->setProperty("ohosFrameTimelineEnabled", s_frame_timeline);
@@ -93,6 +97,19 @@ static void observe_browser_window()
             for (auto* child : window->findChildren<QWidget*>())
                 if (QByteArray(child->metaObject()->className()).contains("WebContentView")) ++content_views;
             item["webContentViews"] = content_views;
+            QVariantMap touch_totals;
+            for (auto* child : window->findChildren<QWidget*>()) {
+                if (!QByteArray(child->metaObject()->className()).contains("WebContentView")) continue;
+                auto stats = child->property("ohosTouchStats").toMap();
+                for (auto it = stats.cbegin(); it != stats.cend(); ++it)
+                    touch_totals[it.key()] = touch_totals.value(it.key()).toULongLong() + it.value().toULongLong();
+            }
+            if (!touch_totals.isEmpty()) {
+                QJsonObject touch;
+                for (auto it = touch_totals.cbegin(); it != touch_totals.cend(); ++it)
+                    touch[it.key()] = static_cast<qint64>(it.value().toULongLong());
+                item["touchGestures"] = touch;
+            }
             if (auto* handle = window->windowHandle()) {
                 auto policy = handle->property("ohosSoftwareFlushVsyncEnabled");
                 if (policy.isValid()) item["nativeWindowVsyncEnabled"] = policy.toBool();
@@ -177,6 +194,11 @@ int main(int argc, char** argv)
             for (auto c : id)
                 if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return 2;
             s_report["diagnosticRunId"] = QString::fromLatin1(id);
+            continue;
+        }
+        if (argument == "--disable-touch-gestures") {
+            if (s_disable_touch_gestures) return 2;
+            s_disable_touch_gestures = true;
             continue;
         }
         if (argument == "--native-compositor-ipc") {

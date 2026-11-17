@@ -1,0 +1,297 @@
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index efd26b66..e2b1ecc3 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -50,6 +50,11 @@
+ #include <QMimeData>
+ #include <QMouseEvent>
+ #include <QNativeGestureEvent>
++#ifdef AK_OS_OHOS
++#    include <QTouchEvent>
++#    include <chrono>
++#    include <vector>
++#endif
+ #include <QPaintEvent>
+ #include <QPainter>
+ #include <QPainterPath>
+@@ -116,6 +121,13 @@ WebContentView::WebContentView(QWidget* window, Optional<WebView::CanonicalTrave
+     setMouseTracking(true);
+     setAcceptDrops(true);
+ 
++#ifdef AK_OS_OHOS
++    setAttribute(Qt::WA_AcceptTouchEvents, true);
++    m_ohos_touch_timer.setInterval(16);
++    m_ohos_touch_timer.setTimerType(Qt::PreciseTimer);
++    QObject::connect(&m_ohos_touch_timer, &QTimer::timeout, this, [this] { poll_ohos_touch_gestures(); });
++#endif
++
+     setFocusPolicy(Qt::FocusPolicy::StrongFocus);
+ 
+ #ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
+@@ -1416,6 +1428,14 @@ void WebContentView::showEvent(QShowEvent* event)
+ 
+ void WebContentView::hideEvent(QHideEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    {
++        std::vector<Ladybird::OHOS::GestureAction> actions;
++        m_ohos_touch.cancel(actions);
++        apply_ohos_touch_actions(actions);
++        m_ohos_touch_timer.stop();
++    }
++#endif
+     WebContentViewBase::hideEvent(event);
+     set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
+ 
+@@ -1652,6 +1672,10 @@ bool WebContentView::event(QEvent* event)
+         keyReleaseEvent(static_cast<QKeyEvent*>(event));
+         return true;
+     }
++#ifdef AK_OS_OHOS
++    if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchUpdate || event->type() == QEvent::TouchEnd || event->type() == QEvent::TouchCancel)
++        return handle_ohos_touch_event(*static_cast<QTouchEvent*>(event));
++#endif
+     if (event->type() == QEvent::NativeGesture) {
+         auto const& native_gesture_event = *static_cast<QNativeGestureEvent const*>(event);
+         if (native_gesture_event.gestureType() == Qt::ZoomNativeGesture) {
+@@ -1780,6 +1804,180 @@ bool WebContentView::handle_vulkan_window_event(QEvent* event)
+ }
+ #endif
+ 
++#ifdef AK_OS_OHOS
++static u64 ohos_touch_clock_ms()
++{
++    return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
++}
++
++QVariantMap WebContentView::ohos_touch_stats() const
++{
++    auto const& stats = m_ohos_touch_stats;
++    return {
++        { "touchFrames", stats.touch_frames },
++        { "taps", stats.taps },
++        { "longPresses", stats.long_presses },
++        { "scrollUpdates", stats.scroll_updates },
++        { "scrollEnds", stats.scroll_ends },
++        { "momentumUpdates", stats.momentum_updates },
++        { "momentumEnds", stats.momentum_ends },
++        { "pinchUpdates", stats.pinch_updates },
++        { "cancels", stats.cancels },
++        { "passedToQt", stats.passed_to_qt },
++    };
++}
++
++bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
++{
++    // `--disable-touch-gestures` hands touch back to Qt, which then synthesizes mouse events from it.
++    if (QApplication::instance()->property("ohosTouchGesturesDisabled").toBool()) {
++        ++m_ohos_touch_stats.passed_to_qt;
++        event.ignore();
++        return true;
++    }
++
++    ++m_ohos_touch_stats.touch_frames;
++    std::vector<Ladybird::OHOS::GestureAction> actions;
++
++    if (event.type() == QEvent::TouchCancel) {
++        ++m_ohos_touch_stats.cancels;
++        m_ohos_touch.cancel(actions);
++    } else {
++        std::vector<Ladybird::OHOS::TouchSample> samples;
++        for (auto const& point : event.points()) {
++            using State = Ladybird::OHOS::TouchSample::State;
++            State state;
++            switch (point.state()) {
++            case QEventPoint::State::Pressed:
++                state = State::Pressed;
++                break;
++            case QEventPoint::State::Updated:
++                state = State::Moved;
++                break;
++            case QEventPoint::State::Stationary:
++                state = State::Stationary;
++                break;
++            case QEventPoint::State::Released:
++                state = State::Released;
++                break;
++            default:
++                continue;
++            }
++            samples.push_back({ point.id(), point.position().x(), point.position().y(), state });
++        }
++        m_ohos_touch.handle_touch(ohos_touch_clock_ms(), samples, actions);
++    }
++
++    apply_ohos_touch_actions(actions);
++    schedule_ohos_touch_polling();
++    event.accept();
++    return true;
++}
++
++void WebContentView::schedule_ohos_touch_polling()
++{
++    if (m_ohos_touch.needs_polling()) {
++        if (!m_ohos_touch_timer.isActive())
++            m_ohos_touch_timer.start();
++    } else {
++        m_ohos_touch_timer.stop();
++    }
++}
++
++void WebContentView::poll_ohos_touch_gestures()
++{
++    std::vector<Ladybird::OHOS::GestureAction> actions;
++    m_ohos_touch.poll(ohos_touch_clock_ms(), actions);
++    apply_ohos_touch_actions(actions);
++    schedule_ohos_touch_polling();
++}
++
++void WebContentView::apply_ohos_touch_actions(std::vector<Ladybird::OHOS::GestureAction> const& actions)
++{
++    using Type = Ladybird::OHOS::GestureAction::Type;
++
++    // The engine takes scroll distances in CSS pixels. A finger moves in Qt's logical pixels, which are CSS pixels only
++    // at page zoom 1.
++    auto const css_per_logical = 1.0 / zoom_level();
++
++    for (auto const& action : actions) {
++        QPointF const position { action.x, action.y };
++        switch (action.type) {
++        case Type::Tap:
++            ++m_ohos_touch_stats.taps;
++            send_ohos_touch_click(position, Qt::LeftButton);
++            break;
++        case Type::LongPress:
++            // A long press is the touch equivalent of a right click: it opens the context menu.
++            ++m_ohos_touch_stats.long_presses;
++            send_ohos_touch_click(position, Qt::RightButton);
++            break;
++        case Type::ScrollUpdate:
++            ++m_ohos_touch_stats.scroll_updates;
++            // The page follows the finger, so it scrolls the opposite way.
++            enqueue_ohos_touch_scroll(position, -action.dx * css_per_logical, -action.dy * css_per_logical, Web::ScrollGesturePhase::Ongoing);
++            break;
++        case Type::ScrollEnd:
++            ++m_ohos_touch_stats.scroll_ends;
++            // With a fling, momentum events follow and the gesture ends with them.
++            if (!action.fling)
++                enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
++            break;
++        case Type::MomentumUpdate:
++            ++m_ohos_touch_stats.momentum_updates;
++            enqueue_ohos_touch_scroll(position, -action.dx * css_per_logical, -action.dy * css_per_logical, Web::ScrollGesturePhase::Momentum);
++            break;
++        case Type::MomentumEnd:
++            ++m_ohos_touch_stats.momentum_ends;
++            enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
++            break;
++        case Type::PinchUpdate: {
++            ++m_ohos_touch_stats.pinch_updates;
++            Web::PinchEvent pinch_event;
++            pinch_event.position = { position.x() * m_device_pixel_ratio, position.y() * m_device_pixel_ratio };
++            pinch_event.modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
++            pinch_event.scale_delta = action.scale_delta;
++            enqueue_input_event(AK::move(pinch_event));
++            break;
++        }
++        }
++    }
++}
++
++void WebContentView::send_ohos_touch_click(QPointF const& position, Qt::MouseButton button)
++{
++    // Qt does not synthesize mouse events for touch that was accepted, so give the view focus here as a mouse press would.
++    setFocus(Qt::MouseFocusReason);
++
++    auto const global_position = mapToGlobal(position);
++    auto const modifiers = QGuiApplication::keyboardModifiers();
++    auto const timestamp = ohos_touch_clock_ms();
++
++    // Put the pointer over the target first, then press and release. This is the sequence a mouse produces.
++    QMouseEvent move { QEvent::MouseMove, position, global_position, Qt::NoButton, Qt::NoButton, modifiers };
++    move.setTimestamp(timestamp);
++    enqueue_native_event(Web::MouseEvent::Type::MouseMove, move);
++
++    QMouseEvent press { QEvent::MouseButtonPress, position, global_position, button, button, modifiers };
++    press.setTimestamp(timestamp);
++    mousePressEvent(&press);
++
++    QMouseEvent release { QEvent::MouseButtonRelease, position, global_position, button, Qt::NoButton, modifiers };
++    release.setTimestamp(timestamp);
++    mouseReleaseEvent(&release);
++}
++
++void WebContentView::enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase phase)
++{
++    Web::DevicePixelPoint device_position = { position.x() * m_device_pixel_ratio, position.y() * m_device_pixel_ratio };
++    auto const global_position = mapToGlobal(position);
++    auto const screen_position = Gfx::IntPoint { global_position.x() * m_device_pixel_ratio, global_position.y() * m_device_pixel_ratio };
++    auto const modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
++
++    enqueue_input_event(Web::MouseEvent { Web::MouseEvent::Type::MouseWheel, device_position, screen_position.to_type<Web::DevicePixels>(), Web::UIEvents::MouseButton::None, Web::UIEvents::MouseButton::None, modifiers, delta_x, delta_y, Web::WheelDeltaPrecision::Precise, phase, m_click_count, nullptr });
++}
++#endif
++
+ void WebContentView::enqueue_native_event(Web::MouseEvent::Type type, QSinglePointEvent const& event)
+ {
+     Web::DevicePixelPoint position = { event.position().x() * m_device_pixel_ratio, event.position().y() * m_device_pixel_ratio };
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index f04d032a..3e997412 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -31,6 +31,8 @@
+ #ifdef AK_OS_OHOS
+ #    include <OhosRepaintAdapter.h>
+ #    include <OhosSharedImageConsumer.h>
++#    include <OhosTouchGestureRecognizer.h>
++#    include <QTouchEvent>
+ #endif
+ 
+ #ifdef AK_OS_MACOS
+@@ -89,6 +91,7 @@ class WebContentView final
+     Q_OBJECT
+ #ifdef AK_OS_OHOS
+     Q_PROPERTY(QVariantMap ohosPaintMetrics READ ohos_paint_metrics)
++    Q_PROPERTY(QVariantMap ohosTouchStats READ ohos_touch_stats)
+ #endif
+ public:
+     AK_ALLOC_WITH_KMALLOC;
+@@ -98,6 +101,7 @@ public:
+ 
+ #ifdef AK_OS_OHOS
+     QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
++    QVariantMap ohos_touch_stats() const;
+     virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const override;
+ #endif
+ 
+@@ -183,6 +187,30 @@ private:
+ #ifdef AK_OS_OHOS
+     OHLadybird::OhosRepaintAdapter m_ohos_repaint;
+     Ladybird::OHOS::OhosSharedImageConsumer m_ohos_shared_image;
++
++    // Touch gestures: the OHOS Qt plugin delivers QTouchEvent. Without handling it, Qt turns a finger drag into a mouse
++    // drag (text selection), so pages could not be scrolled or zoomed by touch.
++    struct OhosTouchStats {
++        quint64 touch_frames { 0 };
++        quint64 taps { 0 };
++        quint64 long_presses { 0 };
++        quint64 scroll_updates { 0 };
++        quint64 scroll_ends { 0 };
++        quint64 momentum_updates { 0 };
++        quint64 momentum_ends { 0 };
++        quint64 pinch_updates { 0 };
++        quint64 cancels { 0 };
++        quint64 passed_to_qt { 0 };
++    };
++    bool handle_ohos_touch_event(QTouchEvent&);
++    void apply_ohos_touch_actions(std::vector<Ladybird::OHOS::GestureAction> const&);
++    void poll_ohos_touch_gestures();
++    void schedule_ohos_touch_polling();
++    void send_ohos_touch_click(QPointF const& position, Qt::MouseButton);
++    void enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase);
++    Ladybird::OHOS::TouchGestureRecognizer m_ohos_touch;
++    QTimer m_ohos_touch_timer;
++    OhosTouchStats m_ohos_touch_stats;
+ #endif
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     void schedule_frame_damage_repaint();
