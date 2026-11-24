@@ -22,6 +22,8 @@
 
 ## 已实施的部分
 
+0044 将查找栏的固定 430×40 逻辑像素改为按可用宽度排版。600vp 以下查找输入和控制按钮分为两行，较宽窗口在页面右上角显示。按钮使用与导航栏相同的热区和字体换算。鸿蒙 Qt 平台的 QOhosFloatingWindow 已从系统栏、导航提示区和随显示旋转更新的 getCutoutInfo 计算安全区，并扣除合成器先行保留的边距；仍需用横竖屏设备确认最终窗口效果。
+
 0042 在新版 WindowToolbar 中按屏幕原生 densityPixels 与 Qt DPR 的比值换算 vp。当前屏幕从 Qt 鸿蒙插件的原生显示 ID 定位。行式工具栏在 600vp 以下将前进、刷新和停止移入菜单，其中也可打开标签列表、建标签和查看下载。到 320vp 以下，或当前字号使地址栏空间不足时，原地址栏插槽独占一行。导航热区按 48vp 和实际字体行高取较大值。工具栏由布局计算高度。库已交叉链接，实际自由窗口缩放、输入法焦点、系统避让和侧栏切换待验。
 
 主机 4 项 CTest 已执行，清单在 build/host-20261125-test-list.txt，结果在 build/host-responsive-dialogs.log。两组设置与各自确认框覆盖六种窗口尺寸，24 张截图位于 build/host-responsive-dialogs。复跑设置 OH_LADYBIRD_GEOMETRY_SCREENSHOTS 为目标目录并执行 ctest --test-dir build/host-20261125 -R settings-geometry --output-on-failure。截图覆盖对话框；主窗口、手机和平板形态仍待采集。

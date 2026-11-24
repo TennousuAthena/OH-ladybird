@@ -1,0 +1,111 @@
+diff --git a/UI/Qt/FindInPageWidget.cpp b/UI/Qt/FindInPageWidget.cpp
+index f464d875..36675680 100644
+--- a/UI/Qt/FindInPageWidget.cpp
++++ b/UI/Qt/FindInPageWidget.cpp
+@@ -18,6 +18,10 @@
+ #endif
+ #include <UI/Qt/Theme.h>
+ #include <UI/Qt/WebContentView.h>
++#ifdef AK_OS_OHOS
++#    include <OhosToolbarMetrics.h>
++#    include <OhosWindowDensity.h>
++#endif
+ 
+ #include <QEvent>
+ #include <QFrame>
+@@ -48,7 +52,9 @@ static void set_dynamic_property_if_needed(QWidget& widget, char const* property
+ // The bar floats over the top right corner of the page. It is a native child of the tab, so it stacks above the native
+ // view the page is presented in, while the keyboard stays within the browser window.
+ static constexpr int BAR_WIDTH = 430;
++#ifndef AK_OS_OHOS
+ static constexpr int BAR_HEIGHT = 40;
++#endif
+ static constexpr int BAR_CORNER_RADIUS = 10;
+ static constexpr int PAGE_EDGE_INSET = 16;
+ static constexpr int PAGE_TOP_INSET = 8;
+@@ -66,7 +72,9 @@ FindInPageWidget::FindInPageWidget(Tab* tab, WebContentView* content_view)
+ #endif
+     m_shadow = &cast_floating_shadow(*this, BAR_CORNER_RADIUS);
+     setFocusPolicy(Qt::FocusPolicy::StrongFocus);
++#ifndef AK_OS_OHOS
+     setFixedSize(BAR_WIDTH, BAR_HEIGHT);
++#endif
+     update_chrome_style();
+ 
+     auto* layout = new QHBoxLayout(this);
+@@ -139,13 +147,19 @@ FindInPageWidget::FindInPageWidget(Tab* tab, WebContentView* content_view)
+         close_bar();
+     });
+ 
+-    layout->addWidget(m_previous_button);
+-    layout->addWidget(m_next_button);
+-    layout->addWidget(m_match_case);
+-    layout->addSpacing(2);
+-    layout->addWidget(separator, 0, Qt::AlignVCenter);
+-    layout->addSpacing(2);
+-    layout->addWidget(m_exit_button);
++#ifdef AK_OS_OHOS
++    auto* actions = new QHBoxLayout;
++    layout->addLayout(actions);
++#else
++    auto* actions = layout;
++#endif
++    actions->addWidget(m_previous_button);
++    actions->addWidget(m_next_button);
++    actions->addWidget(m_match_case);
++    actions->addSpacing(2);
++    actions->addWidget(separator, 0, Qt::AlignVCenter);
++    actions->addSpacing(2);
++    actions->addWidget(m_exit_button);
+ 
+     update_icons();
+ }
+@@ -183,7 +197,21 @@ void FindInPageWidget::focus_search_field()
+ void FindInPageWidget::reposition()
+ {
+     auto view_top_right = m_content_view->mapTo(m_tab, QPoint(m_content_view->width(), 0));
++#ifdef AK_OS_OHOS
++    auto available = m_content_view->width();
++    auto metrics = OHOS::ToolbarMetrics::for_window(available, m_logical_per_vp, fontMetrics());
++    auto* rows = static_cast<QBoxLayout*>(layout());
++    rows->setDirection(metrics.compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
++    for (auto* button : { m_previous_button, m_next_button, m_match_case, m_exit_button })
++        button->setFixedSize(metrics.target, metrics.target);
++    m_field->setMinimumHeight(metrics.target);
++    auto inset = metrics.compact ? 0 : PAGE_EDGE_INSET;
++    auto bar_width = metrics.compact ? available : qMin(available - inset, qMax(qCeil(BAR_WIDTH * m_logical_per_vp), rows->sizeHint().width()));
++    resize(qMax(1, bar_width), rows->sizeHint().height());
++    auto position = QPoint(view_top_right.x() - inset - width(), view_top_right.y() + PAGE_TOP_INSET + qRound(m_opening_offset));
++#else
+     auto position = QPoint(view_top_right.x() - PAGE_EDGE_INSET - BAR_WIDTH, view_top_right.y() + PAGE_TOP_INSET + qRound(m_opening_offset));
++#endif
+     if (pos() != position)
+         move(position);
+ }
+@@ -192,6 +220,12 @@ FindInPageWidget::~FindInPageWidget() = default;
+ 
+ bool FindInPageWidget::event(QEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    if (m_exit_button && (event->type() == QEvent::Show || event->type() == QEvent::FontChange || event->type() == QEvent::DevicePixelRatioChange || event->type() == QEvent::ScreenChangeInternal)) {
++        m_logical_per_vp = OHOS::logical_pixels_per_vp(screen(), devicePixelRatioF());
++        reposition();
++    }
++#endif
+     if (event->type() == QEvent::PaletteChange) {
+         update_chrome_style();
+         update_icons();
+diff --git a/UI/Qt/FindInPageWidget.h b/UI/Qt/FindInPageWidget.h
+index 35837497..437ca341 100644
+--- a/UI/Qt/FindInPageWidget.h
++++ b/UI/Qt/FindInPageWidget.h
+@@ -67,6 +67,9 @@ private:
+     QWidget* m_field { nullptr };
+     QLabel* m_search_icon { nullptr };
+     QLabel* m_result_label { nullptr };
++#ifdef AK_OS_OHOS
++    qreal m_logical_per_vp { 1 };
++#endif
+     bool m_is_updating_chrome_style { false };
+     bool m_has_no_matches { false };
+     u64 m_selected_text_request_id { 0 };

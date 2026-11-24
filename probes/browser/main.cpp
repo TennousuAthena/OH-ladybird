@@ -111,6 +111,10 @@ static void observe_browser_window()
                 item["touchGestures"] = touch;
             }
             if (auto* handle = window->windowHandle()) {
+                auto safe = handle->safeAreaMargins();
+                item["devicePixelRatio"] = handle->devicePixelRatio();
+                item["safeAreaMargins"] = QJsonArray { safe.left(), safe.top(), safe.right(), safe.bottom() };
+                item["fontHeight"] = window->fontMetrics().height();
                 auto policy = handle->property("ohosSoftwareFlushVsyncEnabled");
                 if (policy.isValid()) item["nativeWindowVsyncEnabled"] = policy.toBool();
                 item["nativeWindowSubmitFallback"] = handle->property("ohosImmediateFlushFallback").toBool();
