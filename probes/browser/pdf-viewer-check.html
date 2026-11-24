@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF 查看验收</title>
+<style>body{display:grid;grid-template-rows:auto 1fr;margin:0;height:100vh;font:1rem system-ui}p{margin:.5rem}iframe{border:0;height:100%;width:100%}</style>
+<p id="status">正在打开上游的单页 PDF 样本</p>
+<iframe src="pdf-viewer.pdf" title="PDF 查看器"></iframe>
+<script type="module">
+import { submitResult } from './submit-acceptance.js';
+const frame = document.querySelector('iframe');
+const status = document.querySelector('#status');
+const result = {rendered:false, pages:0, text:'', zoomed:false};
+async function until(read) {
+    const deadline = performance.now() + 30000;
+    while (performance.now() < deadline) {
+        const value = read();
+        if (value) return value;
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('等待查看器超时');
+}
+try {
+    await until(() => frame.contentDocument?.documentElement?.hasAttribute('data-ladybird-page-rendered'));
+    result.rendered = true;
+    const app = frame.contentWindow.PDFViewerApplication;
+    result.pages = app.pdfDocument.numPages;
+    const page = await app.pdfDocument.getPage(1);
+    const content = await page.getTextContent();
+    result.text = content.items.map(item => item.str).join(' ').trim();
+    const originalScale = app.pdfViewer.currentScale;
+    const zoom = frame.contentDocument.querySelector('#zoomIn');
+    if (!zoom || zoom.disabled) throw new Error('放大按钮不可用');
+    zoom.click();
+    await until(() => app.pdfViewer.currentScale > originalScale);
+    result.zoomed = true;
+    result.pass = result.pages === 1 && result.text === 'Hello PDF';
+} catch (error) { result.pass = false; result.error = String(error); }
+document.title = result.pass ? 'PDF 查看通过' : 'PDF 查看未通过';
+status.textContent = document.title + ' ' + JSON.stringify(result);
+await submitResult(result);
+</script></html>

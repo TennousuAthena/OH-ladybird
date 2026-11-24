@@ -21,3 +21,16 @@ HAD-W32 通过无线 HDC 连接。系统报告 OpenHarmony 7.0.0.109，软件标
 | 按上游将 JS 运行时并入 LibWeb，a775761d | 1/1 | folded-js/startup/summary.json。欢迎页、窗口、服务进程和事件循环均就绪。6265 ms 为采集器轮询到就绪的上界。 |
 
 启动修复提交为 fa0cf7e。覆盖安装前后的两份用户设置逐字节一致，原文件和回读位于 folded-js/settings-before 与 folded-js/startup/settings-after。这三组包均早于第三方库统一升级。正式双包十轮回归另行计数。
+
+## 升级依赖后的正式构建
+
+源码和依赖锁见 e5c72b9。空源码目录的 bootstrap 日志为 build/accept-final-d8ecca134-bootstrap.log。两个配置各用独立的空原生和 HAP 构建目录，复用的第三方前缀见 upstream-dependencies-d8ecca134.md。主机 ctest 实跑 process-regression、certificate-binding、touch-gestures、settings-geometry，4/4 通过，日志为 build/accept-final-d8ecca134-host.log。
+
+| 包 | HAP SHA256 | arm64 库 |
+| --- | --- | ---: |
+| 普通 | 5801fd5108d51e9552de287bb9833e443c168f33f1b9457220e27081d6963229 | 98 |
+| GPU | 690e90dfd36171b078aa7bbbb658179a0a3482dcde61609638c18f8c0a821698 | 100 |
+
+两个包均通过 SDK 验签和库依赖检查。各自原生目录中的 152 个资源与 HAP 内资源逐字节相符，包括 PDF 查看器、worker 和传输模块。包内均只有一份 JS 运行时。证据位于 build/accept-final-d8ecca134-normal/verification 和 build/accept-final-d8ecca134-gpu/verification。用 bash scripts/verify-browser-release.sh 加上签名包路径、对应原生构建目录和新证据目录即可复核。
+
+正式设备证据另存于 build/accept-final-d8ecca134-device。2026-11-25 04:01:18 至 04:16:18（香港时间）二次静置前后均为 AWAKE、交流供电、26°C，Last Screen Off 保持 23440592。power/settings.json 摘录四项电源策略。普通包覆盖安装的回执及安装前后两份相同的设置见 normal-install-verified。第一次安装脚本的只读预检误判了有尾随空格的供电字段，原输出留在 normal-install；修正解析后才执行安装。

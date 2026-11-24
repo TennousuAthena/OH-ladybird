@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# != 4 ]]; then
+    echo '用法: bash scripts/install-browser-preserving-settings.sh 无线目标 签名HAP 保活记录JSON 新证据目录' >&2
+    exit 2
+fi
+device=$1
+hap=$2
+conditions=$3
+output=$4
+hdc_bin=$(command -v hdc || echo /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc)
+bundle=moe.kiwi.ladybird
+hdc_target() { "$hdc_bin" -t "$device" "$@"; }
+mkdir "$output"
+hdc_target shell hidumper -s PowerManagerService -a -a > "$output/power.txt"
+hdc_target shell hidumper -s BatteryService -a -i > "$output/battery.txt"
+python3 - "$device" "$conditions" "$output" <<'PY'
+import json, sys
+from pathlib import Path
+device, conditions, output = sys.argv[1:]
+conditions = json.loads(Path(conditions).read_bytes())
+power = (Path(output) / 'power.txt').read_text()
+battery = (Path(output) / 'battery.txt').read_text()
+if not (conditions['device'] == device and conditions['keepAwakeVerified'] is True and conditions['idleForProject'] is True
+        and 'Current State: AWAKE' in power and 'ScreenOffTime: Timeout=-1ms' in power
+        and 'Last Screen Off: ' + str(int(conditions['lastScreenOff'])) in [line.strip() for line in power.splitlines()]
+        and 'pluggedType: 1' in [line.strip() for line in battery.splitlines()]):
+    sys.exit('供电或保活条件已变化')
+PY
+snapshot() {
+    local dest=$1 name attempt
+    mkdir "$dest"
+    hdc_target shell aa start -a QAbility -b "$bundle" -m entry > "$dest/start.txt"
+    for name in browser-experimental.json browser-performance-options.json; do
+        for attempt in {1..20}; do
+            if hdc_target file recv -b "$bundle" "/data/storage/el2/base/files/$name" "$dest/$name" >> "$dest/transfer.log" && python3 -m json.tool "$dest/$name" > /dev/null 2>&1; then break; fi
+            sleep 1
+        done
+        python3 -m json.tool "$dest/$name" > /dev/null
+    done
+}
+shasum -a 256 "$hap" > "$output/package.sha256"
+snapshot "$output/before"
+hdc_target install -r "$hap" > "$output/install.log" 2>&1
+grep -F 'install bundle successfully' "$output/install.log"
+snapshot "$output/after"
+for name in browser-experimental.json browser-performance-options.json; do
+    cmp "$output/before/$name" "$output/after/$name"
+    shasum -a 256 "$output/before/$name" "$output/after/$name" >> "$output/settings.sha256"
+done
