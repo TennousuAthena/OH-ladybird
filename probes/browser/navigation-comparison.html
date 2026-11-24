@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本地浏览器加载对照</title>
+<style>
+body{font:1rem/1.6 system-ui,sans-serif;margin:auto;padding:1rem;max-width:64rem}button{font:inherit;min-height:48px}article{padding-block:1rem;border-bottom:1px solid}output{overflow-wrap:anywhere}
+</style>
+<h1>本地浏览器加载对照</h1><button id="finish" disabled>记录首次交互</button>
+<output id="status" aria-live="polite"></output><main></main>
+<script type="module">
+const runId = new URL(location.href).searchParams.get('run');
+const main = document.querySelector('main');
+const button = document.querySelector('button');
+const status = document.querySelector('output');
+for (let index = 1; index <= 200; index++) {
+    const article = document.createElement('article');
+    article.textContent = '第 ' + index + ' 节　浏览器页面加载、中文排版与滚动测试。';
+    main.append(article);
+}
+window.addEventListener('load', () => setTimeout(() => {
+    button.disabled = !/^[0-9a-f]{32}$/.test(runId ?? '');
+    if (button.disabled) status.textContent = '缺少有效的测试编号';
+}, 0));
+let firstInput;
+button.onclick = async event => {
+    if (!event.isTrusted) return;
+    firstInput ??= performance.now();
+    button.disabled = true;
+    try {
+        const [navigation] = performance.getEntriesByType('navigation');
+        if (!navigation || !navigation.loadEventEnd) throw new Error('尚未取得完整 Navigation Timing');
+        const response = await fetch('/results/' + runId, {method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({runId, navigation:navigation.toJSON(), firstInputHandledMs:firstInput,
+                viewport:[innerWidth,innerHeight], dpr:devicePixelRatio, userAgent:navigator.userAgent})});
+        if (!response.ok) throw new Error('记录失败，HTTP ' + response.status);
+        status.textContent = '已记录 ' + runId;
+    } catch (error) { status.textContent = String(error); button.disabled = false; }
+};
+</script></html>

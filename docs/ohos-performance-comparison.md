@@ -17,6 +17,10 @@
 
 ## 本地基准资源
 
+本地加载页 navigation-comparison.html 使用 Navigation Timing，并在首次真实输入被处理时记录同一页面时间轴。运行 scripts/serve-browser-acceptance.py 时以 --results-dir 指定静态资源目录外的证据目录，以 ?run=32位十六进制编号打开页面。点击“记录首次交互”后服务器按编号原子写入 JSON，重复编号会被拒绝。首次输入包含注入前的等待；启动至首帧仍需系统时间线。主机 Chromium 已走通，样本在 build/local-timing-transport-smoke。鸿蒙两端实测另列。
+
+scripts/collect-browser-pss.py --device 192.168.2.121:40679 --bundle moe.kiwi.ladybird --output-dir 新目录 读取 ps 和各 PID 的 hidumper --mem。按主应用 UID、带包名前缀的隔离进程和可证明的子进程归属；集合变动或缺失 PSS 时样本无效。系统浏览器换用 com.huawei.hmos.browser。共享系统服务及无法归属的渲染服务另外说明。旧包预检抓到了主进程和五个子进程，结果仅用于校验采集器。
+
 两端复用 WebKit 仓库提交 5343d7f48f79aa104ab8cadd9b35c4b1dc060a0e 的 Websites/browserbench.org 已发布资源。Speedometer3.1、JetStream2.2、MotionMark1.2 的 Git tree 分别为 f67a67ef89ac4fd2bd53febfabfc0a326951da4c、632d159c8832b3c7c2996fe100ca9de243ef5d89、22541e7199ba3d0df0846b68bbbac28f66cfe2a7。可在 Mac 如下准备数据目录并启动服务。
 
 ```sh

@@ -11,6 +11,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -24,18 +25,30 @@ FAILURES = ("Native Child Process initialization failed", "launch failed:",
             "Runtime error:", "VERIFICATION FAILED:", "UNEXPECTED ERROR:")
 
 
-def assess(report, log, pid, run_id, expected_title):
+def assess(report, log, pid, run_id, expected_title, service_model="legacy"):
     current = report.get("diagnosticRunId") == run_id and report.get("pid") == pid and pid > 0
     if not current:
         return {"ready": False, "current": False, "errors": ["stale or unrelated report"]}
     records, malformed = [], False
+    log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     for line in log.splitlines():
         if "OHLadybird.NativeReady " in line:
             try:
-                records.append(json.loads(line.split("OHLadybird.NativeReady ", 1)[1]))
+                record = json.loads(line.split("OHLadybird.NativeReady ", 1)[1])
+                if isinstance(record, dict) and isinstance(record.get("role"), str):
+                    records.append(record)
+                else:
+                    malformed = True
             except ValueError:
                 malformed = True
     counts = Counter(item.get("role") for item in records)
+    allowed = {"RequestServer", "ImageDecoder", "Compositor", "WebContent"}
+    services_ready = counts["Compositor"] == 1 and 1 <= counts["WebContent"] <= 6
+    if service_model == "site-isolated":
+        allowed.update(("AudioServer", "VideoDecoderServer", "MediaServer"))
+        services_ready &= counts["RequestServer"] >= 1
+    else:
+        services_ready &= counts["RequestServer"] == counts["ImageDecoder"] == 1
     windows = [w for w in report.get("windows", []) if w.get("class") == "Ladybird::BrowserWindow"]
     errors = [line for line in log.splitlines() if any(marker in line for marker in FAILURES)]
     checks = {
@@ -45,15 +58,13 @@ def assess(report, log, pid, run_id, expected_title):
                   and windows[0].get("height", 0) > 0 and windows[0].get("lineEdits", 0) > 0
                   and windows[0].get("webContentViews", 0) > 0,
         "pageTitle": len(windows) == 1 and windows[0].get("title") == expected_title,
-        "services": counts.get("RequestServer") == counts.get("ImageDecoder") == counts.get("Compositor") == 1
-                    and 1 <= counts.get("WebContent", 0) <= 6
-                    and not (set(counts) - {"RequestServer", "ImageDecoder", "Compositor", "WebContent"}),
+        "services": services_ready and not (set(counts) - allowed),
         "parentIdentity": bool(records) and all(item.get("parentPid") == pid
                            and item.get("startupTokenVerified") is True
                            and item.get("isolationVerified") is True for item in records),
         "noObservedFailure": not errors and not malformed,
     }
-    return {"ready": all(checks.values()), "current": True, "checks": checks, "errors": errors}
+    return {"ready": all(checks.values()), "current": True, "checks": checks, "errors": errors, "services": dict(counts)}
 
 
 def main():
@@ -63,6 +74,7 @@ def main():
     parser.add_argument("--device", required=True)
     parser.add_argument("--hap", type=Path, required=True, help="Frozen HAP provenance; this does not prove which HAP is installed")
     parser.add_argument("--expected-title", required=True)
+    parser.add_argument("--service-model", choices=("legacy", "site-isolated"), default="legacy")
     parser.add_argument("--url", help="Optional fixed HTTP(S) page; otherwise ordinary startup")
     parser.add_argument("--runs", type=int, choices=range(1, 11), default=5)
     parser.add_argument("--conditions", type=Path, required=True, help="Recorded PC identity, idle ownership, temperature/power and verified temporary keep-awake; retained verbatim")
@@ -142,7 +154,7 @@ def main():
                 if report.get("diagnosticRunId") == attempt["runId"]:
                     log_bytes = receive("browser-startup.log", directory)
                     log = (log_bytes or b"").decode(errors="replace")
-                    state = assess(report, log, int(pid_text) if pid_text.isdecimal() else -1, attempt["runId"], args.expected_title)
+                    state = assess(report, log, int(pid_text) if pid_text.isdecimal() else -1, attempt["runId"], args.expected_title, args.service_model)
                     attempt.update(state)
                     attempt["pid"] = report.get("pid")
                     for key in ("performanceOptionsSaved", "performanceOptionsRequested", "performanceOptionsActive",

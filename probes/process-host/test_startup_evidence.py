@@ -27,6 +27,17 @@ class StartupEvidence(unittest.TestCase):
     def test_valid_window_and_helpers(self):
         self.assertTrue(self.assess()["ready"])
 
+    def test_site_isolated_page_can_start_before_image_decode(self):
+        without_decoder = chr(10).join(line for line in self.log.splitlines() if 'ImageDecoder' not in line)
+        self.assertFalse(self.assess(log=without_decoder)['ready'])
+        result = startup.assess(self.report, without_decoder, 101, self.run_id, 'Fixture - Ladybird', 'site-isolated')
+        self.assertTrue(result['ready'])
+        self.assertNotIn('ImageDecoder', result['services'])
+
+    def test_colored_runtime_error_rejects_ready_window(self):
+        text = chr(27) + '[31;1mRuntime error' + chr(27) + '[0m: disconnected'
+        self.assertFalse(self.assess(log=self.log + chr(10) + text)['ready'])
+
     def test_old_pid_and_reused_pid_with_old_run_are_rejected(self):
         self.assertFalse(self.assess(pid=102)["ready"])
         self.assertFalse(self.assess(run_id="b" * 32)["ready"])

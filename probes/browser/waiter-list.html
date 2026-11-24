@@ -40,4 +40,6 @@ try {
 }
 document.querySelector('#report').textContent = JSON.stringify(result, null, 2);
 document.title = result.pass ? 'Atomics 等待队列通过' : 'Atomics 等待队列失败';
+if (new URL(location.href).searchParams.has('run'))
+    await (await import('./submit-acceptance.js')).submitResult(result);
 </script></html>
