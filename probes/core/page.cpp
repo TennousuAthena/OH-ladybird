@@ -1,20 +1,25 @@
 #include <AK/Queue.h>
 #include <AK/ScopeGuard.h>
-#include <LibCompositing/DisplayList/DisplayListPlayerSkia.h>
-#include <LibCompositing/DisplayList/DisplayListResourceStorage.h>
+#include <BrowserProcessBridge.h>
+#include <ChildProcessManager.h>
+#include <LibWeb/Compositor/CompositorConnection.h>
+#include <LibWeb/Layout/NodeArena.h>
+#include <LibWeb/Layout/RenderDocument.h>
+#include <LibWebView/CompositorClient.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/EventLoop.h>
 #include <LibGC/Root.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/Font/Font.h>
 #include <LibGfx/Palette.h>
-#include <LibGfx/PaintingSurface.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibWeb/Bindings/MainThreadVM.h>
 #include <LibWeb/CSS/CSSStyleProperties.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Element.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
+#include <LibWeb/HTML/EventLoop/EventLoop.h>
+#include <LibWeb/HTML/Scripting/Agent.h>
 #include <LibWeb/HTML/PaintConfig.h>
 #include <LibWeb/HTML/Scripting/ClassicScript.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
@@ -58,7 +63,6 @@ public:
         memset(buffer.data<void>(), 0, sizeof(Gfx::SystemTheme));
         auto* theme = buffer.data<Gfx::SystemTheme>();
         theme->color[to_underlying(Gfx::ColorRole::Window)] = Gfx::Color(Gfx::Color::White).value();
-        theme->color[to_underlying(Gfx::ColorRole::WindowText)] = Gfx::Color(Gfx::Color::Black).value();
         theme->color[to_underlying(Gfx::ColorRole::Base)] = Gfx::Color(Gfx::Color::White).value();
         theme->color[to_underlying(Gfx::ColorRole::BaseText)] = Gfx::Color(Gfx::Color::Black).value();
         m_palette = Gfx::PaletteImpl::create_with_anonymous_buffer(move(buffer));
@@ -101,6 +105,31 @@ unsigned int run_checks()
 {
     checkpoint("Initialize genuine Web VM / OHOS font catalog / Core event loop");
     Core::EventLoop event_loop;
+    auto& manager = Ladybird::OHOS::ChildProcessManager::the();
+    if (manager.initialize() != 0)
+        return 15;
+    Vector<ByteString> arguments { "--resource-root", "/data/storage/el1/bundle/entry/resources/resfile/Lagom" };
+    Core::ProcessSpawnOptions options { .name = "Compositor"sv, .executable = "Compositor"sv, .arguments = arguments };
+    auto launched = WebView::launch_native_helper(WebView::ProcessType::Compositor, options, false);
+    if (launched.is_error())
+        return 16;
+    auto helper = launched.release_value();
+    ScopeGuard stop_compositor = [&] {
+        auto pid = helper.process.pid();
+        if (!manager.wait_for_exit(pid, std::chrono::milliseconds(250))) {
+            manager.terminate(pid);
+            manager.wait_for_exit(pid, std::chrono::seconds(2));
+        }
+        manager.forget_exited(pid);
+    };
+    auto control = adopt_ref(*new WebView::CompositorClient(move(helper.transport)));
+    auto channel = control->try_connect_web_content();
+    if (channel.is_error())
+        return 17;
+    auto transport = channel.value().take_handle().create_transport();
+    if (transport.is_error())
+        return 18;
+    auto compositor = adopt_ref(*new Web::Compositor::CompositorConnection(transport.release_value()));
     Web::Platform::EventLoopPlugin::install(*new Web::Platform::EventLoopPlugin);
     auto provider = OHOS::SystemFontProvider::create();
     if (provider.is_error()) {
@@ -115,7 +144,7 @@ unsigned int run_checks()
     auto chinese_font = font_provider.get_font_for_code_point(U'中', 18, 400, Gfx::FontWidth::Normal, 0, false);
     if (!chinese_font || !chinese_font->glyph_id_for_code_point(U'中'))
         return 2;
-    Web::Bindings::initialize_main_thread_vm(Web::HTML::AgentType::SimilarOriginWindow);
+    Web::Bindings::initialize_agent(Web::HTML::AgentType::SimilarOriginWindow);
     auto& vm = Web::Bindings::main_thread_vm();
     auto client = GC::make_root(vm.heap().allocate<ProbePageClient>());
     auto page = GC::make_root(Web::Page::create(*client));
@@ -162,7 +191,7 @@ html,body{margin:0;padding:0;background:white;font:20px sans-serif;color:#111}
     auto evaluate = [&](StringView source, double expected) {
         auto utf16 = Utf16String::from_utf8_without_validation(source);
         auto& settings = document->window()->relevant_settings_object();
-        auto script = GC::make_root(Web::HTML::ClassicScript::create("ohos-page-test.js", utf16.utf16_view(), settings, document->url()));
+        auto script = GC::make_root(Web::HTML::ClassicScript::create("ohos-page-test.js", move(utf16), settings, document->url()));
         auto completion = script->run(Web::HTML::ClassicScript::RethrowErrors::Yes);
         return !completion.is_abrupt() && completion.value().is_number() && completion.value().as_double() == expected;
     };
@@ -176,7 +205,7 @@ html,body{margin:0;padding:0;background:white;font:20px sans-serif;color:#111}
         return 7;
     if (!evaluate("globalThis.probePromise = 0; Promise.resolve(6).then(x => { globalThis.probePromise = x * 7; }); 42"sv, 42))
         return 8;
-    vm.run_queued_promise_jobs();
+    Web::HTML::main_thread_event_loop().perform_a_microtask_checkpoint();
     if (!evaluate("probePromise"sv, 42))
         return 9;
     vm.heap().collect_garbage();
@@ -185,20 +214,16 @@ html,body{margin:0;padding:0;background:white;font:20px sans-serif;color:#111}
 
     checkpoint("Rust layout / display-list recording / real Skia CPU replay");
     document->update_layout(Web::DOM::UpdateLayoutReason::Debugging);
-    Compositing::DisplayListResourceStorage resources;
+    Web::Layout::ForcedReadScope read { *document };
     Web::HTML::PaintConfig config { .paint_overlay = false, .canvas_fill_rect = Gfx::IntRect { 0, 0, width, height } };
-    auto display_list = document->record_display_list(config, resources, Web::Painting::PaintCommandCacheMode::ReadWrite);
-    if (!display_list || display_list->command_bytes().is_empty())
+    if (!document->record_display_list(read, config, Web::Painting::PaintCommandCacheMode::ReadWrite))
         return 11;
-    auto bitmap = Gfx::Bitmap::create(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, { width, height });
+    auto bitmap = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, { width, height });
     if (bitmap.is_error())
         return 12;
+    if (!compositor->rasterize_last_recording(*document->layout_node_arena().host(), read, bitmap.value()))
+        return 19;
     s_bitmap = bitmap.release_value();
-    auto surface = Gfx::PaintingSurface::wrap_bitmap(*s_bitmap);
-    Compositing::DisplayListPlayerSkia player;
-    auto tree = document->paint_state().visual_context_tree(*document);
-    player.execute(*display_list, tree, resources, document->paint_state().scroll_state_snapshot(), surface, nullptr, nullptr);
-    player.flush(*surface);
     if (s_bitmap->get_pixel(24, 24) != Gfx::Color::Green || s_bitmap->get_pixel(104, 24) != Gfx::Color::Blue
         || s_bitmap->get_pixel(300, 24) != Gfx::Color::White)
         return 13;
@@ -213,8 +238,8 @@ html,body{margin:0;padding:0;background:white;font:20px sans-serif;color:#111}
     }
     if (!ink)
         return 14;
-    snprintf(s_metrics, sizeof(s_metrics), "{\"fontFaces\":%zu,\"chineseFallback\":true,\"htmlDom\":true,\"cssCascade\":true,\"flexLayout\":true,\"jsDomEvents\":true,\"promise\":true,\"gcRetention\":true,\"displayListBytes\":%zu,\"skiaCpuReplay\":true,\"chineseInkPixels\":%u,\"width\":%d,\"height\":%d}",
-        face_count, display_list->command_bytes().size(), ink, width, height);
+    snprintf(s_metrics, sizeof(s_metrics), "{\"fontFaces\":%zu,\"chineseFallback\":true,\"htmlDom\":true,\"cssCascade\":true,\"flexLayout\":true,\"jsDomEvents\":true,\"promise\":true,\"gcRetention\":true,\"displayListRecorded\":true,\"skiaCpuReplay\":true,\"chineseInkPixels\":%u,\"width\":%d,\"height\":%d}",
+        face_count, ink, width, height);
     checkpoint("PASS: real LibWeb HTML/CSS/flex/JS DOM/event/Promise/GC, Rust display list, CPU pixels and Chinese text");
     return 0;
 }

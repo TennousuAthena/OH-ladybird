@@ -140,7 +140,8 @@ def main():
                   ("htmlDom", "cssCascade", "flexLayout", "jsDomEvents", "promise", "gcRetention")), metrics)
             check("webPageCpuPixels", metrics.get("skiaCpuReplay") is True
                   and metrics.get("chineseFallback") is True and metrics.get("fontFaces", 0) > 0
-                  and metrics.get("displayListBytes", 0) > 0 and metrics.get("chineseInkPixels", 0) > 0
+                  and (metrics.get("displayListRecorded") is True or metrics.get("displayListBytes", 0) > 0)
+                  and metrics.get("chineseInkPixels", 0) > 0
                   and metrics.get("width") == 512 and metrics.get("height") == 256, metrics)
         if args.expect_services:
             native = report.get("nativeServices", {})
