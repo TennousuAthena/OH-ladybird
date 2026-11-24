@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>渲染像素回归</title>
+<style>
+@font-face { font-family: Probe; src: url(latin-only.ttf); }
+body { font: 18px sans-serif; } .mixed { font-family: Probe, sans-serif; }
+img, #gpu { width: 80px; height: 80px; image-rendering: pixelated; }
+</style>
+<h1>渲染像素回归</h1><p>中文字体　<span class="mixed">A中文</span></p>
+<section id="images"></section><canvas id="gpu" width="32" height="32"></canvas><pre id="results"></pre>
+<script>
+const results = {};
+function assert(ok, message) { if (!ok) throw Error(message); }
+async function test(name, run) {
+    try { await run(); results[name] = true; }
+    catch (error) { results[name] = String(error); }
+}
+function canvas2d(size) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    return canvas.getContext('2d');
+}
+function glyph(letter, family) {
+    const ctx = canvas2d(64);
+    ctx.font = '48px ' + family;
+    ctx.fillText(letter, 2, 50);
+    const pixels = ctx.getImageData(0, 0, 64, 64).data;
+    assert(pixels.some(value => value > 0), '空字形 ' + letter);
+    return pixels.toString();
+}
+function pixel(actual, expected, tolerance, label) {
+    assert(expected.every((value, index) => Math.abs(value - actual[index]) <= tolerance),
+        label + ' 实测 ' + actual + '，预期 ' + expected);
+}
+async function imageTest(extension) {
+    const img = new Image();
+    img.alt = extension;
+    const loaded = new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(Error('加载失败')); });
+    img.src = 'tiles.' + extension;
+    document.querySelector('#images').append(img);
+    await loaded;
+    assert(img.naturalWidth === 32 && img.naturalHeight === 32, '尺寸错误');
+    const ctx = canvas2d(32);
+    ctx.drawImage(img, 0, 0);
+    for (const [x, y, color] of [[8,8,[255,0,0]], [24,8,[0,255,0]], [8,24,[0,0,255]], [24,24,[255,255,255]]]) {
+        pixel(ctx.getImageData(x, y, 1, 1).data, [...color, 255], ['jpg','avif'].includes(extension) ? 12 : 0, x + ',' + y);
+    }
+}
+function program(gl, vertex, fragment) {
+    const linked = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, '#version 300 es\n' + source);
+        gl.compileShader(shader);
+        assert(gl.getShaderParameter(shader, gl.COMPILE_STATUS), gl.getShaderInfoLog(shader));
+        gl.attachShader(linked, shader);
+    }
+    gl.linkProgram(linked);
+    assert(gl.getProgramParameter(linked, gl.LINK_STATUS), gl.getProgramInfoLog(linked));
+    gl.useProgram(linked);
+}
+function attribute(gl, location, size, values, divisor) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribDivisor(location, divisor);
+}
+function checkHalves(gl, reversed) {
+    for (const x of [8, 24]) {
+        const rgba = new Uint8Array(4);
+        gl.readPixels(x, 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+        pixel(rgba, (x === 8) !== reversed ? [255,0,0,255] : [0,255,0,255], 0, x + ',16');
+    }
+    assert(gl.getError() === gl.NO_ERROR, 'GL 错误');
+}
+async function run() {
+    await test('中文字体', () => {
+        const masks = ['中','文','永'].map(letter => glyph(letter, 'sans-serif'));
+        assert(new Set(masks).size === masks.length, '多个汉字显示为同一字形');
+    });
+    await test('缺字回退', async () => {
+        assert((await document.fonts.load('48px Probe', 'A')).length === 1, '测试字体未加载');
+        assert(glyph('A', 'Probe, sans-serif') !== glyph('A', 'sans-serif'), '首选字体未生效');
+        for (const letter of ['中','文']) assert(glyph(letter, 'Probe, sans-serif') === glyph(letter, 'sans-serif'), '回退字形不匹配 ' + letter);
+    });
+    for (const extension of ['jpg','png','webp','avif']) await test(extension, () => imageTest(extension));
+    const gl = document.querySelector('#gpu').getContext('webgl2', {antialias:false});
+    const position = 'layout(location=0) in vec2 pos;';
+    await test('实例化', () => {
+        assert(gl, '无 WebGL2 上下文');
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 32, 32);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
+        assert(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE, '帧缓冲不完整');
+        program(gl, position + 'layout(location=1) in float side; flat out float id; void main(){gl_Position=vec4(pos.x+side-1.,pos.y*2.-1.,0,1); id=side;}',
+            'precision highp float; flat in float id; out vec4 color; void main(){color=vec4(1.-id,id,0,1);}');
+        attribute(gl, 0, 2, [0,0, 1,0, 0,1, 1,1], 0);
+        attribute(gl, 1, 1, [0,1], 1);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
+        checkHalves(gl, false);
+    });
+    await test('纹理采样', () => {
+        assert(results['实例化'] === true, '源纹理绘制失败');
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.disableVertexAttribArray(1);
+        program(gl, position + 'void main(){gl_Position=vec4(pos*2.-1.,0,1);}',
+            'precision highp float; uniform sampler2D tex; out vec4 color; void main(){color=texelFetch(tex,ivec2(31-int(gl_FragCoord.x),int(gl_FragCoord.y)),0);}');
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        checkHalves(gl, true);
+    });
+    document.querySelector('#results').textContent = JSON.stringify(results, null, 2);
+    if (new URL(location.href).searchParams.has('run')) {
+        const {submitResult} = await import('../submit-acceptance.js');
+        await submitResult(results);
+    }
+    document.title = Object.values(results).every(value => value === true) ? '像素通过' : '像素失败';
+}
+run();
+</script></html>
