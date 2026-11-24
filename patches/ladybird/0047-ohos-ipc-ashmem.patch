@@ -1,0 +1,292 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 939db764..8c31f358 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1927,6 +1927,7 @@ version = "0.1.0"
+ dependencies = [
+  "ak",
+  "cbindgen",
++ "cc",
+  "ladybird_allocator",
+  "libc",
+  "libipc_rust_macros",
+diff --git a/Libraries/LibIPC/OhosAshmem.h b/Libraries/LibIPC/OhosAshmem.h
+new file mode 100644
+index 00000000..23fc983f
+--- /dev/null
++++ b/Libraries/LibIPC/OhosAshmem.h
+@@ -0,0 +1,53 @@
++#pragma once
++
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/ashmem.h>
++#include <stdint.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++
++static inline int ipc_ashmem_create(void const* bytes, size_t size)
++{
++    int fd = open("/dev/ashmem", O_RDWR | O_CLOEXEC | O_NOFOLLOW);
++    if (fd < 0)
++        return -1;
++    if (ioctl(fd, ASHMEM_SET_SIZE, (unsigned long)size) == 0) {
++        void* region = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++        if (region != MAP_FAILED) {
++            memcpy(region, bytes, size);
++            if (munmap(region, size) == 0 && ioctl(fd, ASHMEM_SET_PROT_MASK, (unsigned long)PROT_READ) == 0)
++                return fd;
++        }
++    }
++    int error = errno;
++    close(fd);
++    errno = error;
++    return -1;
++}
++
++static inline int ipc_ashmem_validate(int fd, size_t size)
++{
++    struct stat expected, actual;
++    if (stat("/dev/ashmem", &expected) < 0 || fstat(fd, &actual) < 0)
++        return -1;
++    if (!S_ISCHR(expected.st_mode) || !S_ISCHR(actual.st_mode) || !expected.st_rdev || actual.st_rdev != expected.st_rdev) {
++        errno = EINVAL;
++        return -1;
++    }
++    long length = syscall(SYS_ioctl, fd, ASHMEM_GET_SIZE, 0UL);
++    if (length < 0)
++        return -1;
++    int protection = ioctl(fd, ASHMEM_GET_PROT_MASK, 0UL);
++    if (protection < 0)
++        return -1;
++    if ((uint64_t)length != size || protection != PROT_READ) {
++        errno = EINVAL;
++        return -1;
++    }
++    return 0;
++}
+diff --git a/Libraries/LibIPC/Rust/Cargo.toml b/Libraries/LibIPC/Rust/Cargo.toml
+index e769a0bc..00a1d5b4 100644
+--- a/Libraries/LibIPC/Rust/Cargo.toml
++++ b/Libraries/LibIPC/Rust/Cargo.toml
+@@ -24,6 +24,7 @@ allocator = ["dep:ladybird_allocator"]
+ cpp_transport = ["dep:rustc-demangle"]
+ 
+ [build-dependencies]
++cc = "1"
+ cbindgen = "0.29"
+ 
+ [lints]
+diff --git a/Libraries/LibIPC/Rust/build.rs b/Libraries/LibIPC/Rust/build.rs
+index c0f4e2cc..03956705 100644
+--- a/Libraries/LibIPC/Rust/build.rs
++++ b/Libraries/LibIPC/Rust/build.rs
+@@ -10,6 +10,11 @@ use std::path::PathBuf;
+ 
+ fn main() -> Result<(), Box<dyn Error>> {
+     println!("cargo:rerun-if-changed=build.rs");
++    if env::var("CARGO_CFG_TARGET_ENV")? == "ohos" {
++        println!("cargo:rerun-if-changed=../OhosAshmem.h");
++        println!("cargo:rerun-if-changed=src/ohos_ashmem.c");
++        cc::Build::new().file("src/ohos_ashmem.c").compile("ipc_ohos_ashmem");
++    }
+ 
+     // NB: A CMake build of the shared target directory links what it builds into libraries that link AK. Unit tests
+     //     link without it.
+diff --git a/Libraries/LibIPC/Rust/src/lib.rs b/Libraries/LibIPC/Rust/src/lib.rs
+index c6e543f6..b9ac001c 100644
+--- a/Libraries/LibIPC/Rust/src/lib.rs
++++ b/Libraries/LibIPC/Rust/src/lib.rs
+@@ -32,7 +32,7 @@ pub mod cpp_mach_bootstrap;
+ #[cfg(all(target_vendor = "apple", feature = "cpp_transport"))]
+ pub mod cpp_mach_transport;
+ mod receive_queue;
+-#[cfg(all(unix, not(target_vendor = "apple")))]
++#[cfg(all(unix, not(target_vendor = "apple"), not(target_env = "ohos")))]
+ mod shared_memory;
+ #[cfg(all(unix, not(target_vendor = "apple")))]
+ mod socket;
+diff --git a/Libraries/LibIPC/Rust/src/ohos_ashmem.c b/Libraries/LibIPC/Rust/src/ohos_ashmem.c
+new file mode 100644
+index 00000000..dfe56488
+--- /dev/null
++++ b/Libraries/LibIPC/Rust/src/ohos_ashmem.c
+@@ -0,0 +1,11 @@
++#include "../../OhosAshmem.h"
++
++int ipc_rust_ashmem_create(void const* bytes, size_t size)
++{
++    return ipc_ashmem_create(bytes, size);
++}
++
++int ipc_rust_ashmem_validate(int fd, size_t size)
++{
++    return ipc_ashmem_validate(fd, size);
++}
+diff --git a/Libraries/LibIPC/Rust/src/socket.rs b/Libraries/LibIPC/Rust/src/socket.rs
+index 2c57512d..716f6ac8 100644
+--- a/Libraries/LibIPC/Rust/src/socket.rs
++++ b/Libraries/LibIPC/Rust/src/socket.rs
+@@ -10,6 +10,7 @@
+ 
+ #![allow(unsafe_code)]
+ 
++#[cfg(not(target_env = "ohos"))]
+ use crate::shared_memory::create_anonymous_file;
+ 
+ use std::io;
+@@ -176,6 +177,16 @@ impl Receiver {
+ }
+ 
+ /// Copies a payload into an anonymous file, whose descriptor goes last in the frame.
++#[cfg(target_env = "ohos")]
++pub(crate) fn copy_payload_to_file(bytes: &[u8]) -> io::Result<std::fs::File> {
++    let fd = unsafe { ipc_rust_ashmem_create(bytes.as_ptr(), bytes.len()) };
++    if fd < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(unsafe { std::fs::File::from_raw_fd(fd) })
++}
++
++#[cfg(not(target_env = "ohos"))]
+ pub(crate) fn copy_payload_to_file(bytes: &[u8]) -> io::Result<std::fs::File> {
+     use std::io::Write;
+     let mut file = std::fs::File::from(create_anonymous_file()?);
+@@ -183,10 +194,21 @@ pub(crate) fn copy_payload_to_file(bytes: &[u8]) -> io::Result<std::fs::File> {
+     Ok(file)
+ }
+ 
++#[cfg(target_env = "ohos")]
++unsafe extern "C" {
++    fn ipc_rust_ashmem_create(bytes: *const u8, size: usize) -> libc::c_int;
++    fn ipc_rust_ashmem_validate(fd: libc::c_int, size: usize) -> libc::c_int;
++}
++
+ /// Copies bytes before decoding, using pread so a size change reports a short read.
+ pub(crate) fn copy_payload_from_file(fd: OwnedFd, size: usize) -> io::Result<Vec<u8>> {
+     use std::os::unix::fs::FileExt;
+     let file = std::fs::File::from(fd);
++    #[cfg(target_env = "ohos")]
++    if unsafe { ipc_rust_ashmem_validate(file.as_raw_fd(), size) } < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    #[cfg(not(target_env = "ohos"))]
+     if file.metadata()?.len() < size as u64 {
+         return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+     }
+@@ -220,7 +242,21 @@ mod tests {
+     use super::*;
+     use std::io::Read;
+ 
+-    #[cfg(target_os = "linux")]
++    #[cfg(target_env = "ohos")]
++    #[test]
++    fn ashmem_requires_the_right_device_length_and_protection() {
++        let file = copy_payload_to_file(b"payload").unwrap();
++        for size in [6, 8, u32::MAX as usize] {
++            assert!(copy_payload_from_file(file.try_clone().unwrap().into(), size).is_err());
++        }
++        assert_eq!(copy_payload_from_file(file.into(), 7).unwrap(), b"payload");
++        for path in ["/dev/null", "/dev/ashmem"] {
++            let file = std::fs::File::open(path).unwrap();
++            assert!(copy_payload_from_file(file.into(), 0).is_err());
++        }
++    }
++
++    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+     #[test]
+     fn receiving_payloads_does_not_add_seals() {
+         for flags in [0, libc::MFD_ALLOW_SEALING] {
+diff --git a/Libraries/LibIPC/Rust/src/transport_socket.rs b/Libraries/LibIPC/Rust/src/transport_socket.rs
+index 80299b65..1fb70996 100644
+--- a/Libraries/LibIPC/Rust/src/transport_socket.rs
++++ b/Libraries/LibIPC/Rust/src/transport_socket.rs
+@@ -439,6 +439,37 @@ mod tests {
+         (a, TransportSocket::new(theirs).unwrap())
+     }
+ 
++    #[cfg(target_env = "ohos")]
++    #[test]
++    #[ignore = "requires the C++ OHOS peer on stdin"]
++    fn echo_cpp_peer_on_stdin() {
++        let socket = UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned().unwrap());
++        let mut transport = TransportSocket::new(socket).unwrap();
++        for size in [65535, 65536, 65537, 76125, 1048576, 1] {
++            let (mut bytes, attachments) = transport.receive().unwrap().into_parts();
++            assert_eq!(bytes.len(), size);
++            assert_eq!(attachments.len(), 1);
++            for byte in &mut bytes {
++                *byte ^= 0xff;
++            }
++            transport.post_message(bytes, attachments).unwrap();
++        }
++        transport.close_after_sending_all_pending_messages();
++    }
++
++    #[cfg(target_env = "ohos")]
++    #[test]
++    fn inline_and_ashmem_messages_keep_order_across_the_cutoff() {
++        let (sender, receiver) = paired();
++        let sizes = [65535, 65536, 65537, 1, 76125, 1024 * 1024, 0, 65536];
++        for (index, size) in sizes.into_iter().enumerate() {
++            sender.post_message(vec![index as u8; size], Vec::new()).unwrap();
++        }
++        for (index, size) in sizes.into_iter().enumerate() {
++            assert_eq!(receiver.receive().unwrap().bytes(), vec![index as u8; size]);
++        }
++    }
++
+     #[test]
+     fn shared_memory_frames_claim_the_last_descriptor_and_leave_following_frames() {
+         let payload = vec![7; MAX_INLINE_PAYLOAD_SIZE + 1];
+diff --git a/Libraries/LibIPC/TransportSocket.cpp b/Libraries/LibIPC/TransportSocket.cpp
+index c5f5221f..86d3628f 100644
+--- a/Libraries/LibIPC/TransportSocket.cpp
++++ b/Libraries/LibIPC/TransportSocket.cpp
+@@ -24,6 +24,10 @@
+ #include <sys/ioctl.h>
+ #include <unistd.h>
+ 
++#ifdef AK_OS_OHOS
++#    include <LibIPC/OhosAshmem.h>
++#endif
++
+ namespace IPC {
+ 
+ // Maximum size of accumulated unprocessed bytes before we disconnect the peer
+@@ -626,19 +630,31 @@ void TransportSocket::interrupt_wait_until_readable()
+ 
+ static ErrorOr<NonnullRefPtr<AutoCloseFileDescriptor>> copy_payload_to_shared_memory(ReadonlyBytes payload)
+ {
++#ifdef AK_OS_OHOS
++    auto fd = ipc_ashmem_create(payload.data(), payload.size());
++    if (fd < 0)
++        return Error::from_errno(errno);
++    return adopt_ref(*new AutoCloseFileDescriptor(fd));
++#else
+     auto shared_memory = adopt_ref(*new AutoCloseFileDescriptor(TRY(Core::System::anon_create(payload.size(), O_CLOEXEC))));
+     while (!payload.is_empty())
+         payload = payload.slice(TRY(Core::System::write(shared_memory->value(), payload)));
+     return shared_memory;
++#endif
+ }
+ 
+ // The peer can still write to the shared memory or truncate it, so we copy the payload out before parsing it. Unlike a
+ // read from a mapping, pread() reports a truncation as a short read instead of raising SIGBUS.
+ static ErrorOr<Vector<u8>> copy_payload_from_shared_memory(int fd, size_t size)
+ {
++#ifdef AK_OS_OHOS
++    if (ipc_ashmem_validate(fd, size) < 0)
++        return Error::from_errno(errno);
++#else
+     auto stat = TRY(Core::System::fstat(fd));
+     if (static_cast<u64>(stat.st_size) < size)
+         return Error::from_string_literal("Shared memory is smaller than the payload size");
++#endif
+ 
+     Vector<u8> payload;
+     TRY(payload.try_resize(size));
