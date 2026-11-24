@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""用历史音频快照与合成传输回执走完设备采集入口。"""
+import argparse
+import json
+import shlex
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+from measure import run
+
+
+def replay(evidence, browser, callbacks, workspace):
+    folder = workspace / (browser + str(callbacks))
+    args = SimpleNamespace(output=folder, results=workspace, device='fixture', reader='/reader', policy_arg='-v', routes_arg='-d',
+                           action='measure', page='http://localhost/media.html', source='http://localhost/h264.mp4', hdc='offline',
+                           hardware='on' if browser == 'ladybird' else None, browser=browser, codec='h264', codec_service=None, volume_method='toggle')
+    bundle = 'moe.kiwi.ladybird' if browser == 'ladybird' else 'com.huawei.hmos.browser'
+    root = bundle.split('.')[-1] + '0'
+    previous = evidence / 'scroll-ladybird-trace'
+    node = json.loads((previous / 'present.json').read_text())['node']
+    pid = node >> 32
+    child = pid + 1
+    source = args.source
+    url = ''
+    muted = False
+    ticks = 0
+    dumps = 0
+    def post(key, data):
+        rid = parse_qs(urlsplit(url).query)[key][0]
+        (workspace / (rid + '.json')).write_text(json.dumps(dict(runId=rid, url=url, **data)))
+    def command(argv, **kwargs):
+        nonlocal muted, ticks, dumps, url
+        if 'recv' in argv:
+            path = Path(argv[-1])
+            if path.suffix == '.json':
+                path.write_text(json.dumps(dict(pid=pid, diagnosticRunId=parse_qs(urlsplit(url).query)['run'][0], hardwareVideoDecodeCommandLineOverride=True,
+                                                performanceOptionsRequested={'hardwareVideoDecode':True}, performanceOptionsActive={'hardwareVideoDecode':True})))
+            else:
+                path.write_text('OHLadybird.NativeReady ' + json.dumps(dict(role='MediaServer', parentPid=pid, pid=child, startupTokenVerified=True)))
+            return subprocess.CompletedProcess(argv, 0, '', '')
+        cmd = argv[-1]
+        words = shlex.split(cmd)
+        static = {'param get const.product.model':'HAD-W32', 'hidumper -s AudioPolicyService -a -v':(evidence/'audio-before-readonly.txt').read_text(),
+                  'hidumper -s AudioPolicyService -a -d':(evidence/'audio-routes-readonly.txt').read_text(), '/reader':json.dumps(dict(level=11, muted=muted)),
+                  'pidof '+bundle:str(pid), 'hidumper -s RenderService -a RSTree':f'SURFACE_NODE[{node}], hasRenderNode: 1, Name [{root}], hasConsumer: 1',
+                  'hidumper -s WindowManagerService -a -a':f'Focus window: 7\n{root} 0 {pid} 7 [ 0 0 800 600 ]',
+                  'ps -A -o PID,PPID,UID,NAME':f'{pid} 1 150 {bundle}\n{child} {pid} 150 helper',
+                  'hidumper -ls':'AVCodecService', 'date +%s%3N':str(100000 if not ticks else 105000),
+                  "date '+%m-%d %H:%M:%S.%3N'":'11-25 01:02:00.000' if not ticks else '11-25 01:03:00.000'}
+        if cmd in static:
+            data = static[cmd]
+        elif cmd == 'uitest uiInput keyEvent 22':
+            muted = not muted
+            data = ''
+        elif cmd.startswith('date +%s%3N && aa start'):
+            assert muted
+            url = json.loads(words[-1])[-1] if browser == 'ladybird' else words[-1]
+            post('ready', dict(ready=True))
+            data = '1795553488975\nstart ability successfully.'
+        elif cmd.startswith('cat /proc/'):
+            ticks += 1
+            fields = ' '.join(str(ticks) if index == 11 else '1' for index in range(23))
+            data = f'{pid} (ui) {fields}\n{child} (child) {fields}\ncpu {100*ticks} 0 0 0'
+        elif cmd.startswith('uitest uiInput click'):
+            post('start', dict(start=0))
+            data = ''
+        elif cmd == 'hidumper -s AVCodecService':
+            dumps += 1
+            data = f'Client PID: {child}\nInstance ID: 8\nCodec Name: OH.Video.Decoder.H264\nOutput Frames: {dumps*100}'
+        elif cmd.startswith('aa start'):
+            post('run', dict(start=0, steadyEnd=9.9, visibility=[{'state':'hidden'},{'state':'visible'}], end=18, resumedAt=17, source=source, width=640, muted=False, volume=1, total=300, dropped=2))
+            data = ''
+        elif cmd == 'hilog -x -T OHVideoDecode':
+            data = '\n'.join(f'11-25 01:02:01.000 {child} 56 I A00000/OHVideoDecode: event={event} id=2 decoder=h264_ohcodec decoded={count} output={count}' for event,count in [('open',0),('frame',120)])
+        elif cmd in ('aa force-stop '+bundle,'pidof '+bundle+' || true','uitest uiInput keyEvent 1'):
+            data = ''
+        else:
+            raise AssertionError(cmd)
+        return subprocess.CompletedProcess(argv, 0, data, '')
+    def trace(argv, stdout, **kwargs):
+        if 'graphic' in argv[-1]:
+            with (previous / 'trace.txt').open() as source_file:
+                shutil.copyfileobj(source_file, stdout)
+        else:
+            stdout.write(' 111.000: tracing_mark_write: trace_event_clock_sync: realtime_ts=110000\n')
+            if callbacks:
+                stdout.write(f' 103.000: tracing_mark_write: B|{child}|H:OnWriteData\n')
+        stdout.flush()
+        return SimpleNamespace(wait=lambda timeout: 0)
+    def seek_after_cpu(delay):
+        if delay == .15 and ticks == 2:
+            post('seek', dict(target=16, landed=16, steadyEnd=10))
+    with patch('measure.subprocess.run',command), patch('measure.subprocess.Popen',trace), patch('measure.time.sleep',seek_after_cpu):
+        status = run(args)
+    assert status == int(not callbacks) and not muted
+    assert json.loads((folder / bundle / 'media.json').read_text())['browserCpuPercentOfDevice'] == 2
+    assert json.loads((folder / bundle / 'decoder.json').read_text())['producing']
+    assert json.loads((folder / 'volume-session.json').read_text())['status'] == 'restored'
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('evidence', type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as workspace:
+        for browser, callbacks in [('ladybird', True), ('system', True), ('ladybird', False)]:
+            replay(args.evidence, browser, callbacks, Path(workspace))
+    print('两浏览器模拟通过，缺少音频回调的负例返回非零，三个用例均恢复原值。')

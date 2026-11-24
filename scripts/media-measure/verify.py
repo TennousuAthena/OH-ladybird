@@ -7,6 +7,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 from measure import first_frame, run, snapshot
+from volume import VolumeSession
+from decoder import output_instances
 
 parser = argparse.ArgumentParser(description='离线回放 HAD-W32 音频快照和已有显示栅栏样本')
 parser.add_argument('evidence', type=Path)
@@ -37,14 +39,14 @@ else:
     raise AssertionError('错误起点被接受')
 with TemporaryDirectory() as temporary:
     output = Path(temporary) / 'run'
-    args = SimpleNamespace(output=output, hdc='offline', device='fixture', reader='/reader',
+    args = SimpleNamespace(output=output, hdc='offline', device='fixture', reader='/reader', action='measure', browser='both', hardware='on', volume_method='toggle',
                            policy_arg='volume', routes_arg='routes', page='http://localhost/page', source='clip')
     changes = []
 
-    def operator(prompt):
-        changes.append(prompt)
-
     def transport(argv, **kwargs):
+        if argv[-1] == 'uitest uiInput keyEvent 22':
+            changes.append(22)
+            return subprocess.CompletedProcess(argv, 0, '', '')
         muted = len(changes) == 1
         answers = {'param get const.product.model': 'HAD-W32',
                    'hidumper -s AudioPolicyService -a volume': muted_policy if muted else policy,
@@ -54,7 +56,7 @@ with TemporaryDirectory() as temporary:
             raise RuntimeError('模拟采集失败')
         return subprocess.CompletedProcess(argv, 0, answers[argv[-1]], '')
 
-    with patch('measure.subprocess.run', transport), patch('builtins.input', operator):
+    with patch('measure.subprocess.run', transport), patch('volume.time.sleep'):
         try:
             run(args)
         except RuntimeError as error:
@@ -63,4 +65,70 @@ with TemporaryDirectory() as temporary:
             raise AssertionError('未传播采集失败')
     assert len(changes) == 2
     assert json.loads((output / 'restored.json').read_text()) == json.loads((output / 'original.json').read_text())
+with TemporaryDirectory() as temporary, patch('volume.time.sleep'):
+    base = dict(original, muted=False)
+    current = base.copy()
+    keys = []
+    def key(code):
+        keys.append(code)
+        if code == '22':
+            current['muted'] = not current['muted']
+        else:
+            current['level'] += 1 if code == '16' else -1
+    session = VolumeSession(temporary, 'HAD-fixture', lambda label: current.copy(), key)
+    session.begin()
+    current['deviceId'] = 2
+    try:
+        session.restore()
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('跨路由恢复')
+    assert keys == ['22']
+    current.update(deviceId=1, level=8)
+    session.restore()
+    session.restore()
+    assert current == base and keys == ['22','22','16','16','16']
+
+with TemporaryDirectory() as temporary, patch('volume.time.sleep'):
+    current = dict(original, muted=False)
+    base = current.copy()
+    def level_key(code):
+        assert code in ('16','17')
+        current['level'] += 1 if code == '16' else -1
+        current['muted'] = current['level'] == 0
+    session = VolumeSession(temporary, 'fixture', lambda label: current.copy(), level_key)
+    session.begin('levels')
+    assert current['level'] == 0 and current['muted']
+    session.restore()
+    assert current == base
+
+for level, muted in [(0, False), (8, True), (0, True)]:
+    with TemporaryDirectory() as temporary:
+        preset = dict(original, level=level, muted=muted)
+        session = VolumeSession(temporary, 'fixture', lambda label: preset.copy(), lambda code: (_ for _ in ()).throw(AssertionError(code)))
+        session.begin()
+        session.restore()
+
+with TemporaryDirectory() as temporary, patch('volume.time.sleep'):
+    current = dict(original, muted=False)
+    def lost_ack(code):
+        current['muted'] = not current['muted']
+        if current['muted']:
+            raise TimeoutError('已执行但回执丢失')
+    session = VolumeSession(temporary, 'fixture', lambda label: current.copy(), lost_ack)
+    try:
+        session.begin()
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError('未传播失败')
+    assert not current['muted'] and json.loads(session.path.read_text())['status'] == 'restored'
+
+prefix = '11-25 01:02:03.000 100 123 I A00000/OHVideoDecode: '
+log = '\n'.join(prefix + f'event={event} id=5 decoder=h264_ohcodec decoded={count} output={count}' for event, count in [('open',0),('frame',120)])
+assert output_instances(log, {100}, '11-25 01:00', '11-25 02:00')[0]['output'] == 120
+assert not output_instances(log, {200}, '11-25 01:00','11-25 02:00')
+assert not output_instances(log, {100}, '11-25 04:00','11-25 05:00')
+assert not output_instances(log.splitlines()[1], {100}, '11-25 01:00','11-25 02:00')
 print(json.dumps(dict(original=original, replayFence=frame['first']['fence'], simulatedRecovery=True, verified=True)))

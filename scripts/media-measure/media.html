@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><title>媒体播放测量</title>
-<button>播放并测量 10 秒</button><p id="status"></p><video playsinline></video>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>button{position:fixed;inset:0;width:100%;height:100%;z-index:1}video{max-width:100%}</style>
+<button>开始媒体测量</button><p id="status"></p><video playsinline></video>
 <script>
 const params = new URLSearchParams(location.search);
 const video = document.querySelector('video');
@@ -10,22 +12,37 @@ async function post(id, fields) {
         body: JSON.stringify({runId: id, url: location.href, ...fields})});
     if (!reply.ok) throw new Error('回传失败 ' + reply.status);
 }
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const visibility = [];
+document.addEventListener('visibilitychange', () => visibility.push({state: document.visibilityState, time: video.currentTime}));
 document.querySelector('button').onclick = async function () {
-    this.disabled = true;
+    this.hidden = true;
     try {
         await video.play();
         const quality = () => video.getVideoPlaybackQuality?.();
         const before = quality();
         const start = video.currentTime;
         await post(params.get('start'), {start});
-        await new Promise(resolve => setTimeout(resolve, 10000));
+        await delay(10000);
         const after = quality();
+        const steadyEnd = video.currentTime;
+        const target = 16;
+        const sought = new Promise(resolve => video.addEventListener('seeked', resolve, {once:true}));
+        video.currentTime = target;
+        await sought;
+        const landed = video.currentTime;
+        await post(params.get('seek'), {target, landed, steadyEnd});
+        for (let tries = 0; tries < 300 && !(visibility.some(item => item.state === 'hidden') && visibility.at(-1)?.state === 'visible'); tries++) await delay(100);
+        const resumedAt = video.currentTime;
+        if (video.paused) await video.play();
+        await delay(1000);
         video.pause();
-        await post(params.get('run'), {start, end: video.currentTime, width: video.videoWidth,
+        await post(params.get('run'), {start, steadyEnd, landed, resumedAt, visibility, end: video.currentTime, width: video.videoWidth,
             source: video.currentSrc, muted: video.muted, volume: video.volume,
             total: after && before ? after.totalVideoFrames - before.totalVideoFrames : null,
             dropped: after && before ? after.droppedVideoFrames - before.droppedVideoFrames : null});
         document.querySelector('#status').textContent = '采样完成';
-    } catch (error) { video.pause(); document.querySelector('#status').textContent = String(error); }
+    } catch (error) { video.pause(); await post(params.get('run'), {error:String(error)}); }
 };
+post(params.get('ready'), {ready:true});
 </script></html>

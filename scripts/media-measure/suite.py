@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import json
+import signal
+import subprocess
+import sys
+import threading
+import uuid
+from pathlib import Path
+from serve import server
+from volume import write_record
+
+HERE = Path(__file__).resolve().parent
+SDK = Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony')
+
+
+def main():
+    parser = argparse.ArgumentParser(description='串行运行 0046 双模式及系统浏览器媒体对照')
+    parser.add_argument('--device', required=True)
+    parser.add_argument('--samples', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--sdk', type=Path, default=SDK)
+    parser.add_argument('--policy-arg', default='-v')
+    parser.add_argument('--routes-arg', default='-d')
+    parser.add_argument('--codec-service')
+    parser.add_argument('--volume-method', choices=('toggle','levels'), default='toggle')
+    parser.add_argument('--plan', action='store_true', help='只校验样本并写入矩阵')
+    args = parser.parse_args()
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    samples = args.samples.resolve()
+    clips = json.loads((samples / 'samples.json').read_text())
+    for codec in ('h264', 'hevc', 'av1'):
+        if hashlib.sha256((samples / (codec + '.mp4')).read_bytes()).hexdigest() != clips[codec]['sha256']:
+            raise ValueError('样本校验失败 ' + codec)
+    if (samples / 'media.html').read_bytes() != (HERE / 'media.html').read_bytes():
+        raise ValueError('样本目录中的页面与当前脚本不匹配')
+    cases = [dict(browser=browser, hardware=mode, codec=codec) for codec in ('h264','hevc','av1')
+             for browser, mode in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
+    write_record(out / 'plan.json', dict(samples=clips, cases=cases))
+    if args.plan:
+        return 0
+    hdc = str(args.sdk / 'toolchains/hdc')
+    def device(*cmd):
+        reply = subprocess.run([hdc, '-t', args.device, *cmd], text=True, capture_output=True, check=True, timeout=40)
+        if '[Fail]' in reply.stdout + reply.stderr:
+            raise RuntimeError(reply.stdout + reply.stderr)
+        return reply.stdout.strip()
+    if device('shell','param get const.product.model') != 'HAD-W32':
+        raise ValueError('型号不匹配')
+    native = args.sdk / 'native'
+    reader = out / 'audio-read'
+    subprocess.run([native / 'llvm/bin/aarch64-unknown-linux-ohos-clang', '--sysroot=' + str(native / 'sysroot'),
+                    HERE / 'audio-read.c', '-lohaudio', '-o', reader], check=True)
+    remote = '/data/local/tmp/media-read-' + uuid.uuid4().hex
+    results = out / 'results'
+    rows = []
+    hold_reader = False
+    with server(samples, results) as http:
+        port = http.server_port
+        address = f'tcp:{port}'
+        url = f'http://127.0.0.1:{port}'
+        common = [sys.executable, str(HERE / 'measure.py'), '--device', args.device, '--hdc', hdc, '--reader', remote,
+                  '--policy-arg=' + args.policy_arg, '--routes-arg=' + args.routes_arg, '--volume-method', args.volume_method]
+        if address in device('fport','ls').split():
+            raise RuntimeError('本轮端口已有转发')
+        device('file','send',str(reader),remote)
+        volume_dir = out / 'volume'
+        restore_volume = [*common, 'restore', '--output', str(volume_dir)]
+        write_record(out / 'recovery.json', dict(device=args.device, restore=restore_volume, reader=remote))
+        try:
+            device('shell','chmod 700 ' + remote)
+            subprocess.run([*common, 'mute', '--output', str(volume_dir)], check=True)
+            device('rport',address,address)
+            try:
+                threading.Thread(target=http.serve_forever, daemon=True).start()
+                for case in cases:
+                    folder = out / ('-'.join(filter(None, case.values())))
+                    recovery = [*common, 'restore', '--output', str(folder)]
+                    write_record(out / 'current.json', dict(case=case, restore=recovery))
+                    cmd = [*common, '--volume-parent', str(volume_dir / 'volume-session.json'), '--page', url+'/media.html', '--results', str(results), '--output', str(folder),
+                           '--source', url+'/'+case['codec']+'.mp4', '--browser', case['browser'], '--codec', case['codec']]
+                    if case['hardware']:
+                        cmd += ['--hardware',case['hardware']]
+                    if args.codec_service:
+                        cmd += ['--codec-service', args.codec_service]
+                    hold_reader = True
+                    with (out / (folder.name+'.log')).open('w') as log:
+                        status = subprocess.run(cmd, stdout=log, stderr=log).returncode
+                    journal = folder / 'volume-session.json'
+                    if journal.exists() and json.loads(journal.read_text())['status'] != 'restored':
+                        subprocess.run(recovery, check=True)
+                    hold_reader = False
+                    rows.append(dict(**case, status=status, directory=folder.name))
+                    write_record(out / 'results-summary.json', rows)
+                    if not journal.exists():
+                        raise RuntimeError('音频预检失败，见本轮日志')
+            finally:
+                http.shutdown()
+                device('fport','rm',address,address)
+        finally:
+            if (volume_dir / 'volume-session.json').exists():
+                subprocess.run(restore_volume, check=True)
+            if not hold_reader:
+                device('shell','rm -f ' + remote)
+    return int(any(row['status'] for row in rows))
+
+
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    raise SystemExit(main())

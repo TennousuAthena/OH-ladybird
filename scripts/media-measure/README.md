@@ -1,45 +1,69 @@
-# HAD-W32 静音媒体与应用首帧
+# HAD-W32 无人值守媒体验收
 
-在仓库根目录执行。离线验收只读已有证据，并在新临时目录编译 SDK 探针。
+从仓库根目录运行。主代理取得设备独占后，可用一条命令执行九轮，也可将静音和恢复作为两次独立调用。所有输出目录必须是新路径，恢复操作使用原会话路径。
 
-```sh
+## 已在本机准备的输入
+
+
+```
 kit=scripts/media-measure
-native=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native
-work=$(mktemp -d)
-PYTHONDONTWRITEBYTECODE=1 python3 "$kit/verify.py" build/accept-final-d8ecca134-device
-"$native/llvm/bin/aarch64-unknown-linux-ohos-clang" --sysroot="$native/sysroot" "$kit/audio-read.c" -lohaudio -o "$work/audio-read"
-file "$work/audio-read"
+samples=build/media-measure-0046-host-samples
+ls "$samples"/{h264,hevc,av1}.mp4 "$samples"/{media.html,samples.json}
 ```
 
-历史音量快照的 Stream Volumes 给出 MUSIC 11，路由快照给出 SPEAKER、设备 ID 1、MUSIC 11。回放覆盖合成的零级、原值恢复和冲突拒绝；滚动轨迹仅作缓冲区到显示栅栏的回归样本。运行时探针使用 SDK 的 GetVolumeByUsage 和 IsMuteByUsage 读取 MUSIC。音量由操作者在系统面板调整。每轮启动前、播放前、结束后均重新读取同一输出路由。仅接受音量为零或 SDK 返回静音。原始音量与静音位分别保存；正常完成或采样异常时均进入恢复核验。主机断电、强制终止或 HDC 断线后，按本次 original.json 恢复，再用 SDK 和服务重新核对。
+三段均为 640×360、30 fps、30 秒、8 位 YUV420P、每秒一个关键帧，含 48 kHz 的 440 Hz AAC 音轨。samples.json 保存 SHA-256 与 ffprobe 双轨元数据。生成器逐段完整解码视频和音轨。换工作区时执行下列命令，另选一个新目录即可重建样本。
 
-## 预约到独占设备后运行
-
-脚本会依次停止并冷启动两个浏览器。选新端口、新结果目录和唯一远端探针路径；页面服务单独在前台运行。准备至少 15 秒、有音轨、可重复访问的同一视频，将其复制到新页面目录的 clip.mp4。下列命令使用同一个 work。HDC 为 SDK toolchains/hdc；DEVICE 为设备序列号，PORT 为本轮空闲端口。
-
-```sh
-mkdir "$work/pages" "$work/results"
-cp "$kit/media.html" "$work/pages/"
-cp "$MEDIA_FILE" "$work/pages/clip.mp4"
-python3 scripts/serve-browser-acceptance.py --directory "$work/pages" --results-dir "$work/results" --port "$PORT"
+```
+python3 "$kit/samples.py" "$samples"
 ```
 
-在另一终端沿用相同变量。先从该版本 AudioPolicyService 帮助确认输出 Stream Volumes 与 Output local Devices 的两个只读参数，分别填入 POLICY_ARG 与 ROUTES_ARG。开始前确认端口没有既有映射。预检或解析失败会中止播放。
+## 主机验收
 
-```sh
-remote=/data/local/tmp/media-reader-$(uuidgen)
-"$HDC" -t "$DEVICE" file send "$work/audio-read" "$remote"
-"$HDC" -t "$DEVICE" shell chmod 700 "$remote"
-"$HDC" -t "$DEVICE" rport "tcp:$PORT" "tcp:$PORT"
-python3 "$kit/measure.py" --hdc "$HDC" --device "$DEVICE" --reader "$remote" --output "$work/run" --results "$work/results" --policy-arg="$POLICY_ARG" --routes-arg="$ROUTES_ARG" --page "http://127.0.0.1:$PORT/media.html" --source "http://127.0.0.1:$PORT/clip.mp4"
+
+```
+export PYTHONDONTWRITEBYTECODE=1
+python3 "$kit/verify.py" build/accept-final-d8ecca134-device
+python3 "$kit/verify-flow.py" build/accept-final-d8ecca134-device
+python3 "$kit/suite.py" --plan --device HOST-ONLY --samples "$samples" --output "$(mktemp -d)/plan"
+python3 "$kit/host-playback.py" --samples "$samples" --output "$(mktemp -d)/host-playback"
 ```
 
-在主机出现播放提示后点击浏览器内按钮。两个浏览器使用同一视频 URL，每次页面及回传带独立 ID。完成后删除本轮远端探针、移除本轮转发并结束本轮前台页面服务。保留 work 下所有证据。
+最后一项需要带同步客户端的 Python websockets 包及本机 Chromium，可用 --chromium 指定程序。它用隔离配置与静音输出，真实点击页面并切换标签。本次实播的逐页回传见 build/media-measure-0046-host-playback/summary.json。三段均到达 16 秒，记录 hidden → visible 并在恢复后继续播放；稳态窗口的总帧/掉帧分别为 H.264 302/0、HEVC 302/0、AV1 300/0。设备采集的正反例通过模拟传输验证，历史滚动轨迹只用于回放首个缓冲区与栅栏的关联。
 
-## 判读结果
+## 主代理执行九轮
 
-- original.json、restored.json 和同名原始服务快照用于逐字段核对路由、设备 ID、音量和静音位。系统静音状态属于软件证据。
-- first-frame.json 使用设备端紧邻 aa start 前的毫秒时间和 HiTrace 的 realtime_ts 同步点，以新 UI PID 的窗口或内容表面首次 AcquireBuffer、合成 vsync 和对应 PresentFence 等待结束计算耗时。起点包含 aa 调用开销，终点是系统呈现栅栏。无法关联首个缓冲时记录缺项。
-- media.json 保存页面回报的真实 URL、媒体时间进度、总视频帧及掉帧增量。CPU 为同一播放区间约 4 秒内的进程 tick 增量占全设备 tick 增量的百分比，包含按 UID、名称与父子关系归属的进程；保留每 PID 值及原始计数。
-- audio-callbacks.json 收录播放采样窗口内、可归属到浏览器进程的 HiTrace OnWriteData 事件。系统版本未开放该 tracepoint、独立音频进程身份无法归属时，保留原始 audio.trace，summary.json 列出缺项，退出状态为非零。网页播放进度与音量变化均不能证明系统写回调。
-- 完整采集需两轮都有首帧、视频计数和可归属回调，并通过恢复核验。当前离线验收尚未覆盖 HAD-W32 上的 SDK 探针执行、系统面板操作与两浏览器实播。
+设备需安装集成 0046、0046b 及单次硬解覆盖的调试包。主代理传入其独占的设备序列号。套件自行编译只读 ARM64 探针，选择空闲回环端口，建立唯一的远端探针路径与本轮端口映射，结束后回收。页面服务支持 HTTP Range，以同样的源文件供两个浏览器读取。
+
+```
+python3 "$kit/suite.py" --device "$DEVICE" --samples "$samples" --output "$RUN/new-media-suite"
+```
+
+每个编码依次运行 Ladybird 关闭硬解、Ladybird 开启硬解、系统浏览器对照。启动参数使用 --performance-hardware-video=off/on，脚本以 run ID、UI PID、Requested、Active 和专用覆盖字段核对。完整 loader 报告保留 Saved 字段；本工具只使用单次覆盖。若系统服务名称无法唯一识别，可传 --codec-service 服务名或编号。默认使用 AudioPolicyService 的 -v、-d 只读输出；可用 --policy-arg=参数、--routes-arg=参数适配设备版本。快照必须同时包含当前 MUSIC、设备路由、各流状态和铃声模式才能放行。
+
+## 单独静音、恢复与断线重试
+
+套件在整个九轮矩阵外层建立一个静音会话。每个子轮次仍重新核验。调用方已有专用探针时，可只使用下列入口。READER 是设备上已部署且可执行的本轮 audio-read，SDK 为本机 OpenHarmony SDK 根目录。
+
+```
+"$SDK/native/llvm/bin/aarch64-unknown-linux-ohos-clang" --sysroot="$SDK/native/sysroot" "$kit/audio-read.c" -lohaudio -o "$RUN/audio-read"
+common=(--device "$DEVICE" --reader "$READER" --output "$RUN/volume" --policy-arg=-v --routes-arg=-d)
+python3 "$kit/measure.py" mute "${common[@]}"
+python3 "$kit/measure.py" restore "${common[@]}"
+```
+
+默认使用 SDK 键码 22 切换静音。也可在开始时指定 --volume-method levels，逐步按 17 降到静音并用 16 恢复。每一步都先写会话日志，再发键，从 SDK 分别查询 MUSIC 音量与静音位，并与服务路由核对。已静音或音量为零时保持原态。恢复校验包含输出类型、设备 ID、原级数、原静音位、服务各流音量与静音位以及铃声模式。路由变化、回读不符、按键无进展或设备断线会阻止继续验收。
+
+套件在首次发键前写入 recovery.json，其中 restore 是可直接执行的参数数组。普通异常、SIGINT、SIGTERM 会进入恢复路径；断电、强杀或断线时，同一设备可在原路由恢复后重试。恢复未验证时保留读取器。成功返回后可由主代理删除 recovery.json 中 reader 指向的本轮探针。独立 restore 可重复执行，已结束会话若发现用户后来改变了音量会拒绝覆盖。
+
+```
+python3 -c 'import json,subprocess,sys; subprocess.run(json.load(open(sys.argv[1]))["restore"],check=True)' "$RUN/new-media-suite/recovery.json"
+```
+
+## 设备证据与通过条件
+
+- plan.json 和 results-summary.json 对应九轮计划与各轮退出码，每轮有独立目录、日志、两个浏览器各自的实际启动 URL、同源运行编号及原始回传。
+- first-frame.json 保留冷启动前的设备时间、目标 UI PID 所属表面的首个 AcquireBuffer、合成 vsync 与匹配的 PresentFence。耗时包含 aa 启动开销，以栅栏等待结束为终点。
+- media.json 保存稳态视频总帧与掉帧增量。CPU 值为播放中约 4 秒内已归属进程的 tick 增量占全机 tick 增量的百分比，同时保留每 PID、总值和原始计数。进程重启、进程集合变化或跨过 seek 边界使样本失效。
+- decoder.json 在 Ladybird 下要求同一冷启动中经令牌验证的 MediaServer PID、HiLog 时间窗、相同实例 ID 的 open 及正输出帧数。保留所有产生输出的解码器以暴露回退。系统浏览器采两次活动 codec 服务 dump，同一 client PID、实例 ID、解码器名及增长的输出计数才形成证据。非 FFmpeg 的 AV1 后端或不同厂商的 dump 如没有这些字段，记录缺项。
+- seek.json、窗口快照与网页可见性序列用于核对 16 秒落点、同一页面和进程的前后台切换，以及恢复后的媒体时间前进。音频保持网页端未静音，audio-callbacks.json 须包含稳态采样窗口内可归属的系统 OnWriteData 跟踪事件。
+- 缺少首帧、实际解码器、视频计数、生命周期或音频回调时，轮次返回非零。异常原文写入轮次日志。主机证据不能代替 HAD-W32 的媒体键效果、设备解码器、CPU 或系统回调实测。

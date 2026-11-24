@@ -4,12 +4,15 @@ import json
 import re
 import runpy
 import shlex
+import signal
 import subprocess
 import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode
+from volume import VolumeSession
+from decoder import output_instances, service_instances
 
 HERE = Path(__file__).resolve().parent
 BROWSERS = [('moe.kiwi.ladybird', 'QAbility'), ('com.huawei.hmos.browser', 'MainAbility')]
@@ -65,7 +68,8 @@ def first_frame(trace, nodes, epoch_ms):
 
 def run(args):
     directory = args.output
-    directory.mkdir(parents=True, exist_ok=False)
+    if args.action != 'restore':
+        directory.mkdir(parents=True, exist_ok=False)
     prefix = [args.hdc, '-t', args.device, 'shell']
 
     def command(script):
@@ -82,11 +86,21 @@ def run(args):
         routes = shell('hidumper', '-s', 'AudioPolicyService', '-a', args.routes_arg)
         (directory / (label + '-policy.txt')).write_text(policy)
         (directory / (label + '-routes.txt')).write_text(routes)
-        value = snapshot(policy, routes)
+        try:
+            value = snapshot(policy, routes)
+        except (ValueError, IndexError):
+            policy = shell('hidumper', '-s', 'AudioPolicyService')
+            (directory / (label + '-full.txt')).write_text(policy)
+            value = snapshot(policy, policy)
         native = json.loads(shell(args.reader))
         if native['level'] != value['level'] or type(native['muted']) is not bool:
             raise ValueError('SDK 回读与服务不一致')
         value['muted'] = native['muted']
+        levels = re.findall(r'^ - ([A-Z_]+): (\d+)\s*$', policy, re.M)
+        mutes = re.findall(r'AudioStreamType: (\d+)\s+streamMuteStatus: ([01])', policy)
+        if len(levels) != len(dict(levels)) or not mutes or len(mutes) != len(dict(mutes)):
+            raise ValueError('服务流快照不完整或有歧义')
+        value.update(streamLevels=dict(levels), streamMutes=dict(mutes), ringerMode=one(r'^\s*- ringerMode: (\d+)', policy))
         save(directory / (label + '.json'), value)
         return value
 
@@ -103,7 +117,17 @@ def run(args):
 
     if shell('param', 'get', 'const.product.model') != 'HAD-W32':
         raise ValueError('设备型号不匹配')
-    baseline = state('original')
+    session = VolumeSession(directory, args.device, state, lambda key: shell('uitest', 'uiInput', 'keyEvent', key))
+    if args.action == 'restore':
+        session.restore()
+        return 0
+    if getattr(args, 'volume_parent', None):
+        parent = json.loads(args.volume_parent.read_text())
+        if parent['device'] != args.device or parent['status'] != 'silent' or state('parent-check') != parent['silentState']:
+            raise RuntimeError('主会话静音状态或路由已改变')
+    baseline = session.begin(args.volume_method)
+    if args.action == 'mute':
+        return 0
     missing = []
 
     def silent(label):
@@ -122,24 +146,32 @@ def run(args):
         return value
 
     try:
-        if baseline['level'] and not baseline['muted']:
-            input(f'已保存 {baseline}。请在系统音量面板将媒体静音，回车核验。')
         for bundle, ability in BROWSERS:
+            if args.browser != 'both' and (ability == 'QAbility') != (args.browser == 'ladybird'):
+                continue
             dest = directory / bundle
             dest.mkdir()
             silent(bundle + '-before')
-            run_id, start_id = (uuid.uuid4().hex for _ in range(2))
-            url = args.page + '?' + urlencode(dict(run=run_id, start=start_id, src=args.source))
+            run_id, start_id, ready_id, seek_id = (uuid.uuid4().hex for _ in range(4))
+            url = args.page + '?' + urlencode(dict(run=run_id, start=start_id, ready=ready_id, seek=seek_id, src=args.source))
             start = ['aa', 'start', '-b', bundle, '-a', ability]
             if ability == 'QAbility':
-                start += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([url])]
+                options = ['--diagnostic-run-id=' + run_id]
+                if args.hardware:
+                    options.append('--performance-hardware-video=' + args.hardware)
+                start += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([*options, url])]
             else:
                 start += ['-A', 'ohos.want.action.viewData', '-U', url]
             save(dest / 'launch.json', dict(bundle=bundle, url=url, argv=start))
             shell('aa', 'force-stop', bundle)
-            if command(f'pidof {bundle} || true'):
+            for _ in range(30):
+                if not command(f'pidof {bundle} || true'):
+                    break
+                time.sleep(.1)
+            else:
                 raise RuntimeError('旧进程仍在')
             try:
+                log_start = shell('date', '+%m-%d %H:%M:%S.%3N')
                 with trace(dest / 'startup.trace', 12, 'graphic window'):
                     launch = command('date +%s%3N && ' + shlex.join(start))
                     (dest / 'launch.txt').write_text(launch)
@@ -158,9 +190,41 @@ def run(args):
                 except ValueError as error:
                     frame = dict(error=str(error))
                 save(dest / 'first-frame.json', frame)
+                if ability == 'QAbility':
+                    report = dest / 'browser-loader-report.json'
+                    subprocess.run([args.hdc, '-t', args.device, 'file', 'recv', '-b', bundle,
+                                             '/data/storage/el2/base/files/browser-loader-report.json', str(report)], capture_output=True, check=True)
+                    settings = json.loads(report.read_text())
+                    if settings.get('diagnosticRunId') != run_id or str(settings.get('pid')) != str(pid):
+                        raise ValueError('浏览器设置报告与冷启动身份不符')
+                    active = settings.get('performanceOptionsActive', {}).get('hardwareVideoDecode')
+                    if type(active) is not bool or (args.hardware and active != (args.hardware == 'on')):
+                        raise ValueError('0046 硬解开关与本轮预期不符')
+                    if args.hardware and (settings.get('hardwareVideoDecodeCommandLineOverride') is not active or settings.get('performanceOptionsRequested', {}).get('hardwareVideoDecode') is not active):
+                        raise ValueError('0046 启动覆盖回执不匹配')
                 silent(bundle + '-play')
-                with trace(dest / 'audio.trace', 28, 'zaudio'):
-                    print('请在当前浏览器点击“播放并测量 10 秒”。', flush=True)
+                service = None
+                if ability != 'QAbility':
+                    listing = shell('hidumper', '-ls')
+                    (dest / 'services.txt').write_text(listing)
+                    names = set(re.findall(r'\b\w*(?:AVCodec|CodecServer|CodecService)\w*\b', listing, re.I))
+                    if args.codec_service or len(names) == 1:
+                        service = args.codec_service or names.pop()
+                def codec_dump(label):
+                    if not service:
+                        return ''
+                    data = shell('hidumper', '-s', service)
+                    (dest / (label + '.txt')).write_text(data)
+                    return data
+                receipt(ready_id, url, 20)
+                with trace(dest / 'audio.trace', 32, 'zaudio'):
+                    windows = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
+                    (dest / 'focused-window.txt').write_text(windows)
+                    focus = one(r'^Focus window: (\d+)', windows)
+                    rect, = [line.split('[', 1)[1].split(']')[0].split() for line in windows.splitlines()
+                             if line.startswith(root + ' ') and line.split()[2:4] == [str(pid), focus]]
+                    left, top, width, height = map(int, rect)
+                    shell('uitest', 'uiInput', 'click', str(left + width // 2), str(top + height // 2))
                     receipt(start_id, url, 16)
                     def family(label):
                         table = shell('ps', '-A', '-o', 'PID,PPID,UID,NAME')
@@ -168,6 +232,7 @@ def run(args):
                         classify = runpy.run_path(str(HERE.parent / 'collect-browser-pss.py'))['processes']
                         return classify(table, bundle)
                     initial = family('processes-start')
+                    first_dump = codec_dump('codec-before')
                     audio_begin = int(shell('date', '+%s%3N'))
                     def counters(label):
                         paths = ' '.join(f'/proc/{owner}/stat' for owner in initial)
@@ -186,17 +251,55 @@ def run(args):
                     time.sleep(4)
                     after = counters('cpu-end')
                     audio_end = int(shell('date', '+%s%3N'))
+                    last_dump = codec_dump('codec-after')
                     final = family('processes-end')
                     owners = {owner for owner in initial if initial[owner] == final.get(owner)}
-                    if (args.results / (run_id + '.json')).exists():
+                    if (args.results / (seek_id + '.json')).exists() or (args.results / (run_id + '.json')).exists():
                         raise ValueError('CPU 窗口已超出播放区间')
                     if final != initial or after[1] <= before[1] or any(before[0][owner][0] != after[0][owner][0] or before[0][owner][1] > after[0][owner][1] for owner in initial):
                         raise ValueError('CPU 样本无效')
-                    result = receipt(run_id, url, 15)
+                    seek = receipt(seek_id, url, 20)
+                    save(dest / 'seek.json', seek)
+                    if abs(seek['landed'] - 16) > .5 or seek['steadyEnd'] < 5:
+                        raise ValueError('播放进度或 seek 落点不匹配')
+                    shell('uitest', 'uiInput', 'keyEvent', '1')
+                    time.sleep(2)
+                    (dest / 'background-windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
+                    shell('aa', 'start', '-b', bundle, '-a', ability)
+                    result = receipt(run_id, url, 24)
+                    if result.get('error'):
+                        raise ValueError(result['error'])
+                    states = [item['state'] for item in result['visibility']]
+                    if 'hidden' not in states or states[-1] != 'visible' or result['end'] <= result['resumedAt'] or shell('pidof', bundle) != str(pid):
+                        missing.append(bundle + ': 未验证同页前后台恢复播放')
                     result['uiPid'] = pid
                     result['cpuPercentOfDevice'] = {owner: 100 * (after[0][owner][1] - before[0][owner][1]) / (after[1] - before[1]) for owner in initial}
                     result['browserCpuPercentOfDevice'] = sum(result['cpuPercentOfDevice'].values())
                     save(dest / 'media.json', result)
+                log_end = shell('date', '+%m-%d %H:%M:%S.%3N')
+                if ability == 'QAbility':
+                    native_log = dest / 'browser-startup.log'
+                    subprocess.run([args.hdc, '-t', args.device, 'file', 'recv', '-b', bundle,
+                                    '/data/storage/el2/base/files/browser-startup.log', str(native_log)], capture_output=True, check=True)
+                    ready = [json.loads(line.split('OHLadybird.NativeReady ', 1)[1]) for line in native_log.read_text(errors='replace').splitlines() if 'OHLadybird.NativeReady ' in line]
+                    media_owners = {item['pid'] for item in ready if item.get('role') == 'MediaServer' and item.get('parentPid') == pid and item.get('startupTokenVerified') is True}
+                    decoder_log = shell('hilog', '-x', '-T', 'OHVideoDecode')
+                    (dest / 'decoder.hilog').write_text(decoder_log)
+                    instances = output_instances(decoder_log, owners & media_owners, log_start, log_end)
+                else:
+                    earlier = service_instances(first_dump, owners)
+                    later = service_instances(last_dump, owners)
+                    instances = [dict(pid=owner, id=number, decoder=name, output=later[key]-earlier[key])
+                                 for key in earlier.keys() & later.keys() for owner, number, name in [key]
+                                 if later[key] > earlier[key]]
+                evidence = [row['decoder'] for row in instances if row['output'] > 0]
+                save(dest / 'decoder.json', dict(start=log_start, end=log_end, instances=instances, producing=evidence))
+                if not evidence:
+                    missing.append(bundle + ': 缺少可归属的解码器出帧证据')
+                elif args.hardware and args.codec:
+                    expected = args.codec + ('_ohcodec' if args.hardware == 'on' and args.codec != 'av1' else '')
+                    if (args.codec != 'av1' and set(evidence) != {expected}) or (args.codec == 'av1' and any(name not in ('av1', 'libdav1d', 'libaom-av1') for name in evidence)):
+                        missing.append(bundle + ': 实际出帧解码器未匹配预期，见 decoder.json')
                 audio = (dest / 'audio.trace').read_text(errors='replace')
                 sync = re.findall(r'(\d+\.\d+): tracing_mark_write: trace_event_clock_sync: realtime_ts=(\d+)', audio)
                 callbacks = []
@@ -218,14 +321,7 @@ def run(args):
             finally:
                 shell('aa', 'force-stop', bundle)
     finally:
-        try:
-            unchanged = state('before-restore') == baseline
-        except (RuntimeError, ValueError, subprocess.SubprocessError):
-            unchanged = False
-        if not unchanged:
-            input(f'请在系统面板恢复 {baseline}，回车核验。')
-        if state('restored') != baseline:
-            raise RuntimeError(f'恢复核验失败，原值 {baseline}')
+        session.restore()
     save(directory / 'summary.json', dict(complete=not missing, missing=missing))
     return int(bool(missing))
 
@@ -233,8 +329,21 @@ def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
-    for name in ('device', 'reader', 'page', 'source', 'policy-arg', 'routes-arg'):
+    parser.add_argument('action', nargs='?', choices=('measure','mute','restore'), default='measure')
+    parser.add_argument('--browser', choices=('ladybird','system','both'), default='both')
+    parser.add_argument('--hardware', choices=('on','off'))
+    parser.add_argument('--codec', choices=('h264','hevc','av1'))
+    parser.add_argument('--codec-service', help='明确指定系统浏览器的活动解码实例服务名或编号')
+    parser.add_argument('--volume-method', choices=('toggle','levels'), default='toggle')
+    parser.add_argument('--volume-parent', type=Path)
+    parser.add_argument('--page')
+    parser.add_argument('--source')
+    parser.add_argument('--results', type=Path)
+    for name in ('device', 'reader', 'policy-arg', 'routes-arg'):
         parser.add_argument('--' + name, required=True)
-    for name in ('output', 'results'):
-        parser.add_argument('--' + name, type=Path, required=True)
-    raise SystemExit(run(parser.parse_args()))
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    if args.action == 'measure' and not all((args.page, args.source, args.results)):
+        parser.error('measure 需要 --page --source --results')
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    raise SystemExit(run(args))
