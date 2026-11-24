@@ -6,7 +6,7 @@
 
 - 检查生成的 `hap/harmonyos-build/entry/src/main/module.json5` 和签名包内的 `module.json`，浏览器设备列表均为 `["2in1","phone","tablet"]`，QAbility 方向为 `auto_rotation_restricted`，遵循系统旋转锁。独立探针仍仅声明 2in1。
 - 两台模拟器均回报 `const.SystemCapability.Window.SessionManager=true` 和 `const.SystemCapability.Ability.AbilityRuntime.Core=true`。包内没有额外的 required SysCap 清单。具体功能还须查询运行时：手机上 `OH_Ability_IsNativeChildProcessSupported()` 为假，初次诊断记录 `nativeChildProcessSupport / 801`，RequestServer 无法启动。适配包在加载引擎前显示原因，保留进程隔离。平板能创建服务和网页视图。
-- Qt 从系统 deviceInfo 读取类型。2in1 主窗口继续执行原有标题按钮设置；平板还需处于桌面模式，且窗口状态为 FLOATING 或 MAXIMIZE。手机与普通平板跳过调用。窗口关闭时跳过，查询状态或设置按钮抛出 JS 异常时记录警告并继续。相邻的窗口装饰、标题拖动、阴影同步调用同样局部降级，置顶和圆角的 Promise 拒绝通过日志回调收尾。保留原有主/子窗口及设备模式限制。2in1 本轮做了代码路径核查，未执行设备回归。
+- Qt 使用实际设备类型、平板桌面模式及主窗口状态。2in1 与桌面模式平板统一查询 getWindowStatus，仅在 FLOATING 或 MAXIMIZE 时设置按钮；手机、全屏、分屏、最小化及未知状态跳过。查询或设置的 JS 异常记录警告后返回。同步窗口装饰、标题拖动和阴影调用局部降级，置顶与圆角的 Promise 拒绝通过日志回调收尾。
 
 ## 两台模拟器、四个方向
 
@@ -25,7 +25,7 @@ DevEco Emulator 26.0.0.402，HarmonyOS 7.0.0.107、API 26、arm64。通过宿主
 
 ## 独立产物与复现
 
-从仓库根目录运行。实测的完整 Qt 前缀为 `build/mobile-adaptation-0045/qt`，平台插件 SHA-256 为 `b67662a202630ec4a3fc4ea577931c6a89d2954a18721e32033f39d9655eb354`。前缀插件与 HAP 内剥离符号后的插件均有 ELF Build ID `f58c0d5bea6ce07825883de728c6730610d0c7f7`。
+从仓库根目录运行。实测 Qt 前缀为 `build/mobile-adaptation-0045/qt`。追加 2in1 守卫后的插件 SHA-256 为 `e99d813649fc7f393ff59970333567e1b6be966d953bfe9ce07f063a2455246b`。前缀与当前签名 HAP 内插件的 ELF Build ID 均为 `ae2db5690551fd6ac5eebe553ccd6de1c12505aa`。
 
 以下命令在新目录复建普通适配包，复用已验收的 0045 普通引擎。对硬解批量构建，可直接导出实测前缀；完整构建入口 scripts/build-browser.sh 会把同一前缀传给原生前端和 HAP 工程。每种配置使用各自的 OH_LADYBIRD_CORE_BUILD 和 OH_LADYBIRD_PACKAGE_BUILD。
 
@@ -49,4 +49,26 @@ hap="$out/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-
 bash scripts/verify-browser-release.sh "$hap" "$native" "$out/verification"
 ```
 
-本次普通适配包 SHA-256 为 `09cad81080c21dc3e3850632e9b2ca298e16b6a9602da5344ec024e1ccae70bc`，通过 SDK 验签、98 个 arm64 库和 152 个资源核对。产物在 `build/mobile-adaptation-0045/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap`，原始窗口表、loader JSON、SysCap 回读和验签报告在同一构建根目录。原正式 HAP 和原 Qt 平台插件的构建前后 SHA-256 均相同。
+上述四张手机和平板截图对应首轮普通适配包 `09cad81080c21dc3e3850632e9b2ca298e16b6a9602da5344ec024e1ccae70bc`。追加 2in1 守卫后，当前普通适配包 SHA-256 为 `d3426d48101176b1185694d5ee88697bce883a71a8ecde741c62220b041f51c7`，通过 SDK 验签、98 个 arm64 库和 152 个资源检查。路径为 `build/mobile-adaptation-0045/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap`。两台模拟器均已回装当前包，手机能力提示页含零个网页视图，平板 Welcome 浏览器窗口含两个网页视图。原正式 HAP 与原 Qt 平台插件的校验值均与构建前相同。
+
+## 子进程入口直测
+
+在 API 26 手机、平板的前台 QAbility 内读取 ArkTS 能力，在应用主进程直接调用 C API。两台使用同一签名探针（SHA-256 `f161d3277a4651732052d46cf91e054109fcc4707f2a70069829c0fa0ef52370`），保留原应用包名、签名配置与权限。 [探针代码](evidence/mobile-0045/process-check/probe.c)
+
+| 调用 | 手机 | 平板 |
+| --- | --- | --- |
+| ArkTS isArkChildProcessSupported / isNativeChildProcessSupported | false / false | true / true |
+| C OH_Ability_IsNativeChildProcessSupported | false | true |
+| 设置隔离模式 / 设置独立 UID | 0 / 0 | 0 / 0 |
+| OH_Ability_StartNativeChildProcessWithConfigs | 16010004，子 PID −1 | 0，子 PID 3695 |
+| OH_Ability_CreateNativeChildProcessWithConfigs（Binder 入口） | 16010004 | 首选入口成功，未调用 |
+
+手机 ProcessMgr 日志中 StartChildProcess 与 CreateNativeChildProcess 的内部错误均为 2097264。此前的 801 来自项目 ChildProcessManager::initialize() 将布尔查询 false 映射为 NCP_ERR_NOT_SUPPORTED。直接创建的原始回执见[手机](evidence/mobile-0045/process-check/phone.txt)和[平板](evidence/mobile-0045/process-check/tablet.txt)。
+
+- 本机 DevEco SDK 26.0.0.105 的 `native/sysroot/usr/include/AbilityKit/native_child_process.h` 第 52–105 行区分 801（不支持）、16010003（服务故障）、16010004（多进程模式关闭）、16010005（从子进程再创建）和 16010006（达到子进程上限）。第 448、528 行分别声明带配置的启动接口及布尔能力查询。前台手机两次均被多进程模式策略拒绝，未取得子 PID，也未返回权限、服务或配额错误。公开接口没有给出商业镜像采用该策略的内部开关。
+- 同一 SDK 的 `ets/api/@ohos.app.ability.childProcessManager.d.ts` 第 59–64、125–130、160–165 行列出 PC/2in1 与平板作为支持设备。对其他设备，旧 ArkTS 创建入口声明 16000061，带参数的 ArkTS 和 Native 入口声明 801。上述为 ArkTS 接口约定；本次两个 C 入口的实际返回值见表。两机的 AbilityRuntime.Core 均为 true，具体能力查询结果不同。
+- 鸿蒙模块配置文档 `module-configuration-file` 的 isolationProcess 条目规定，独立 UIAbility 仅支持 2in1、tablet；ExtensionAbility 的此配置限系统应用的 sys/commonUI 类型。结合 ArkTS 两项能力查询及独立 UID Native/Binder 两条实测路径，当前手机镜像未发现可承载第三方浏览器网络和网页服务的受支持隔离入口。手机截图只验收本地能力说明界面。
+
+## 2in1 分屏验证
+
+在本机 MateBook Pro 模拟器（127.0.0.1:15285，设备回报 emulator / 2in1 / API 26）安装当前适配包。自由窗模式 102、2280×1710 px；通过系统 Meta+左方向键切入左分屏后，窗口模式 100、1549×1955 px。前后 PID 3485、窗口 ID 73，分屏回焦后 Qt 客户区 815×1029，标题为 Welcome - Ladybird。源码对分屏执行跳过按钮设置的分支。运行时验证覆盖自由窗与分屏，全屏和最小化仅核对代码路径。 [2in1 分屏截图](evidence/mobile-0045/2in1-split.jpeg)

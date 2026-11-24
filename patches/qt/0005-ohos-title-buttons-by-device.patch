@@ -1,8 +1,8 @@
 diff --git a/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp b/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp
-index 66102022..ed020dbc 100644
+index 66102022..23270390 100644
 --- a/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp
 +++ b/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp
-@@ -1048,19 +1048,27 @@ void QOhosWindowProxy::setWindowTitleButtonVisible(bool maximizeVisible, bool mi
+@@ -1048,19 +1048,25 @@ void QOhosWindowProxy::setWindowTitleButtonVisible(bool maximizeVisible, bool mi
      if (!qtIsMainWindow())
          return;
  
@@ -24,12 +24,10 @@ index 66102022..ed020dbc 100644
 -                        {maximizeVisible, minimizeVisible, closeVisible});
 -                });
 +            try {
-+                if (!QOhosDeviceInfo::is2in1()) {
-+                    auto status = jsState.mapOhosEnumFromJs<WindowStatusType>(
-+                        m_jsScopeData->jsWindowRef->eval<QNapi::Number>("getWindowStatus()"));
-+                    if (status != WindowStatusType::FLOATING && status != WindowStatusType::MAXIMIZE)
-+                        return;
-+                }
++                auto status = jsState.mapOhosEnumFromJs<WindowStatusType>(
++                    m_jsScopeData->jsWindowRef->eval<QNapi::Number>("getWindowStatus()"));
++                if (status != WindowStatusType::FLOATING && status != WindowStatusType::MAXIMIZE)
++                    return;
 +                m_jsScopeData->jsWindowRef->eval("setWindowTitleButtonVisible(*)",
 +                                                {maximizeVisible, minimizeVisible, closeVisible});
 +            } catch (const Napi::Error &error) {
@@ -38,7 +36,7 @@ index 66102022..ed020dbc 100644
          },
          Q_FUNC_INFO);
  }
-@@ -1085,6 +1093,7 @@ void QOhosWindowProxy::setWindowTopmost(bool topmost)
+@@ -1085,6 +1091,7 @@ void QOhosWindowProxy::setWindowTopmost(bool topmost)
              }
  
              m_jsScopeData->jsWindowRef->evalToPromiseOrRejectOnThrow("setWindowTopmost(*)", {topmost})
@@ -46,7 +44,7 @@ index 66102022..ed020dbc 100644
                  .onFinally(std::move(taskPromise).makeChained(Q_FUNC_INFO));
          },
          Q_FUNC_INFO);
-@@ -1096,7 +1105,11 @@ void QOhosWindowProxy::setWindowDecorVisible(bool visible)
+@@ -1096,7 +1103,11 @@ void QOhosWindowProxy::setWindowDecorVisible(bool visible)
          if (m_jsScopeData->isWindowClosing())
              return;
  
@@ -59,7 +57,7 @@ index 66102022..ed020dbc 100644
      },
      Q_FUNC_INFO);
  }
-@@ -1112,7 +1125,11 @@ void QOhosWindowProxy::setWindowTitleMoveEnabled(bool enabled)
+@@ -1112,7 +1123,11 @@ void QOhosWindowProxy::setWindowTitleMoveEnabled(bool enabled)
          if (m_jsScopeData->isWindowClosing())
              return;
  
@@ -72,7 +70,7 @@ index 66102022..ed020dbc 100644
      },
      Q_FUNC_INFO);
  }
-@@ -1128,7 +1145,13 @@ void QOhosWindowProxy::setWindowShadowRadius(double radius)
+@@ -1128,7 +1143,13 @@ void QOhosWindowProxy::setWindowShadowRadius(double radius)
          return;
  
      QtOhos::runInJsThreadAndWait([&](QtOhos::JsState &) {
@@ -87,7 +85,7 @@ index 66102022..ed020dbc 100644
      },
      Q_FUNC_INFO);
  }
-@@ -1141,6 +1164,7 @@ void QOhosWindowProxy::setWindowCornerRadius(double radius)
+@@ -1141,6 +1162,7 @@ void QOhosWindowProxy::setWindowCornerRadius(double radius)
      QtOhos::invokeInJsThreadAndWaitForContinue(
          [&](QtOhos::JsState &, QOhosTaskPromise<> taskPromise) {
              m_jsScopeData->jsWindowRef->evalToPromiseOrRejectOnThrow("setWindowCornerRadius(*)", {radius})

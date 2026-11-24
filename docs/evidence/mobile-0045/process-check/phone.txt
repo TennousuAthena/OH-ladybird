@@ -1,0 +1,3 @@
+appPid=3441 supported=0 isolationMode=0 isolationUid=0
+StartWithConfigs=16010004 childPid=-1
+CreateWithConfigs=16010004

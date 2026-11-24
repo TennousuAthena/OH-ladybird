@@ -1,0 +1,2 @@
+appPid=3501 supported=1 isolationMode=0 isolationUid=0
+StartWithConfigs=0 childPid=3695
