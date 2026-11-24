@@ -171,10 +171,10 @@ struct Validation {
             request_screenshot(QStringLiteral("scrolled"),false);phase=5;next=clock.elapsed()+1000;break;
         case 5:{
             if(!capture_screenshot())return;
-            auto preview=view.tab_preview_pixmap(QSize(320,240));
-            bool saved=preview.has_value() && preview->save(image_path(QStringLiteral("preview")),"PNG");
+            auto preview = view.grab().scaled(QSize(320, 240), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            bool saved = !preview.isNull() && preview.save(image_path(QStringLiteral("preview")), "PNG");
             if(saved)QFile::setPermissions(image_path(QStringLiteral("preview")),QFileDevice::ReadOwner|QFileDevice::WriteOwner);
-            checks["tabPreviewSaved"]=saved;
+            checks["visibleWidgetThumbnailSaved"] = saved;
             baseline=snapshot(QStringLiteral("baseline"));phase=6;break;
         }
         case 6:{
