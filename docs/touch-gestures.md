@@ -1,6 +1,6 @@
 # 触控与手势支持
 
-更新：2026-11-17。**状态：已实现并通过主机测试，已构建签名包；尚未在真机上验证**（设备当时由其他项目占用，见末尾）。
+2026-11-25，冻结基线 d8ecca134 的 GPU 包已在 HAD-W32 上通过十项触摸检查，含双指缩放和平移。
 
 ## 为什么需要
 
@@ -58,7 +58,7 @@ cmake --build build/host-tests && ctest --test-dir build/host-tests --output-on-
 
 前端目标编译链接通过，无来自新代码的警告；补丁栈 39 个全部与源码树一致；签名 HAP 96 个 arm64 库检查通过，SHA256 见 `build/touch-20261117/hap.sha256`，包内含触摸代码和 `--disable-touch-gestures`。
 
-### 真机（**未完成**）
+### 2026-11-17 的真机验证计划
 
 设备当时由 Horizon 占用（`pc.lock` 在其手中），按协调协议没有取锁，也没有对设备做任何操作。`build/touch-20261117/run_device_test.py` 已写好但**从未运行**，计划如下：
 
@@ -68,4 +68,6 @@ cmake --build build/host-tests && ctest --test-dir build/host-tests --output-on-
 4. 再用 `--disable-touch-gestures` 启动，确认回退路径：`passedToQt > 0`、`touchFrames = 0`，拖动变成文字选择。
 5. 恢复设备，释放锁。
 
-**捏合和双指拖动无法在设备上验证**：`uitest` 只有单点命令。这两项只有主机测试，真机表现需要用手实际操作确认。
+### 2026-11-25 真机结果
+
+单点通过 uitest 注入，浏览器收到了触摸帧。双点通过 uinput -T -m 同步移动，网页可视视口缩放从 1.00 升至 2.50，浏览器记录了 120 次缩放更新。双指平移、轻点、慢拖、松手停止、惯性、轻触打断惯性、长按及关闭手势后的 Qt 回退均得到预期结果。逐项回执和截图在 build/accept-final-d8ecca134-device/gpu-touch-multi/。

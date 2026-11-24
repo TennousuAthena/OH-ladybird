@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本地浏览器对照</title>
+<style>body{margin:6rem;font:24px system-ui}button{font:inherit;padding:1rem 2rem}</style>
+<button disabled>开始本轮测量</button>
+<script type="module">
+const query = new URLSearchParams(location.search);
+const id = query.get('run');
+const suite = query.get('suite');
+const paths = {navigation:'navigation-comparison.html?run=' + id};
+for (const name of ['Speedometer3.1','JetStream2.2','MotionMark1.2']) paths[name] = id + '/' + name + '/index.html';
+if (/^[a-f0-9]{32}$/.test(id) && Object.hasOwn(paths,suite)) {
+    const button = document.querySelector('button');
+    button.disabled = false;
+    button.onclick = () => location.replace(paths[suite]);
+}
+</script></html>

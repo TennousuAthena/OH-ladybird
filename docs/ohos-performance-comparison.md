@@ -17,6 +17,18 @@
 
 ## 本地基准资源
 
+### 2026-11-25 同机五对实测
+
+同一台 HAD-W32、同一份含 200 行 DOM 的本地页面。每次计时前确认前台外窗均为 3120×2080 物理像素。系统浏览器版本为 6.1.9.351，Ladybird 为含输入法修复 0045 的普通候选包。各格为中位数（最小值–最大值）。
+
+| 指标 | Ladybird | 系统浏览器 |
+| --- | ---: | ---: |
+| loadEventEnd，ms | 135.21（127.60–156.64） | 388.15（382.39–398.67） |
+| DOMContentLoaded 结束，ms | 26.83（23.02–45.25） | 104.12（102.49–113.51） |
+| 可归属进程 PSS，KiB | 586995（573691–592125） | 1392495（1361468–1400778） |
+
+系统浏览器保留原有标签和渲染进程，PSS 是测试现场的总量。两端网页视口分别为 1641×977 和 1643×964。屏幕亮度档位为 2。逐轮读数及 PID 归属见 build/accept-final-d8ecca134-device/navigation-0045-same-window。hostReceiptMs 包含引导页操作，不能用于推算首帧。此处结论仅适用于该本地页面。
+
 本地加载页 navigation-comparison.html 使用 Navigation Timing，并在首次真实输入被处理时记录同一页面时间轴。运行 scripts/serve-browser-acceptance.py 时以 --results-dir 指定静态资源目录外的证据目录，以 ?run=32位十六进制编号打开页面。点击“记录首次交互”后服务器按编号原子写入 JSON，重复编号会被拒绝。首次输入包含注入前的等待；启动至首帧仍需系统时间线。主机 Chromium 已走通，样本在 build/local-timing-transport-smoke。鸿蒙两端实测另列。
 
 scripts/collect-browser-pss.py --device 192.168.2.121:40679 --bundle moe.kiwi.ladybird --output-dir 新目录 读取 ps 和各 PID 的 hidumper --mem。按主应用 UID、带包名前缀的隔离进程和可证明的子进程归属；集合变动或缺失 PSS 时样本无效。系统浏览器换用 com.huawei.hmos.browser。共享系统服务及无法归属的渲染服务另外说明。旧包预检抓到了主进程和五个子进程，结果仅用于校验采集器。

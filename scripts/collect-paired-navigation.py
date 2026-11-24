@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import shlex
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description='在已启用的本地回传服务上交替采集两个浏览器的加载与 PSS')
+    parser.add_argument('--device', required=True)
+    parser.add_argument('--port', type=int, required=True)
+    parser.add_argument('--results', type=Path, required=True)
+    parser.add_argument('--ocr', type=Path, required=True)
+    parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
+    parser.add_argument('--scroll', action='store_true', help='在回传与内存采样后，滚动同一份长页面并记录应用绘制表面')
+    parser.add_argument('--suite', choices=['navigation','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
+    parser.add_argument('--pages', type=Path, help='Mac 本地服务的页面目录')
+    parser.add_argument('--benchmark-source', type=Path, help='锁定的 browserbench.org 资源根目录')
+    parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
+    args = parser.parse_args()
+    if args.suite != 'navigation' and (not args.pages or not args.benchmark_source or args.scroll):
+        parser.error('基准套件需要 --pages 和 --benchmark-source，滚动测试使用 navigation')
+    output = args.output_dir
+    output.mkdir(parents=True, exist_ok=False)
+    browsers = {'ladybird': ('moe.kiwi.ladybird', 'QAbility'), 'system': ('com.huawei.hmos.browser', 'MainAbility')}
+    port = 'tcp:' + str(args.port)
+
+    def hdc(*command):
+        reply = subprocess.run([args.hdc, '-t', args.device, *map(str, command)], capture_output=True, text=True, timeout=30, check=True)
+        if '[Fail]' in reply.stdout + reply.stderr:
+            raise RuntimeError(reply.stdout + reply.stderr)
+        return reply.stdout
+
+    def shell(*command):
+        return hdc('shell', shlex.join(list(map(str, command))))
+
+    def focus_rect(prefix):
+        dump = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
+        focus = re.search(r'^Focus window: ([0-9]+)', dump, re.M)[1]
+        window = next(line for line in dump.splitlines() if line.startswith(prefix) and line.split()[3] == focus)
+        return list(map(int, window.split('[')[1].split(']')[0].split()))
+
+    def capture(directory, sequence):
+        remote = '/data/local/tmp/ohlb-navigation-' + uuid.uuid4().hex + '.jpeg'
+        image = directory / ('screen-' + str(sequence) + '.jpeg')
+        try:
+            shell('snapshot_display', '-f', remote)
+            hdc('file', 'recv', remote, image)
+        finally:
+            shell('rm', '-f', remote)
+        regions = json.loads(subprocess.check_output([args.ocr, image]))['regions']
+        image.with_suffix('.json').write_text(json.dumps(regions, ensure_ascii=False, indent=2))
+        return regions
+
+    rows = []
+    if port in hdc('fport', 'ls').split():
+        raise RuntimeError('端口已有转发')
+    hdc('rport', port, port)
+    try:
+        for pair in range(args.pairs):
+            order = list(browsers) if pair % 2 == 0 else list(reversed(browsers))
+            for browser in order:
+                bundle, ability = browsers[browser]
+                rid = uuid.uuid4().hex
+                if args.suite != 'navigation':
+                    entry = subprocess.check_output([sys.executable, str(Path(__file__).with_name('prepare-browserbench-run.py')), '--source', str(args.benchmark_source), '--directory', str(args.pages), '--suite', args.suite], text=True).strip()
+                    rid = entry.split('/')[1]
+                directory = output / (str(pair + 1) + '-' + browser)
+                directory.mkdir()
+                url = f'http://127.0.0.1:{args.port}/benchmark-launcher.html?run={rid}&suite={args.suite}'
+                row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
+                rows.append(row)
+                power = shell('hidumper', '-s', 'PowerManagerService', '-a', '-a')
+                battery = shell('hidumper', '-s', 'BatteryService', '-a', '-i')
+                display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
+                (directory / 'conditions.txt').write_text(power + battery + display)
+                if 'Current State: AWAKE' not in power or 'Timeout=-1ms' not in power or 'pluggedType: 1' not in battery:
+                    raise RuntimeError('供电或保活状态已变化')
+                row['brightness'] = int(re.search(r'DeviceBrightness=([0-9]+)', display)[1])
+                row['temperatureTenthsC'] = int(re.search(r'temperature: ([0-9]+)', battery)[1])
+                shell('aa', 'force-stop', bundle)
+                for attempt in range(40):
+                    if not shell('pidof', bundle).strip(): break
+                    time.sleep(.2)
+                else: raise RuntimeError('上一轮进程仍在运行')
+                command = ['aa', 'start', '-a', ability, '-b', bundle]
+                if browser == 'ladybird':
+                    command += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps(['--diagnostic-run-id='+rid, url])]
+                else:
+                    command += ['-A', 'ohos.want.action.viewData', '-U', url]
+                started = time.monotonic()
+                (directory / 'start.txt').write_text(shell(*command))
+                result = args.results / (rid + '.json')
+                prefix = 'ladybird' if browser == 'ladybird' else 'browser0'
+                for attempt in range(8):
+                    time.sleep(1)
+                    gate = capture(directory, 'gate-' + str(attempt))
+                    trigger = next((r for r in gate if '开始本轮测量' in r['text'].replace(' ', '')), None)
+                    if not trigger:
+                        continue
+                    rect = focus_rect(prefix)
+                    if rect != [0, 0, 3120, 2080]:
+                        if browser != 'ladybird' or rect[2:] != [2280, 1710]:
+                            raise RuntimeError('当前窗口不符合本设备已验证的几何')
+                        shell('uitest', 'uiInput', 'click', rect[0]+rect[2]-106, rect[1]+42)
+                        continue
+                    row['screenRect'] = rect
+                    left, top, right, bottom = trigger['bounds']
+                    shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
+                    break
+                else:
+                    raise RuntimeError('未在匹配窗口中找到测量入口')
+                if args.suite != 'navigation':
+                    (directory/'run-id.txt').write_text(rid)
+                    deadline = time.monotonic() + 1200
+                    while not result.exists() and time.monotonic() < deadline:
+                        time.sleep(2)
+                    capture(directory, 'suite-end')
+                    row['completed'] = result.exists()
+                    if result.exists():
+                        data = json.loads(result.read_bytes())
+                        row.update(score=data.get('score'), valid=data.get('valid'), viewport=data.get('viewport'))
+                    (output/'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+                    if not row.get('valid'):
+                        return 1
+                    print(row, flush=True)
+                    continue
+                for attempt in range(8):
+                    time.sleep(1)
+                    regions = capture(directory, attempt)
+                    button = next((r for r in regions if '记录首次交互' in r['text'].replace(' ', '')), None)
+                    if button:
+                        left, top, right, bottom = button['bounds']
+                        shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
+                        for poll in range(10):
+                            if result.exists(): break
+                            time.sleep(.2)
+                    if result.exists(): break
+                (directory / 'windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
+                if not result.exists():
+                    row['error'] = '网页没有回传本次点击记录'
+                    (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+                    return 1
+                data = json.loads(result.read_bytes())
+                row.update(hostReceiptMs=round((time.monotonic()-started)*1000), loadMs=data['navigation']['loadEventEnd'], domMs=data['navigation']['domContentLoadedEventEnd'], viewport=data['viewport'], dpr=data['dpr'], inputMs=data['firstInputHandledMs'])
+                subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-pss.py')), '--device', args.device, '--hdc', args.hdc, '--bundle', bundle, '--output-dir', str(directory/'pss')], stdout=subprocess.DEVNULL)
+                row['pssKiB'] = json.loads((directory/'pss/summary.json').read_bytes())['attributedPssKiB']
+                if args.scroll:
+                    scroll = subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-scroll.py')), '--device', args.device, '--hdc', args.hdc, '--browser', browser, '--output-dir', str(directory/'scroll')])
+                    if scroll.returncode:
+                        raise RuntimeError('滚动采样未得到有效的应用表面时间戳')
+                    row['scroll'] = json.loads((directory/'scroll/summary.json').read_bytes())
+                (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+                print(row, flush=True)
+    finally:
+        hdc('fport', 'rm', port, port)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
