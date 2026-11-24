@@ -62,7 +62,13 @@ def device(args):
             launch = subprocess.run([sys.executable, str(scripts / 'collect-browser-startup.py'),
                 '--hdc', args.hdc, '--device', args.device, '--hap', args.hap, '--conditions', args.conditions,
                 '--service-model', 'site-isolated', '--runs', '1', '--expected-title', '像素通过 - Ladybird',
-                '--url', f'http://127.0.0.1:{server.server_port}/{page}?run={run_id}', '--output-dir', output / 'launch'])
+                '--url', f'http://127.0.0.1:{server.server_port}/{page}?run={run_id}&webgl={args.webgl}', '--output-dir', output / 'launch'])
+            remote = '/data/local/tmp/ohlb-render-' + run_id + '.jpeg'
+            try:
+                hdc('shell','snapshot_display','-f',remote)
+                hdc('file','recv',remote, str(output/'display.jpeg'))
+            finally:
+                hdc('shell','rm','-f',remote)
         finally:
             try:
                 hdc('fport', 'rm', port, port)
@@ -82,6 +88,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser', default=shutil.which('chromium') or '/Applications/Chromium.app/Contents/MacOS/Chromium')
     parser.add_argument('--device')
+    parser.add_argument('--webgl', choices=('on','off'), default='on')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--hap', type=Path)
     parser.add_argument('--conditions', type=Path)
@@ -92,7 +99,8 @@ def main():
         parser.error('设备采集需要 --device、--hap、--conditions 和全新的 --output-dir')
     results = device(args) if args.device else host(args.browser)
     print(json.dumps(results, indent=2, ensure_ascii=False))
-    return 0 if isinstance(results, dict) and results.keys() == required and all(value is True for value in results.values()) else 1
+    expected = required if not args.device or args.webgl == 'on' else required.difference({'实例化', '纹理采样'}).union({'普通包关闭WebGL'})
+    return 0 if isinstance(results, dict) and results.keys() == expected and all(value is True for value in results.values()) else 1
 
 
 if __name__ == '__main__':

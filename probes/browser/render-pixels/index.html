@@ -85,6 +85,20 @@ async function run() {
     });
     for (const extension of ['jpg','png','webp','avif']) await test(extension, () => imageTest(extension));
     const gl = document.querySelector('#gpu').getContext('webgl2', {antialias:false});
+    const expectNoWebGL = new URL(location.href).searchParams.get('webgl') === 'off';
+    if (expectNoWebGL) {
+        await test('普通包关闭WebGL', () => assert(gl === null, '意外创建了 WebGL2 上下文'));
+    } else {
+        await testWebGL(gl);
+    }
+    document.querySelector('#results').textContent = JSON.stringify(results, null, 2);
+    if (new URL(location.href).searchParams.has('run')) {
+        const {submitResult} = await import('../submit-acceptance.js');
+        await submitResult(results);
+    }
+    document.title = Object.values(results).every(value => value === true) ? '像素通过' : '像素失败';
+}
+async function testWebGL(gl) {
     const position = 'layout(location=0) in vec2 pos;';
     await test('实例化', () => {
         assert(gl, '无 WebGL2 上下文');
@@ -110,12 +124,6 @@ async function run() {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         checkHalves(gl, true);
     });
-    document.querySelector('#results').textContent = JSON.stringify(results, null, 2);
-    if (new URL(location.href).searchParams.has('run')) {
-        const {submitResult} = await import('../submit-acceptance.js');
-        await submitResult(results);
-    }
-    document.title = Object.values(results).every(value => value === true) ? '像素通过' : '像素失败';
 }
 run();
 </script></html>

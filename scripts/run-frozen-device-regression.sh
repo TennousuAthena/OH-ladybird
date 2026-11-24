@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 8 ]]; then
-    echo '用法：bash scripts/run-frozen-device-regression.sh 无线目标 保活JSON 普通HAP GPU包 上游源码 OCR程序 新证据目录 本机空闲端口' >&2
+if [[ $# -lt 8 || $# -gt 9 ]]; then
+    echo '用法：bash scripts/run-frozen-device-regression.sh 无线目标 保活JSON 普通HAP GPU包 上游源码 OCR程序 新证据目录 本机空闲端口 [normal|gpu|both]' >&2
     exit 2
 fi
 device=$1
@@ -13,9 +13,14 @@ source_root=$5
 ocr=$6
 output=$7
 port=$8
+case ${9:-both} in
+    both) editions=(normal gpu);;
+    normal|gpu) editions=("$9");;
+    *) exit 2;;
+esac
 mkdir "$output"
 mkdir "$output/pages"
-cp probes/browser/ime-acceptance.html "$output/pages/"
+cp probes/browser/{ime-acceptance.html,submit-acceptance.js} "$output/pages/"
 python3 scripts/serve-browser-acceptance.py --directory "$output/pages" --port "$port" --results-dir "$output/results" >"$output/http.log" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
@@ -26,7 +31,7 @@ for attempt in {1..30}; do
 done
 kill -0 "$server"
 curl --silent --fail "http://127.0.0.1:$port/ime-acceptance.html" | cmp - "$output/pages/ime-acceptance.html"
-for edition in normal gpu; do
+for edition in "${editions[@]}"; do
     hap=$normal
     pages_args=()
     if [[ $edition == gpu ]]; then

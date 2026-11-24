@@ -1,5 +1,20 @@
 # d8ecca134 真机验收记录
 
+## 0045 普通包复验
+
+SHA256 前缀 75a7df4c。build/accept-0045-device/normal-startup 中十次均到达欢迎页，前后两份用户设置的 SHA256 相同。normal-pages 记录了 PDF 可见正文在放大前后为 296、340 物理像素。normal-pixels 的截图及页面回传覆盖中文独立字形、首选字体缺字后的回退，以及 JPEG、PNG、WebP、AVIF 各四个象限的实际像素。normal-ime 第一次缺少 submit-acceptance.js，截图虽有“我我”和“你好”，页面脚本未运行。normal-ime-retry 在同一包上取得三次组合提交和最终 DOM 值。
+
+normal-https 中 example.com 与 debug.kiwi.moe 实际显示了预期内容。下表区分设备错误页与同轮 Mac 上对公开站点执行 openssl s_client 的独立核验。设备错误页没有展示 X.509 数字错误码；独立核验的证书链、指纹、有效期、SAN 和验证输出在 certificate-controls/。
+
+| 负例 | 0045 设备页面 | Mac 独立核验原因及 OpenSSL 代码 |
+| --- | --- | --- |
+| self-signed.badssl.com | SSL verification failed | 叶证书自签且不受信，18 |
+| expired.badssl.com | SSL verification failed | 叶证书已过有效期，10 |
+| wrong.host.badssl.com | SSL verification failed | 请求主机名与证书不匹配，62 |
+| untrusted-root.badssl.com | SSL verification failed | 链中自签根不受信，19 |
+
+正常业务中的大 IPC 仍有失败。Speedometer 3.1 首轮到达结果页时，接收端对 76125 字节的共享内存调用 fstat 得到 EACCES，随后网页进程断连。失败回执及屏幕在 build/accept-final-d8ecca134-device/speedometer-0045。正式普通包在打开新标签时也遇到相同错误（85528 字节），见 build/accept-0045-device/normal-tabs/browser-startup.log。该 Speedometer 样本无有效分数。
+
 HAD-W32 通过无线 HDC 连接。系统报告 OpenHarmony 7.0.0.109，软件标识 HAD-W24 7.0.0.115(SP11C00E100R13P5)。正式安装和回归的证据目录为 build/accept-d8ecca134-device。
 
 ## 保活和静音
