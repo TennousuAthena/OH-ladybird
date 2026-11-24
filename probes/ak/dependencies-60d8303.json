@@ -1,0 +1,4 @@
+{
+  "zmij": {"repository": "https://github.com/vitaut/zmij.git", "version": "1.2", "revision": "d1682cb47e67474319ed146d3ca2c0e1a70f9429", "license": "MIT"},
+  "llvm-libc": {"repository": "https://github.com/llvm/llvm-project.git", "version": "e5416942", "revision": "e54169423e7ee5d8b41c2f1b6f7a59000c901ee0", "subdirectory": "libc", "license": "Apache-2.0 WITH LLVM-exception"}
+}
