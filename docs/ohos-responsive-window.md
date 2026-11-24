@@ -19,3 +19,9 @@
 验收含五个主机窗口尺寸、横屏 780×360、断点两侧和大字号；每张截图附逻辑尺寸、DPR、字号和触控目标边界。在 HAD-W32 上拖动自由窗口跨档，验证标签切换、输入法组合、返回、下载及查找；再用可用的手机和平板模拟器验证系统栏与旋转。目前仅设置与确认框完成主机几何测试，主窗口和真机矩阵待执行。
 
 参考文档：[GridRow 断点](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-container-gridrow#breakpoints)、[DevEco 点击热区尺寸检查](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hmos-touch-target-size)。
+
+## 已实施的部分
+
+0042 在新版 WindowToolbar 中按屏幕原生 densityPixels 与 Qt DPR 的比值换算 vp。当前屏幕从 Qt 鸿蒙插件的原生显示 ID 定位。行式工具栏在 600vp 以下将前进、刷新和停止移入菜单，其中也可打开标签列表、建标签和查看下载。到 320vp 以下，或当前字号使地址栏空间不足时，原地址栏插槽独占一行。导航热区按 48vp 和实际字体行高取较大值。工具栏由布局计算高度。库已交叉链接，实际自由窗口缩放、输入法焦点、系统避让和侧栏切换待验。
+
+主机 4 项 CTest 已执行，清单在 build/host-20261125-test-list.txt，结果在 build/host-responsive-dialogs.log。两组设置与各自确认框覆盖六种窗口尺寸，24 张截图位于 build/host-responsive-dialogs。复跑设置 OH_LADYBIRD_GEOMETRY_SCREENSHOTS 为目标目录并执行 ctest --test-dir build/host-20261125 -R settings-geometry --output-on-failure。截图覆盖对话框；主窗口、手机和平板形态仍待采集。

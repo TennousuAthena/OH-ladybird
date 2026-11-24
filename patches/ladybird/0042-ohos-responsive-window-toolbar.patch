@@ -1,0 +1,172 @@
+diff --git a/UI/Qt/WindowToolbar.cpp b/UI/Qt/WindowToolbar.cpp
+index aa56a248..5f5ebc69 100644
+--- a/UI/Qt/WindowToolbar.cpp
++++ b/UI/Qt/WindowToolbar.cpp
+@@ -59,6 +59,10 @@
+ #include <QVBoxLayout>
+ #include <QVariantAnimation>
+ #include <QWindow>
++#ifdef AK_OS_OHOS
++#    include <OhosToolbarMetrics.h>
++#    include <OhosWindowDensity.h>
++#endif
+ 
+ namespace Ladybird {
+ 
+@@ -1216,7 +1220,9 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
+ 
+     m_toolbar = new QWidget(this);
+     m_toolbar->setObjectName("LadybirdNavigationToolbar");
++#ifndef AK_OS_OHOS
+     m_toolbar->setFixedHeight(browser_chrome_layout_policy().toolbar_height);
++#endif
+     m_toolbar->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Fixed);
+ 
+     auto* toolbar_container_layout = new QVBoxLayout(this);
+@@ -1301,6 +1307,23 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
+             browser_window().duplicate_tab(*m_tab, activate_tab);
+     };
+     navigation_button_layout->addWidget(m_reload_button);
++#ifdef AK_OS_OHOS
++    m_ohos_actions = new QToolButton(m_toolbar);
++    m_ohos_actions->setText(QStringLiteral("⋯"));
++    m_ohos_actions->setAccessibleName(tr("标签与导航"));
++    m_ohos_actions->setToolTip(m_ohos_actions->accessibleName());
++    m_ohos_actions->setPopupMode(QToolButton::InstantPopup);
++    auto* compact_menu = new QMenu(m_ohos_actions);
++    compact_menu->addAction(tr("所有标签页"), this, [this] { browser_window().show_all_tabs(); });
++    compact_menu->addAction(tr("新建标签页"), this, [this] { browser_window().open_new_tab(); });
++    compact_menu->addSeparator();
++    compact_menu->addAction(&m_navigate_forward_action.action());
++    compact_menu->addAction(m_reload_action);
++    compact_menu->addAction(m_stop_action);
++    compact_menu->addAction(m_open_downloads_page_action);
++    m_ohos_actions->setMenu(compact_menu);
++    m_ohos_actions->hide();
++#endif
+ 
+     m_location_edit_container = new QWidget(m_toolbar);
+     m_location_edit_container->setProperty(WINDOW_DRAG_REGION_PROPERTY, true);
+@@ -1436,6 +1459,9 @@ void WindowToolbar::lay_out_as_row()
+     toolbar_layout->addWidget(m_navigation_buttons, 0, Qt::AlignVCenter);
+     m_navigation_buttons->show();
+     toolbar_layout->addWidget(&field_slot(), 1);
++#ifdef AK_OS_OHOS
++    toolbar_layout->addWidget(m_ohos_actions, 0, Qt::AlignVCenter);
++#endif
+     toolbar_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
+     if (m_feedback_button)
+         toolbar_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
+@@ -1582,7 +1608,11 @@ void WindowToolbar::update_field_panel()
+     // NB: The slot keeps the field's place in the toolbar.
+     auto margins_at_rest = field_margins_at_rest();
+     auto field_height = m_location_edit_container->sizeHint().height() - m_location_edit_layout->contentsMargins().top() - m_location_edit_layout->contentsMargins().bottom();
++#ifdef AK_OS_OHOS
++    m_field_slot->setMinimumHeight(field_height + margins_at_rest.top() + margins_at_rest.bottom());
++#else
+     m_field_slot->setFixedHeight(field_height + margins_at_rest.top() + margins_at_rest.bottom());
++#endif
+     if (!m_field_slot->isVisible()) {
+         m_field_panel->hide();
+         return;
+@@ -1677,6 +1707,9 @@ void WindowToolbar::set_arrangement(ToolbarArrangement arrangement, bool window_
+         m_location_edit->set_shows_host_only(arrangement == ToolbarArrangement::Sidebar);
+         m_location_edit->set_suggestions_host(m_suggestions_area);
+     }
++#ifdef AK_OS_OHOS
++    update_ohos_layout(false);
++#endif
+     update_field_panel();
+     apply_contents_opacity();
+ 
+@@ -1689,6 +1722,10 @@ void WindowToolbar::set_arrangement(ToolbarArrangement arrangement, bool window_
+ 
+ int WindowToolbar::height_in_row() const
+ {
++#ifdef AK_OS_OHOS
++    if (m_arrangement == ToolbarArrangement::Row && m_field_slot)
++        return m_toolbar->sizeHint().height() + TOOLBAR_BOTTOM_LINE_HEIGHT + (m_ohos_separate_address ? m_field_slot->minimumHeight() : 0);
++#endif
+     return toolbar_height(m_window_controls_visible) + TOOLBAR_BOTTOM_LINE_HEIGHT;
+ }
+ 
+@@ -1881,7 +1918,9 @@ void WindowToolbar::set_window_controls_visible(bool visible)
+ 
+     m_window_controls_separator->setVisible(has_custom_window_controls);
+     m_window_controls->setVisible(has_native_window_controls || has_custom_window_controls);
++#ifndef AK_OS_OHOS
+     m_toolbar->setFixedHeight(toolbar_height(visible));
++#endif
+     m_toolbar->layout()->setContentsMargins(toolbar_left_margin(has_custom_window_controls && m_window_controls_on_left), 0, toolbar_right_margin(has_custom_window_controls && !m_window_controls_on_left), 0);
+     m_toolbar->layout()->invalidate();
+ }
+@@ -1960,6 +1999,11 @@ void WindowToolbar::set_bookmarks_bar_below(bool below)
+ 
+ bool WindowToolbar::event(QEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    bool density_changed = event->type() == QEvent::Show || event->type() == QEvent::DevicePixelRatioChange || event->type() == QEvent::ScreenChangeInternal;
++    if (density_changed || event->type() == QEvent::FontChange || event->type() == QEvent::Resize)
++        update_ohos_layout(density_changed);
++#endif
+     // An inactive window's toolbar icons drop to the muted color.
+     if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate)
+         recreate_icons();
+@@ -1976,6 +2020,40 @@ bool WindowToolbar::event(QEvent* event)
+     return QWidget::event(event);
+ }
+ 
++#ifdef AK_OS_OHOS
++void WindowToolbar::update_ohos_layout(bool refresh_density)
++{
++    if (!m_field_slot || !m_ohos_actions || !m_toolbar->layout())
++        return;
++    if (refresh_density)
++        m_ohos_logical_per_vp = OHOS::logical_pixels_per_vp(screen(), devicePixelRatioF());
++    auto metrics = OHOS::ToolbarMetrics::for_window(contentsRect().width(), m_ohos_logical_per_vp, fontMetrics());
++    auto row = m_arrangement == ToolbarArrangement::Row;
++    bool compact = row && metrics.compact;
++    m_ohos_actions->setVisible(compact);
++    m_ohos_actions->setMinimumSize(metrics.target, metrics.target);
++    for (auto* button : m_navigation_buttons->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly)) {
++        bool auxiliary = button == m_reload_button || button->defaultAction() == &m_navigate_forward_action.action();
++        if (auxiliary)
++            button->setVisible(!compact);
++    }
++    if (row) {
++        size_navigation_buttons({ metrics.target, metrics.target }, TOOLBAR_SPACING);
++        auto* address_layout = qobject_cast<QBoxLayout*>(m_toolbar->layout());
++        if (metrics.separate_address) {
++            auto* outer = static_cast<QVBoxLayout*>(layout());
++            if (outer->indexOf(m_field_slot) < 0)
++                outer->insertWidget(0, m_field_slot);
++        } else if (address_layout && address_layout->indexOf(m_field_slot) < 0) {
++            address_layout->insertWidget(address_layout->indexOf(m_ohos_actions), m_field_slot, 1);
++        }
++    }
++    m_ohos_separate_address = row && metrics.separate_address;
++    update_field_panel();
++    updateGeometry();
++}
++#endif
++
+ void WindowToolbar::tab_settings_changed()
+ {
+     recreate_icons();
+diff --git a/UI/Qt/WindowToolbar.h b/UI/Qt/WindowToolbar.h
+index dd05424c..9fcea4d1 100644
+--- a/UI/Qt/WindowToolbar.h
++++ b/UI/Qt/WindowToolbar.h
+@@ -126,6 +126,12 @@ private:
+     void move_popover_to_button(Popover&, QWidget& button);
+     void size_navigation_buttons(QSize, int spacing);
+     void lay_out_as_row();
++#ifdef AK_OS_OHOS
++    void update_ohos_layout(bool refresh_density);
++    QToolButton* m_ohos_actions { nullptr };
++    qreal m_ohos_logical_per_vp { 1 };
++    bool m_ohos_separate_address { false };
++#endif
+     void lay_out_in_sidebar();
+     void create_field_panel();
+     QWidget& field_slot();
