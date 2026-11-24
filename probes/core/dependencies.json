@@ -1,5 +1,5 @@
 {
-  "ladybirdRevision": "9152284494520e9f77d273434de5bde79704db4a",
+  "ladybirdRevision": "9b0af880d1450f2c6b76881ef5ab9ca633f6fb7c",
   "rustVersion": "1.98.1",
   "rustTarget": "aarch64-unknown-linux-ohos",
   "cargoLockSha256": "55906835acd4c1bebf08d5f41acceb02e1cf2ef60fb62bbdbc33fce717f20a79",
