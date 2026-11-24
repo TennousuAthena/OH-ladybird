@@ -3,7 +3,11 @@
 #include "ServicePolicy.h"
 #include "OhosSharedWindow.h"
 #include "OhosSharedImageFrame.h"
-#include <LibGfx/PaintingSurface.h>
+#if __has_include(<Compositor/PaintingSurface.h>)
+#    include <Compositor/PaintingSurface.h>
+#else
+#    include <LibGfx/PaintingSurface.h>
+#endif
 #include <LibCore/Timer.h>
 #include <AK/ByteString.h>
 #include <AK/NeverDestroyed.h>
@@ -220,6 +224,7 @@ public:
         return true;
     }
 
+#if !__has_include(<Compositor/SkiaBackendContext.h>)
 protected:
     void flush_and_submit_impl(SkSurface* surface) override
     {
@@ -250,6 +255,7 @@ protected:
         flush_and_submit_impl(surface);
         callback();
     }
+#endif
 
 private:
     void retire_shared_windows()

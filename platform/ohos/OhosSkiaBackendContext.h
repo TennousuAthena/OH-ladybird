@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibGfx/SkiaBackendContext.h>
+#if __has_include(<Compositor/SkiaBackendContext.h>)
+#    include <Compositor/SkiaBackendContext.h>
+#else
+#    include <LibGfx/SkiaBackendContext.h>
+#endif
 #include <AK/RefPtr.h>
 #include <cstdint>
 #include <memory>

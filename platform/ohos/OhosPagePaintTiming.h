@@ -17,19 +17,24 @@ class PagePaintTiming {
 public:
     PagePaintTiming()
     {
-        if (LadybirdPaintingMetricsEnabled() && page_paint_totals.reports < 10) m_start = now_us();
+        m_start = begin();
     }
+    static uint64_t begin() { return LadybirdPaintingMetricsEnabled() && page_paint_totals.reports < 10 ? now_us() : 0; }
     void did_prepare_frame() { if (m_start) m_prepared = now_us(); }
     void did_submit_frame()
     {
-        if (!m_start || !m_prepared) return;
+        record(m_start, m_prepared);
+    }
+    static void record(uint64_t start, uint64_t prepared)
+    {
+        if (!start || !prepared) return;
         auto& totals = page_paint_totals;
         auto end = now_us();
-        if (!totals.start) totals.start = m_start;
+        if (!totals.start) totals.start = start;
         ++totals.count;
-        totals.prepare += m_prepared - m_start;
-        totals.submit += end - m_prepared;
-        totals.maximum = max(totals.maximum, end - m_start);
+        totals.prepare += prepared - start;
+        totals.submit += end - prepared;
+        totals.maximum = max(totals.maximum, end - start);
         if (end - totals.start < 5000000) return;
         auto text = ByteString::formatted("PERF PagePainting gpuRequested={} count={} elapsedUs={} prepareTotalUs={} submitTotalUs={} maxTotalUs={}",
             LadybirdPageGpuPaintingEnabled() ? 1 : 0, totals.count, end - totals.start, totals.prepare, totals.submit, totals.maximum);

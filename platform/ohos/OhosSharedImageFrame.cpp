@@ -3,7 +3,11 @@
 #include "OhosSkiaBackendContext.h"
 #include "OhosSharedWindow.h"
 #include "ServicePolicy.h"
-#include <LibGfx/PaintingSurface.h>
+#if __has_include(<Compositor/PaintingSurface.h>)
+#    include <Compositor/PaintingSurface.h>
+#else
+#    include <LibGfx/PaintingSurface.h>
+#endif
 
 namespace Ladybird::OHOS {
 static thread_local SharedImageFrame* s_frame { nullptr };
