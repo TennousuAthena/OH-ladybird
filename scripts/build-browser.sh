@@ -39,7 +39,7 @@ package_build="${OH_LADYBIRD_PACKAGE_BUILD:-$probe_root/build/$browser_preset}"
 # Keep the source patch checks and all feature switches explicit for fresh caches.
 bash "$probe_root/scripts/bootstrap-ladybird-source.sh"
 bash "$probe_root/scripts/build-qt-ohos-platform.sh"
-python3 "$probe_root/scripts/bootstrap-web-dependencies.py" --only angle
+python3 "$probe_root/scripts/bootstrap-web-dependencies.py" --only angle ffmpeg
 # Device diagnostics ship only in smoke and the experimental GPU package unless overridden.
 case "$browser_preset" in
     *-smoke|ohos-browser-webgl-shared-gpu) diagnostics_default=ON ;;
