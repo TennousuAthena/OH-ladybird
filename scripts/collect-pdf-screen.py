@@ -68,7 +68,11 @@ def main():
             for x in range(max(right + 5 * radius, text['bounds'][0]), min(pixels.width - radius, text['bounds'][2])):
                 at = lambda dx, dy: pixels.getpixel((x + dx, y + dy))
                 corners = [at(dx, dy) for dx in (-radius, radius) for dy in (-radius, radius)]
-                bars = [at(dx, dy) for dx, dy in ((0, 0), (0, radius), (0, -radius), (radius, 0), (-radius, 0))]
+                arm = radius + max(1, radius // 3)
+                if x + arm >= pixels.width:
+                    continue
+                bars = [at(offset, 0) for offset in range(-arm, arm + 1)]
+                bars.extend(at(0, offset) for offset in range(-arm, arm + 1))
                 if min(bars) - max(corners) > 55 or min(corners) - max(bars) > 55:
                     matches.append((x, y))
         if matches:
