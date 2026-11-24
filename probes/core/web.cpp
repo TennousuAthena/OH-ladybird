@@ -13,8 +13,9 @@
 #include <LibTLS/TLSv12.h>
 #include <LibURL/URL.h>
 #include <LibURL/Parser.h>
-#include <LibWasm/AbstractMachine/AbstractMachine.h>
-#include <LibWasm/AbstractMachine/Validator.h>
+#include <LibGC/Root.h>
+#include <LibJS/Runtime/VM.h>
+#include <LibWasm/Runtime.h>
 #include <LibXML/Parser/Parser.h>
 #include <SDL3/SDL.h>
 #include <curl/curl.h>
@@ -115,23 +116,24 @@ static unsigned check_xml_http_wasm()
         return 13;
     static constexpr u8 module_bytes[] = { 0,97,115,109,1,0,0,0, 1,6,1,96,1,127,1,127,
         3,2,1,0, 7,7,1,3,114,117,110,0,0, 10,9,1,7,0,32,0,65,1,106,11 };
-    FixedMemoryStream stream { ReadonlyBytes(module_bytes, sizeof(module_bytes)) };
-    auto module = Wasm::Module::parse(stream);
+    auto module = Wasm::Runtime::Module::compile(module_bytes);
     if (module.is_error())
         return 14;
-    Wasm::AbstractMachine machine;
-    if (machine.validate(*module.value(), {}, Wasm::CompileToNative::No).is_error())
-        return 15;
-    auto instance = machine.instantiate(*module.value(), {});
-    if (instance.is_error() || instance.value()->exports().size() != 1)
+    auto vm = JS::VM::create();
+    Wasm::Runtime::Store store { vm->heap() };
+    auto instance = store.instantiate(*module.value(), {});
+    if (instance.is_error())
         return 16;
-    auto run = instance.value()->exports()[0].value().get<Wasm::FunctionAddress>();
-    auto result = machine.invoke(run, { Wasm::Value(static_cast<i32>(41)) });
-    if (result.is_trap() || result.values().size() != 1 || result.values()[0].to<i32>() != 42)
+    GC::Root<GC::ForeignCell> root { instance.value() };
+    auto function = store.find_export(root.ptr(), "run"sv);
+    if (!function.has_value() || function->kind != Wasm::Runtime::ExternKind::Function)
+        return 16;
+    Wasm::Runtime::Value arguments[] { Wasm::Runtime::Value::from_i32(41) };
+    auto result = store.invoke(function->entity.ptr(), arguments);
+    if (result.is_error() || result.value().size() != 1 || result.value()[0].to_i32() != 42)
         return 17;
     static constexpr u8 invalid_module[] = {0,97,115,109,1,0,0,0,1};
-    FixedMemoryStream invalid { ReadonlyBytes(invalid_module, sizeof(invalid_module)) };
-    if (!Wasm::Module::parse(invalid).is_error())
+    if (!Wasm::Runtime::Module::compile(invalid_module).is_error())
         return 18;
     return 0;
 }

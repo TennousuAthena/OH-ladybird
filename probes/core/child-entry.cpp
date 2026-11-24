@@ -6,7 +6,8 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibGfx/Bitmap.h>
-#include <LibGfx/PainterSkia.h>
+#include <core/SkCanvas.h>
+#include <core/SkSurface.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <LibIPC/Decoder.h>
 #include <LibIPC/Encoder.h>
@@ -181,10 +182,13 @@ static ErrorOr<void> child_main(NativeChildProcess_Args args)
                 failed = done = true;
                 return;
             }
-            auto surface = Gfx::PaintingSurface::wrap_bitmap(*output.value());
-            Gfx::PainterSkia painter(surface);
-            painter.clear_rect({ 0, 0, 16, 16 }, Gfx::Color::Blue);
-            surface->flush();
+            auto info = SkImageInfo::Make(16, 16, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
+            auto surface = SkSurfaces::WrapPixels(info, output.value()->scanline_u8(0), output.value()->pitch());
+            if (!surface) {
+                failed = done = true;
+                return;
+            }
+            surface->getCanvas()->clear(SK_ColorBLUE);
             IPC::MessageBuffer response;
             IPC::Encoder reply(response);
             if (reply.encode(ChildProbe::reply).is_error() || reply.encode("子进程绘图"_string).is_error()

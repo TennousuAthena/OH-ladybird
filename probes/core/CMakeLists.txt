@@ -141,7 +141,9 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                         "LINKER:--exclude-libs,libfreetype.a:libpng16.a:libpng.a:libjpeg.a:libharfbuzz.a:libwoff2dec.a:libwoff2common.a:libbrotlidec.a:libbrotlienc.a:libbrotlicommon.a")
                 endforeach()
                 add_library(ohos_gfx_probe SHARED gfx.cpp)
-                target_link_libraries(ohos_gfx_probe PRIVATE AK LibGfx LibCompress LibCore LibIPC skia)
+                target_sources(ohos_gfx_probe PRIVATE "${LADYBIRD_SOURCE_DIR}/Services/Compositor/FontSkia.cpp")
+                target_include_directories(ohos_gfx_probe PRIVATE "${LADYBIRD_SOURCE_DIR}/Services")
+                target_link_libraries(ohos_gfx_probe PRIVATE AK LibGfx LibCompress LibCore LibIPC skia ZLIB::ZLIB ${BROTLI_TARGETS})
                 option(OH_LADYBIRD_ENABLE_CHILD_PROCESS "Build the native child manager and real IPC/bitmap helper" OFF)
                 if(OH_LADYBIRD_ENABLE_CHILD_PROCESS)
                     add_library(ohos_child_probe SHARED child-entry.cpp)
@@ -163,8 +165,9 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                         "LINKER:--exclude-libs,libavif.a:libdav1d.a:libwebp.a:libwebpdecoder.a:libwebpdemux.a:libwebpmux.a:libsharpyuv.a:libjpeg.a:libpng.a:libpng16.a")
                     set(image_fixture_header "${CMAKE_CURRENT_BINARY_DIR}/image-probe-fixtures.h")
                     add_custom_command(OUTPUT "${image_fixture_header}"
-                        COMMAND "${Python3_EXECUTABLE}" "${probe_root}/scripts/generate-image-probe-fixtures.py" "${image_fixture_header}"
+                        COMMAND "${Python3_EXECUTABLE}" "${probe_root}/scripts/generate-image-probe-fixtures.py" "${image_fixture_header}" "${LADYBIRD_SOURCE_DIR}"
                         DEPENDS "${probe_root}/scripts/generate-image-probe-fixtures.py"
+                            "${LADYBIRD_SOURCE_DIR}/Tests/LibGfx/test-inputs/bmp/2x2x32_v4.bmp"
                             "${LADYBIRD_SOURCE_DIR}/Tests/LibGfx/test-inputs/gif/minimal-1x1.gif"
                             "${LADYBIRD_SOURCE_DIR}/Tests/LibGfx/test-inputs/png/apng-1-frame.png"
                             "${LADYBIRD_SOURCE_DIR}/Tests/LibGfx/test-inputs/webp/semi-transparent-pixel.webp"
@@ -192,7 +195,7 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                         COMMAND "${Python3_EXECUTABLE}" "${probe_root}/scripts/generate-web-probe-fixtures.py" "${web_fixture_header}"
                         DEPENDS "${probe_root}/scripts/generate-web-probe-fixtures.py" VERBATIM)
                     add_library(ohos_web_probe SHARED web.cpp "${web_fixture_header}")
-                    target_link_libraries(ohos_web_probe PRIVATE AK LibCore LibURL LibDatabase LibHTTP LibXML LibTLS LibWasm LibMedia
+                    target_link_libraries(ohos_web_probe PRIVATE AK LibCore LibURL LibDatabase LibHTTP LibXML LibTLS LibWasm LibJS LibMedia
                         SDL3::SDL3 CURL::libcurl OpenSSL::SSL PkgConfig::AVCODEC PkgConfig::AVFORMAT PkgConfig::AVUTIL)
                     target_compile_definitions(ohos_web_probe PRIVATE _GNU_SOURCE)
                     target_link_options(ohos_web_probe PRIVATE
@@ -218,7 +221,7 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                             endforeach()
                             set(ANGLE_TARGETS ohos_angle_headers ohos_angle_egl ohos_angle_gles)
                         endif()
-                        foreach(library LibWebCommon LibCompositing LibWeb)
+                        foreach(library LibWebRTCClient LibWebCommon LibCompositing LibWeb)
                             add_subdirectory("${LADYBIRD_SOURCE_DIR}/Libraries/${library}" "Libraries/${library}")
                             set_property(TARGET ${library} PROPERTY VERSION)
                             set_property(TARGET ${library} PROPERTY SOVERSION)

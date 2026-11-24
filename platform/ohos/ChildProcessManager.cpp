@@ -73,6 +73,8 @@ StartResult ChildProcessManager::start(Helper helper, std::string const& name, I
     case Helper::RequestServer: entry = "libohos_service_bootstrap.so:LadybirdRequestServerMain"; break;
     case Helper::ImageDecoder: entry = "libohos_service_bootstrap.so:LadybirdImageDecoderMain"; break;
     case Helper::MediaServer: entry = "libohos_service_bootstrap.so:LadybirdMediaServerMain"; break;
+    case Helper::AudioServer: entry = "libohos_service_bootstrap.so:LadybirdAudioServerMain"; break;
+    case Helper::VideoDecoderServer: entry = "libohos_service_bootstrap.so:LadybirdVideoDecoderServerMain"; break;
     case Helper::Compositor: entry = "libohos_service_bootstrap.so:LadybirdCompositorMain"; break;
     }
     // Use 19 bytes for FD names, leaving the documented 20-byte buffer room

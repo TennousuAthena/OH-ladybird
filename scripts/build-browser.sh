@@ -34,11 +34,8 @@ export OH_LADYBIRD_QT_OHOS_PREFIX="${OH_LADYBIRD_QT_OHOS_PREFIX:-$probe_root/.lo
 export CARGO_NET_OFFLINE=true
 export CARGO_BUILD_JOBS=4
 
-# Prerequisite: the pinned dependencies and completed original Qt resource-copy target.
-# A fresh native cache first runs build-service-smoke.sh to build that target.
-if [[ ! -d "$probe_root/build/ohos-core-probe/share/Lagom" ]]; then
-    bash "$probe_root/scripts/build-service-smoke.sh"
-fi
+native_build="${OH_LADYBIRD_CORE_BUILD:-$probe_root/build/ohos-core-probe}"
+package_build="${OH_LADYBIRD_PACKAGE_BUILD:-$probe_root/build/$browser_preset}"
 # Keep the source patch checks and all feature switches explicit for fresh caches.
 bash "$probe_root/scripts/bootstrap-ladybird-source.sh"
 bash "$probe_root/scripts/build-qt-ohos-platform.sh"
@@ -68,8 +65,8 @@ fi
 # The native resource catalog is generated during configure. Refresh the
 # original Qt copy target first so edited about-page assets and their signed
 # catalog describe the same bytes in both normal and isolated processes.
-cmake --build "$probe_root/build/ohos-core-probe" --target ladybird_build_resource_files --parallel 4
-cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" -G Ninja \
+cmake -S "$probe_root/probes/core" -B "$native_build" -G Ninja \
+    -DLADYBIRD_SOURCE_DIR="${LADYBIRD_SOURCE_DIR:-$probe_root/.local/src/ladybird}" \
     -DCMAKE_TOOLCHAIN_FILE="$probe_root/cmake/ohos-arm64.cmake" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DBUILD_TESTING=OFF \
@@ -86,14 +83,16 @@ cmake -S "$probe_root/probes/core" -B "$probe_root/build/ohos-core-probe" -G Nin
     -DOH_LADYBIRD_ENABLE_WEB_ENGINE=ON \
     -DOH_LADYBIRD_ENABLE_BROWSER_FOUNDATION=ON \
     -DOH_LADYBIRD_ENABLE_BROWSER_SERVICES=ON \
-    -DOH_LADYBIRD_ENABLE_RESOURCE_PROBE=ON \
+    -DOH_LADYBIRD_ENABLE_RESOURCE_PROBE=OFF \
     -DOH_LADYBIRD_ENABLE_QT_FRONTEND=ON \
     -DOH_LADYBIRD_ENABLE_DIAGNOSTICS="$diagnostics" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" \
     -DOHOS_SKIA_PREFIX="$skia_prefix" \
     -DOH_LADYBIRD_ENABLE_WEBGL="$webgl_enabled" \
     -DOH_LADYBIRD_WEBGL_COMPOSITOR_SHARED_SANDBOX="$shared_compositor"
-cmake --build "$probe_root/build/ohos-core-probe" --parallel 4
+cmake --build "$native_build" --target ladybird_build_resource_files --parallel 4
+cmake -S "$probe_root/probes/core" -B "$native_build" -DOH_LADYBIRD_ENABLE_RESOURCE_PROBE=ON
+cmake --build "$native_build" --parallel 4
 
 export HVIGOR_USER_HOME="$probe_root/.local/hvigor"
 export npm_config_cache="$probe_root/.local/npm"
@@ -103,11 +102,11 @@ export DEVECO_SDK_HOME="${DEVECO_SDK_HOME:-/Applications/DevEco-Studio.app/Conte
 export QT_HARMONYOS_HVIGOR="${QT_HARMONYOS_HVIGOR:-/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw}"
 cd "$probe_root"
 bash "$probe_root/scripts/build-toolchain-probe.sh"
-cmake --preset "$browser_preset" \
+cmake --preset "$browser_preset" -B "$package_build" -DOH_LADYBIRD_CORE_BUILD="$native_build" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" -DOHOS_SKIA_PREFIX="$skia_prefix" \
     -DOH_LADYBIRD_COMPILE_API=26 -DOH_LADYBIRD_TARGET_API=26 -DOH_LADYBIRD_COMPATIBLE_API=26 \
     -DOH_LADYBIRD_ENABLE_WEBGL_CONSENT_SMOKE="$consent_smoke" \
     -DOH_LADYBIRD_ENABLE_WEBGL_VALIDATION="$webgl_validation" \
     -DOH_LADYBIRD_ENABLE_WEBGL2_VALIDATION="$webgl2_validation"
-cmake --build --preset "$browser_preset"
-printf 'Original Qt browser HAP: %s\n' "$probe_root/build/$browser_preset/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap"
+cmake --build "$package_build" --target qt_widgets_probe_make_hap --parallel 4
+printf 'Original Qt browser HAP: %s\n' "$package_build/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap"

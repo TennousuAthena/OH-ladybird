@@ -83,3 +83,37 @@ index d100308e2..00e59a1a3 100644
  
  if (LINUX)
      target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
+diff --git a/Services/AudioServer/CMakeLists.txt b/Services/AudioServer/CMakeLists.txt
+index 040ba8bb0..a8dc61538 100644
+--- a/Services/AudioServer/CMakeLists.txt
++++ b/Services/AudioServer/CMakeLists.txt
+@@ -11,7 +11,11 @@ set(SOURCES
+ )
+ 
+ add_library(audioserverservice STATIC ${SOURCES})
+-add_executable(AudioServer main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(AudioServer main.cpp)
++else()
++    add_executable(AudioServer main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(AudioServer PRIVATE SandboxLinux.cpp)
+diff --git a/Services/VideoDecoderServer/CMakeLists.txt b/Services/VideoDecoderServer/CMakeLists.txt
+index 4abd89233..20805c3eb 100644
+--- a/Services/VideoDecoderServer/CMakeLists.txt
++++ b/Services/VideoDecoderServer/CMakeLists.txt
+@@ -3,7 +3,11 @@ set(SOURCES
+ )
+ 
+ add_library(videodecoderserverservice STATIC ${SOURCES})
+-add_executable(VideoDecoderServer main.cpp)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    ladybird_ohos_service(VideoDecoderServer main.cpp)
++else()
++    add_executable(VideoDecoderServer main.cpp)
++endif()
+ 
+ if (LINUX)
+     target_sources(VideoDecoderServer PRIVATE SandboxLinux.cpp)

@@ -17,7 +17,7 @@ class NativeCompositorIpc;
 
 // Only packaged, explicitly registered entry points may be launched. Add actual
 // browser helpers here when their shared libraries and entry points are built.
-enum class Helper { Probe, LivenessProbe, WebContent, RequestServer, ImageDecoder, MediaServer, Compositor };
+enum class Helper { Probe, LivenessProbe, WebContent, RequestServer, ImageDecoder, MediaServer, Compositor, AudioServer, VideoDecoderServer };
 enum class Isolation { Shared, IndependentUid };
 struct NamedFd { std::string name; int fd; };
 struct StartResult { int code; int32_t pid; };

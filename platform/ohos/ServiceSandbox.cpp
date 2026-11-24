@@ -35,6 +35,22 @@ ErrorOr<void> apply_sandbox(StringView)
     return Ladybird::OHOS::verify_service_sandbox("MediaServer"sv, false);
 }
 }
+#elif defined(OHOS_SANDBOX_AUDIO)
+#    include <AudioServer/Sandbox.h>
+namespace AudioServer {
+ErrorOr<void> apply_sandbox(StringView)
+{
+    return Ladybird::OHOS::verify_service_sandbox("AudioServer"sv, true);
+}
+}
+#elif defined(OHOS_SANDBOX_VIDEO)
+#    include <VideoDecoderServer/Sandbox.h>
+namespace VideoDecoderServer {
+ErrorOr<void> apply_sandbox(StringView)
+{
+    return Ladybird::OHOS::verify_service_sandbox("VideoDecoderServer"sv, true);
+}
+}
 #elif defined(OHOS_SANDBOX_COMPOSITOR)
 #    include <Compositor/Sandbox.h>
 namespace Compositor {

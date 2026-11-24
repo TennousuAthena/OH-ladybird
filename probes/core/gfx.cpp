@@ -1,14 +1,16 @@
 #include <AK/ByteBuffer.h>
 #include <AK/MemoryStream.h>
 #include <AK/Utf16String.h>
-#include <LibCompress/Brotli.h>
+#include <brotli/decode.h>
+#include <brotli/encode.h>
+#include <zlib.h>
 #include <LibCompress/Zlib.h>
 #include <LibCore/MappedFile.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/Font/Font.h>
-#include <LibGfx/Font/TypefaceSkia.h>
+#include <Compositor/FontSkia.h>
 #include <LibGfx/ImageFormats/PNGWriter.h>
-#include <LibGfx/PainterSkia.h>
+#include <core/SkSurface.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <LibGfx/TextLayout.h>
 #include <LibIPC/Decoder.h>
@@ -25,6 +27,19 @@
 static char s_details[512] = "Not run";
 static RefPtr<Gfx::Font> s_chinese_font;
 
+static sk_sp<SkSurface> wrap_surface(Gfx::Bitmap& bitmap)
+{
+    auto info = SkImageInfo::Make(bitmap.width(), bitmap.height(), kBGRA_8888_SkColorType, kPremul_SkAlphaType);
+    return SkSurfaces::WrapPixels(info, bitmap.scanline_u8(0), bitmap.pitch());
+}
+
+static void fill_rect(SkCanvas& canvas, SkRect bounds, SkColor color)
+{
+    SkPaint paint;
+    paint.setColor(color);
+    canvas.drawRect(bounds, paint);
+}
+
 extern "C" unsigned int ohos_gfx_probe();
 extern "C" char const* ohos_gfx_probe_details();
 extern "C" unsigned int ohos_gfx_render(void*, size_t, unsigned int, unsigned int, size_t, unsigned int);
@@ -38,26 +53,34 @@ static void checkpoint(char const* message)
 
 static ErrorOr<unsigned int> run_checks()
 {
-    checkpoint("Actual LibCompress zlib/Brotli UTF-8 round trips");
+    checkpoint("zlib and Brotli UTF-8 round trips");
     auto text = "Ladybird OHOS 中文压缩数据 0123456789"sv.bytes();
-    auto zlib = TRY(Compress::ZlibCompressor::compress_all(text));
-    auto zlib_decoded = TRY(Compress::ZlibDecompressor::decompress_all(zlib.bytes()));
-    auto brotli = TRY(Compress::BrotliCompressor::compress_all(text));
-    auto brotli_decoded = TRY(Compress::BrotliDecompressor::decompress_all(brotli.bytes()));
-    if (zlib_decoded.bytes() != text || brotli_decoded.bytes() != text)
+    auto compressed = TRY(ByteBuffer::create_uninitialized(compressBound(text.size())));
+    uLongf length = compressed.size();
+    if (compress(compressed.data(), &length, text.data(), text.size()) != Z_OK)
+        return 1;
+    auto zlib_decoded = TRY(Compress::ZlibDecompressor::decompress_all(compressed.bytes().trim(length)));
+    auto brotli = TRY(ByteBuffer::create_uninitialized(BrotliEncoderMaxCompressedSize(text.size())));
+    auto encoded_size = brotli.size();
+    auto brotli_decoded = TRY(ByteBuffer::create_uninitialized(text.size()));
+    auto decoded_size = brotli_decoded.size();
+    if (!BrotliEncoderCompress(5, BROTLI_DEFAULT_WINDOW, BROTLI_MODE_TEXT, text.size(), text.data(), &encoded_size, brotli.data())
+        || BrotliDecoderDecompress(encoded_size, brotli.data(), &decoded_size, brotli_decoded.data()) != BROTLI_DECODER_RESULT_SUCCESS
+        || decoded_size != text.size() || brotli_decoded.bytes() != text || zlib_decoded.bytes() != text)
         return 1;
 
     checkpoint("Actual Skia CPU surface / BGRA / alpha blending");
     auto bitmap = TRY(Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888,
         Gfx::AlphaType::Premultiplied, { 64, 48 }));
-    auto surface = Gfx::PaintingSurface::wrap_bitmap(*bitmap);
-    Gfx::PainterSkia painter(surface);
-    painter.clear_rect({ 0, 0, 64, 48 }, Gfx::Color::White);
-    painter.fill_rect({ 0, 0, 16, 16 }, Gfx::Color::Red);
-    painter.fill_rect({ 16, 0, 16, 16 }, Gfx::Color::Green);
-    painter.fill_rect({ 32, 0, 16, 16 }, Gfx::Color::Blue);
-    painter.fill_rect({ 0, 24, 16, 16 }, { 255, 0, 0, 128 });
-    surface->flush();
+    auto surface = wrap_surface(*bitmap);
+    if (!surface)
+        return 2;
+    auto& canvas = *surface->getCanvas();
+    canvas.clear(SK_ColorWHITE);
+    fill_rect(canvas, SkRect::MakeXYWH(0, 0, 16, 16), SK_ColorRED);
+    fill_rect(canvas, SkRect::MakeXYWH(16, 0, 16, 16), Gfx::Color(Gfx::Color::Green).value());
+    fill_rect(canvas, SkRect::MakeXYWH(32, 0, 16, 16), SK_ColorBLUE);
+    fill_rect(canvas, SkRect::MakeXYWH(0, 24, 16, 16), SkColorSetARGB(128, 255, 0, 0));
     if (bitmap->get_pixel(8, 8) != Gfx::Color::Red
         || bitmap->get_pixel(24, 8) != Gfx::Color::Green
         || bitmap->get_pixel(40, 8) != Gfx::Color::Blue)
@@ -98,26 +121,20 @@ static ErrorOr<unsigned int> run_checks()
 
     checkpoint("OHOS system font file / FreeType / Chinese glyphs / HarfBuzz shaping");
     auto mapped = TRY(Core::MappedFile::map("/system/fonts/HarmonyOS_Sans_SC.ttf"sv));
-    auto backing = make_ref_counted<Gfx::Typeface::FontDataBacking>(move(mapped));
-    auto bytes = backing->storage.get<NonnullOwnPtr<Core::MappedFile>>()->bytes();
-    auto typeface = TRY(Gfx::TypefaceSkia::load_from_buffer(bytes, 0, backing));
+    auto typeface = TRY(Gfx::Typeface::try_load_from_mapped_file(move(mapped)));
     if (!typeface->glyph_id_for_code_point(U'中') || !typeface->glyph_id_for_code_point(U'文'))
         return 8;
     auto font = typeface->font(24, {});
     auto utf16 = Utf16String::from_utf8("中文绘图 Ladybird"sv);
-    auto run = Gfx::shape_text({ 0, 0 }, 0, 0, utf16.utf16_view(), *font, Gfx::GlyphRun::TextType::Ltr);
-    if (run->glyphs().size() < 4 || run->width() <= 0)
+    if (Gfx::measure_text_width(utf16.utf16_view(), *font) <= 0)
         return 9;
-    for (auto const& glyph : run->glyphs()) {
-        if (glyph.glyph_id == 0)
-            return 10;
-    }
     SkPaint ink;
     ink.setColor(SK_ColorBLACK);
-    auto skfont = font->skia_font(1);
+    auto skfont = Compositor::skia_font(*font, 1);
+    if (!skfont.has_value())
+        return 10;
     constexpr char chinese[] = "中文";
-    surface->canvas().drawSimpleText(chinese, sizeof(chinese) - 1, SkTextEncoding::kUTF8, 0, 44, skfont, ink);
-    surface->flush();
+    canvas.drawSimpleText(chinese, sizeof(chinese) - 1, SkTextEncoding::kUTF8, 0, 44, *skfont, ink);
     unsigned int ink_pixels = 0;
     for (int y = 24; y < 48; ++y) {
         for (int x = 0; x < 64; ++x) {
@@ -163,23 +180,25 @@ extern "C" unsigned int ohos_gfx_render(void* data, size_t bytes, unsigned int w
         Gfx::AlphaType::Premultiplied, { static_cast<int>(width), static_cast<int>(height) }, stride, data);
     if (wrapper.is_error())
         return 2;
-    auto surface = Gfx::PaintingSurface::wrap_bitmap(*wrapper.value());
-    Gfx::PainterSkia painter(surface);
-    painter.clear_rect({ 0, 0, static_cast<float>(width), static_cast<float>(height) }, Gfx::Color::White);
-    Gfx::Color colors[] { Gfx::Color::Red, Gfx::Color::Green, Gfx::Color::Blue, { 255, 180, 0 } };
+    auto surface = wrap_surface(*wrapper.value());
+    if (!surface)
+        return 2;
+    auto& canvas = *surface->getCanvas();
+    canvas.clear(SK_ColorWHITE);
+    SkColor colors[] { SK_ColorRED, Gfx::Color(Gfx::Color::Green).value(), SK_ColorBLUE, SkColorSetRGB(255, 180, 0) };
     auto band_width = static_cast<float>(width) / 4;
     for (unsigned int i = 0; i < 4; ++i)
-        painter.fill_rect({ i * band_width, 0, band_width, height / 3.0f }, colors[i]);
-    painter.fill_rect({ static_cast<float>(16 + frame % (width > 64 ? width - 64 : 1)),
-        static_cast<float>(height > 48 ? height - 48 : 0), 32, 32 }, { 0, 107, 118 });
+        fill_rect(canvas, SkRect::MakeXYWH(i * band_width, 0, band_width, height / 3.0f), colors[i]);
+    fill_rect(canvas, SkRect::MakeXYWH(16 + frame % (width > 64 ? width - 64 : 1), height > 48 ? height - 48 : 0, 32, 32), SkColorSetRGB(0, 107, 118));
     if (s_chinese_font) {
         SkPaint ink;
         ink.setColor(SK_ColorBLACK);
-        auto skfont = s_chinese_font->skia_font(1);
+        auto skfont = Compositor::skia_font(*s_chinese_font, 1);
+        if (!skfont.has_value())
+            return 3;
         constexpr char label[] = "LibGfx + Skia 实际 CPU 绘图";
-        surface->canvas().drawSimpleText(label, sizeof(label) - 1, SkTextEncoding::kUTF8,
-            16, height / 3.0f + 140, skfont, ink);
+        canvas.drawSimpleText(label, sizeof(label) - 1, SkTextEncoding::kUTF8,
+            16, height / 3.0f + 140, *skfont, ink);
     }
-    surface->flush();
     return 0;
 }

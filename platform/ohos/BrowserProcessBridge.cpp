@@ -123,6 +123,8 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
     case ProcessType::RequestServer: helper = Helper::RequestServer; break;
     case ProcessType::ImageDecoder: helper = Helper::ImageDecoder; break;
     case ProcessType::MediaServer: helper = Helper::MediaServer; break;
+    case ProcessType::AudioServer: helper = Helper::AudioServer; break;
+    case ProcessType::VideoDecoderServer: helper = Helper::VideoDecoderServer; break;
     case ProcessType::Compositor: helper = Helper::Compositor; break;
     default: return Error::from_string_literal("This role is not an OHOS native browser helper");
     }
