@@ -26,7 +26,7 @@ python3 scripts/bootstrap-web-dependencies.py --ohcodec-work-dir "$work"
 cmake --build "$work/cmake" --target MediaServer --parallel 8
 ```
 
-以后集成测试包时，需使用匹配的浏览器启动器、LibWebView 和媒体组件。包内四个 FFmpeg 库（avcodec、avformat、avutil、swresample）都应来自隔离前缀。顶层打包清单目前从项目的 `.local/web-ohos/lib` 收集它们，单独设置原生构建的 CMake 参数不会改变打包来源。可在独立打包工作区使用私有 Web 前缀副本，并将其中四个库替换为该次构建输出。SDK 提供的 `libnative_media_*.so` 由系统加载。
+集成测试包使用同次构建的浏览器启动器、LibWebView 和媒体组件。顶层 HAP 配置从 `OH_LADYBIRD_CORE_BUILD` 的 CMake 缓存读取 `OHOS_FFMPEG_PREFIX`，并从该前缀收集 avcodec、avformat、avutil、swresample 四个库。也可显式传入同一前缀。旧原生构建未记录该变量时，默认仍从项目的 `.local/web-ohos/lib` 收集。SDK 提供的 `libnative_media_*.so` 由系统加载。
 
 ## 验证范围
 
