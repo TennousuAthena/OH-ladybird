@@ -12,12 +12,15 @@ from threading import Thread
 
 class Pages(BaseHTTPRequestHandler):
     def do_GET(self):
-        pages = {'/1': ('Atlas', 'AMBER ORCHARD'), '/2': ('Cedar', 'GREEN MEADOW'), '/': ('Birch', 'VIOLET FOREST')}
+        pages = {'/1': ('Atlas', 'AMBER ORCHARD'), '/2': ('Cedar', 'GREEN MEADOW'), '/': ('Birch', 'VIOLET FOREST'), '/3': ('Maple', 'SILVER MAPLE')}
         if self.path not in pages:
             self.send_error(404)
             return
         title, text = pages[self.path]
-        body = f'<!doctype html><title>{title}</title><h1 style="margin:15vh 10vw;font:48px sans-serif">{text}</h1><a style="margin:10vw;font:36px sans-serif" target="_blank" href="/2">Open Cedar</a>'.encode()
+        links = '<a style="margin:10vw;font:36px sans-serif" target="_blank" href="/2">Open Cedar</a>'
+        if self.path == '/':
+            links += '<a style="font:36px sans-serif" href="/3">Visit Maple</a>'
+        body = f'<!doctype html><title>{title}</title><h1 style="margin:15vh 10vw;font:48px sans-serif">{text}</h1>{links}'.encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
@@ -30,6 +33,7 @@ def main():
     parser.add_argument('--device', required=True)
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--ocr', type=Path, default=Path('build/read-device-screenshot'))
+    parser.add_argument('--new-tab', action='store_true', help='额外验证 Ctrl+T 创建的标签可导航，原标签正文仍可返回')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     args = parser.parse_args()
     out = args.output_dir
@@ -68,14 +72,14 @@ def main():
         left, top, right, bottom = matches[0]['bounds']
         shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
 
-    def enter_address(address):
+    def enter_address(address, label='typed-address'):
         keycodes = {'.': 2044, ':': 2062, '/': 2064}
         shell('uitest', 'uiInput', 'keyEvent', 2072, 2017)
         for char in address:
             code = 2000 + int(char) if char.isdecimal() else keycodes[char]
             keys = ['-d',2047,'-d',code,'-u',code,'-u',2047] if char == ':' else ['-d',code,'-u',code]
             shell('uinput', '-K', *keys)
-        capture('typed-address', address)
+        capture(label, address)
         shell('uitest', 'uiInput', 'keyEvent', 2054)
 
     with ThreadingHTTPServer(('127.0.0.1', 0), Pages) as server:
@@ -103,7 +107,17 @@ def main():
             regions = capture('first-tab', 'AMBER ORCHARD')
             click_tab(regions, 'Birch')
             capture('second-tab', 'VIOLET FOREST')
-            (out/'summary.json').write_text(json.dumps({'addressNavigation': True, 'switchToFirst': True, 'switchBack': True}))
+            result = {'addressNavigation': True, 'switchToFirst': True, 'switchBack': True}
+            if args.new_tab:
+                shell('uitest', 'uiInput', 'keyEvent', 2072, 2036)
+                enter_address(host, 'new-tab-address')
+                regions = capture('new-tab-loaded', 'VIOLET FOREST')
+                click_tab(regions, 'Visit Maple')
+                regions = capture('new-tab', 'SILVER MAPLE')
+                click_tab(regions, 'Birch')
+                capture('original-tab', 'VIOLET FOREST')
+                result['newTabShortcut'] = True
+            (out/'summary.json').write_text(json.dumps(result))
         finally:
             hdc('fport', 'rm', port, port)
             server.shutdown()
