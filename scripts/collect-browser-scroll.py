@@ -35,20 +35,29 @@ def main():
     if len(owned)!=1:raise RuntimeError('无法把采样表面唯一归属到前台浏览器')
     node = owned[0].split('SURFACE_NODE[')[1].split(']')[0]
     trace = dest / 'trace.txt'
-    def uptime():
-        return float(hdc('shell', 'cat', '/proc/uptime').split()[0])
+    def device_time():
+        return int(hdc('shell', 'date', '+%s%3N').strip()) / 1000
     with trace.open('w') as log:
         proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 10 graphic window'], stdout=log, stderr=log)
         try:
             time.sleep(1.5)
-            start = uptime()
+            start_wall = device_time()
             for attempt in range(4):
                 hdc('shell','uitest','uiInput','swipe','1600','1640','1600','600','900')
-            end = uptime()
+            end_wall = device_time()
             if proc.wait(timeout=60):
                 raise RuntimeError('hitrace 采集失败')
         finally:
             if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
+    sync_pattern = re.compile(r'(d+.d+): tracing_mark_write: trace_event_clock_sync: realtime_ts=(d+)')
+    with trace.open() as stream:
+        sync = next((match for line in stream if (match := sync_pattern.search(line))), None)
+    if sync is None:
+        raise RuntimeError('轨迹中缺少设备实时时钟同步点')
+    offset = float(sync[1]) - int(sync[2]) / 1000
+    start, end = start_wall + offset, end_wall + offset
+    if not start < end <= float(sync[1]):
+        raise RuntimeError('滑动区间超出录制窗口')
     output = dest / 'present.json'
     subprocess.run([sys.executable, str(Path(__file__).with_name('analyze-present-fences.py')), '--node', node, '--trace', str(trace), '--output', str(output), '--interval', str(start), str(end)], check=True)
     summary = json.loads(output.read_bytes())
