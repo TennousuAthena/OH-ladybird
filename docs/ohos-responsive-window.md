@@ -27,3 +27,5 @@
 0042 在新版 WindowToolbar 中按屏幕原生 densityPixels 与 Qt DPR 的比值换算 vp。当前屏幕从 Qt 鸿蒙插件的原生显示 ID 定位。行式工具栏在 600vp 以下将前进、刷新和停止移入菜单，其中也可打开标签列表、建标签和查看下载。到 320vp 以下，或当前字号使地址栏空间不足时，原地址栏插槽独占一行。导航热区按 48vp 和实际字体行高取较大值。工具栏由布局计算高度。库已交叉链接，实际自由窗口缩放、输入法焦点、系统避让和侧栏切换待验。
 
 主机 4 项 CTest 已执行，清单在 build/host-20261125-test-list.txt，结果在 build/host-responsive-dialogs.log。两组设置与各自确认框覆盖六种窗口尺寸，24 张截图位于 build/host-responsive-dialogs。复跑设置 OH_LADYBIRD_GEOMETRY_SCREENSHOTS 为目标目录并执行 ctest --test-dir build/host-20261125 -R settings-geometry --output-on-failure。截图覆盖对话框；主窗口、手机和平板形态仍待采集。
+
+2026-11-25 真机自由窗口实测见 build/accept-final-d8ecca134-device/resize-matrix。原生窗口全程为同一 PID 47447。拖动右下角得到 360×780、600×900、840×950、1280×800、1500×950 和横向 780×360vp；系统 density=1.9，六档的窗口像素除以密度均与 Qt 宽高相同。360vp 的地址栏和溢出菜单可见，宽窗恢复桌面工具栏。各档保存窗口裁图、系统窗口表、DPR、安全区与字体报告。结束时尺寸恢复至原先的 2280×1710 物理像素。复跑 python3 scripts/collect-responsive-window.py --device 无线目标 --output-dir 新目录。手机、平板模拟器和独立主机主窗口仍待验。

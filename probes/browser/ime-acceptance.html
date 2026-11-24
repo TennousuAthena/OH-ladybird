@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>中文输入验收</title>
+<style>body{font:22px system-ui;margin:2rem}label,input{display:block}label{margin-bottom:1rem}input{font:inherit;width:80%;padding:.5rem}output{white-space:pre-wrap}</style>
+<label>第一个输入框<input id="first" autocomplete="off"></label>
+<label>第二个输入框<input id="second" autocomplete="off"></label>
+<button id="save">记录输入结果</button><output></output>
+<script type="module">
+import {submitResult} from './submit-acceptance.js';
+const fields = [...document.querySelectorAll('input')];
+const events = [];
+function state() {
+    return {values:fields.map(field => field.value), active:document.activeElement.id,
+        starts:events.filter(event => event.type === 'compositionstart').length,
+        ends:events.filter(event => event.type === 'compositionend').length};
+}
+for (const field of fields) {
+    for (const type of ['focus','blur','keydown','compositionstart','compositionupdate','compositionend','beforeinput','input']) {
+        field.addEventListener(type, event => {
+            events.push({field:field.id,type,key:event.key,data:event.data,inputType:event.inputType,
+                composing:event.isComposing,value:field.value,at:performance.now()});
+            document.querySelector('output').textContent = JSON.stringify(state());
+            document.title = 'IME ' + JSON.stringify(state());
+        });
+    }
+}
+document.querySelector('#save').onclick = async () => {await submitResult({state:state(),events});document.title='输入记录已保存'};
+</script></html>

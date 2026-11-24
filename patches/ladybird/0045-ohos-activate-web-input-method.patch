@@ -1,0 +1,23 @@
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -68,6 +68,9 @@
+ #include <QCursor>
+ #include <QEvent>
+ #include <QGuiApplication>
++#ifdef AK_OS_OHOS
++#    include <QInputMethod>
++#endif
+ #include <QHBoxLayout>
+ #include <QInputDevice>
+ #include <QKeySequence>
+@@ -169,4 +172,9 @@
+     // after one character.
+     on_input_method_state_change = [this] {
++#ifdef AK_OS_OHOS
++        if (this == QGuiApplication::focusObject())
++            QGuiApplication::inputMethod()->update(Qt::ImEnabled | Qt::ImQueryInput | Qt::ImHints | Qt::ImEnterKeyType);
++#else
+         updateMicroFocus();
++#endif
+     };

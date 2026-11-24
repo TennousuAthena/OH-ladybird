@@ -47,3 +47,11 @@ HAD-W32 通过无线 HDC 连接。系统报告 OpenHarmony 7.0.0.109，软件标
 JS 计算、两个 Wasm 陷阱及陷阱后的继续执行、Canvas 实色、渐变和重复图案像素检查均在两个包上通过。普通包未创建 WebGL 上下文。GPU 包的 WebGL 1/2 版本和着色语言版本均与预期一致，记录在 normal-pages-2 和 gpu-pages-screen。PDF.js 在两个包上都显示了单页样本 Hello PDF。初版父页面探针在查看器的独立来源上超时；gpu-pages 中的 SecurityError 和上游 DocumentLoading.cpp 的独立来源设置相符。最终 GPU 采集器从屏幕读取页数、正文，按下查看器的加号后再次读取，文本宽度从 229 增至 283 物理像素。证据为 gpu-pages-screen/pdf-viewer-check/viewer-screen。
 
 GPU 包的单指与鼠标合成回退见 gpu-touch。一次点击新增两帧真实触摸，DOM 只收到一次点击。慢拖滚动 229 CSS 像素，选择长度为零，松手后位置不变；相同几何的快扫滚动 607 CSS 像素，产生 74 次惯性更新。长按收到一次 contextmenu；关闭触控手势后由 Qt 接管，touchFrames 为零，passedToQt 为一，点击仍然生效。用 python3 scripts/collect-touch-gestures.py --device 无线目标 --output-dir 新目录复跑。
+
+第二轮 gpu-touch-multi 使用设备系统自带 uinput -T -m 同时移动两根手指。双指平移滚动成功，捏合产生 120 次缩放更新，visualViewport.scale 从 1.00 升至 2.50；惯性中轻点终止滚动且未触发点击。普通包使用独立屏幕采集器重新打开 PDF，正文宽度从 255 增至 296 像素，见 normal-pages-screen。普通包在 example.com 与 debug.kiwi.moe 的内容、四个 badssl 负例的证书验证拒绝均通过标题、进程和系统截图检查，详见 normal-https。GPU 包的同四个错误页均显示证书验证失败；首次 GPU 采集仍按旧版错误页标题判断就绪，原始记录见 gpu-https。
+
+## 网页首次聚焦的输入法修复
+
+普通包 5801fd51 冷启动后直接点击第一个网页输入框，在小艺输入法中输入 wo 和空格，DOM 得到拉丁字母及空格，组合事件为零。先在地址栏激活输入法，再回网页则可选词。证据见 ime/direct-run-id 对应回传，以及 ime/address-pinyin.jpeg 和 ime/reentry.jpeg。
+
+鸿蒙 Qt 插件收到 ImQueryAll 时会刷新状态并提早返回；在首次聚焦后网页进程才通知编辑状态可用，此时需要明确刷新 ImEnabled 与光标信息才能让平台附着输入法。0045 在当前聚焦视图上发送具体查询。修复候选普通包 SHA256 为 0f875bff5c1fe96f6dddaccf393d037b92560a4b46185bda5959cf4f5aefd08d。冷启动首次输入 wo 得到“我”，第二框选择“你好嗷”再删一字得到“你好”，回第一框再输入“我”得到“我我”。三次 compositionstart、compositionupdate、compositionend 均回传，见 ime-0045/events.json；安装前后用户设置一致，见 ime-install-0045。前述双包启动和专项证据保留各自 HAP 哈希。
