@@ -1,0 +1,169 @@
+{
+    "actual": [
+        0,
+        0,
+        360,
+        780
+    ],
+    "buttons": [
+        {
+            "class": "QToolButton",
+            "fontPx": 10,
+            "label": "Downloads",
+            "lineHeight": 12,
+            "name": "LadybirdDownloadsButton",
+            "rect": [
+                0,
+                35,
+                32,
+                28
+            ],
+            "visible": false
+        },
+        {
+            "class": "QToolButton",
+            "fontPx": 10,
+            "label": "Back",
+            "lineHeight": 12,
+            "name": "",
+            "rect": [
+                8,
+                35,
+                48,
+                48
+            ],
+            "visible": true
+        },
+        {
+            "class": "QToolButton",
+            "fontPx": 10,
+            "label": "Forward",
+            "lineHeight": 12,
+            "name": "",
+            "rect": [
+                58,
+                35,
+                48,
+                48
+            ],
+            "visible": false
+        },
+        {
+            "class": "QToolButton",
+            "fontPx": 10,
+            "label": "Reload",
+            "lineHeight": 12,
+            "name": "",
+            "rect": [
+                108,
+                35,
+                48,
+                48
+            ],
+            "visible": false
+        },
+        {
+            "class": "QToolButton",
+            "fontPx": 10,
+            "label": "标签与导航",
+            "lineHeight": 12,
+            "name": "",
+            "rect": [
+                308,
+                35,
+                48,
+                48
+            ],
+            "visible": true
+        }
+    ],
+    "controlledToolbarInsetPerSide": 0,
+    "dpr": 1,
+    "fontPt": 24,
+    "pid": 65458,
+    "requested": [
+        360,
+        780
+    ],
+    "systemSafeLTRB": [
+        0,
+        32,
+        0,
+        0
+    ],
+    "title": "主窗口响应式实测 - Ladybird",
+    "toolbarContents": [
+        0,
+        0,
+        360,
+        49
+    ],
+    "widgets": {
+        "Ladybird::WebContentView": {
+            "class": "Ladybird::WebContentView",
+            "fontPx": 24,
+            "lineHeight": 28,
+            "name": "",
+            "rect": [
+                0,
+                117,
+                360,
+                663
+            ],
+            "visible": true
+        },
+        "LadybirdLocationEdit": {
+            "class": "Ladybird::LocationEdit",
+            "fontPx": 13,
+            "lineHeight": 16,
+            "name": "LadybirdLocationEdit",
+            "rect": [
+                64,
+                45,
+                238,
+                28
+            ],
+            "visible": true
+        },
+        "LadybirdNavigationToolbar": {
+            "class": "QWidget",
+            "fontPx": 13,
+            "lineHeight": 16,
+            "name": "LadybirdNavigationToolbar",
+            "rect": [
+                0,
+                35,
+                360,
+                48
+            ],
+            "visible": true
+        },
+        "LadybirdTabStrip": {
+            "class": "QWidget",
+            "fontPx": 13,
+            "lineHeight": 16,
+            "name": "LadybirdTabStrip",
+            "rect": [
+                0,
+                0,
+                360,
+                35
+            ],
+            "visible": true
+        },
+        "LadybirdToolbarContainer": {
+            "class": "Ladybird::WindowToolbar",
+            "fontPx": 13,
+            "lineHeight": 16,
+            "name": "LadybirdToolbarContainer",
+            "rect": [
+                0,
+                35,
+                360,
+                49
+            ],
+            "visible": true
+        }
+    },
+    "windowNumber": 26502
+}
