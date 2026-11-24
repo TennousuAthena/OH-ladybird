@@ -72,3 +72,35 @@ bash scripts/verify-browser-release.sh "$hap" "$native" "$out/verification"
 ## 2in1 分屏验证
 
 在本机 MateBook Pro 模拟器（127.0.0.1:15285，设备回报 emulator / 2in1 / API 26）安装当前适配包。自由窗模式 102、2280×1710 px；通过系统 Meta+左方向键切入左分屏后，窗口模式 100、1549×1955 px。前后 PID 3485、窗口 ID 73，分屏回焦后 Qt 客户区 815×1029，标题为 Welcome - Ladybird。源码对分屏执行跳过按钮设置的分支。运行时验证覆盖自由窗与分屏，全屏和最小化仅核对代码路径。 [2in1 分屏截图](evidence/mobile-0045/2in1-split.jpeg)
+
+## 手机进程方案（设计与估算）
+
+**建议按运行时能力选择后端。** 支持 Native Child Process 的设备沿用现有 Ladybird 多进程架构。对本次 API 26 手机镜像，保留可离线打开的本地只读欢迎／帮助，明确标注网页引擎不可用。横竖屏和系统栏仍可验收本地界面；网页验收须另有 WebContent 子进程和实际页面加载记录。
+
+### 普通 HAP 可用哪些入口
+
+本次普通适配包的签名 profile（构建验证目录中的 `profile.p7b`）记录了包名 `moe.kiwi.ladybird`、APL `normal`、应用特征 `hos_normal_app`、profile 类型 `debug`。调试签名没有授予系统应用身份。以下判断以本机 DevEco SDK 26.0.0.105 为准，声明路径均相对 `sdk/default/openharmony/ets/api/`。
+
+| 入口 | 准入、调度和对本项目的结论 |
+| --- | --- |
+| ArkTS 子进程 | `@ohos.app.ability.childProcessManager.d.ts` 的 `startChildProcess` 和 `startArkChildProcess` 均限定 PC/2in1、tablet。应先查 `isArkChildProcessSupported()`。前台同签名探针在手机上查询 ArkTS、Native 均为 false，平板均为 true。手机实际调用的是两个 Native 创建入口，均返回 16010004（多进程模式关闭）；没有 ArkTS 创建调用的实测回码。切换入口语言或增加配额均缺少依据。见[子进程入口直测](#子进程入口直测)。 |
+| 系统按需调度 | 普通应用可为延时任务声明 `workScheduler` 扩展，在支持 `SystemCapability.ResourceSchedule.WorkScheduler` 的设备上用 `startWork(WorkInfo)` 登记条件。由调度器决定何时调用 `onWorkStart`，超时或取消可触发 `onWorkStop`。接口没有给前台标签页按需立即创建、持续持有渲染器或取得隔离 UID 的约定。依据为 `@ohos.resourceschedule.workScheduler.d.ts`、`@ohos.WorkSchedulerExtensionAbility.d.ts`。 |
+| 独立 UIAbility／隔离扩展 | 华为《module.json5 配置文件》中，`abilities[].isolationProcess` 仅适用于 2in1、tablet；`extensionAbilities[].isolationProcess` 仅对系统应用的 `sys/commonUI` 生效。当前签名无此身份。即便组件获独立 PID，还须单独证明 UID、文件访问和网络权限符合服务策略。见该文档两个同名字段及 `extensionAbilities.type` 表。 |
+| 可连接的后台服务 | `@ohos.app.ability.AppServiceExtensionAbility.d.ts` 的 Constraints 明列仅支持 2in1，且企业应用须申请 ACL 权限 `ohos.permission.SUPPORT_APP_SERVICE_EXTENSION`。普通手机 HAP 添加声明无法取得这两项准入条件。 |
+
+### 线程化改变的安全边界
+
+ArkTS Worker 提供独立的 JS 执行环境，TaskPool 调度并发任务（SDK 的 `@ohos.worker.d.ts`、`@ohos.taskpool.d.ts`）。把原生 WebContent 或 ImageDecoder 放入这些执行环境所调用的 C++ 线程，仍与 UI 共用地址空间、进程凭据和文件描述符表。网页或图片触发的原生内存破坏可波及其他标签、浏览记录及持网络权限的宿主。原生崩溃会终止整个应用，现有按子 PID 终止、回收和重启单个服务的路径也会失效。各服务要求见[平台识别与沙箱模型](security-model.md)。
+
+线程化还须逐项重构原先每进程一份的全局变量、单例、分配器状态、事件循环和关闭顺序。消息队列、锁与线程局部状态可以管理所有权和数据竞争，但无法阻止同进程任意内存访问。建议只把可信的本地帮助索引等任务交给线程；处理不可信网页和媒体继续要求操作系统执行隔离。
+
+### 推荐路线、改动范围与人日
+
+以下为一名熟悉现有移植的工程师、复用现有构建和模拟器的增量估算。各路线独立估算，平台新增能力、准入审批及等待镜像的时间另计。
+
+| 路线 | 改动和验收门槛 | 估算 |
+| --- | --- | --- |
+| 近期交付 | 保持手机 UI 按能力进入本地帮助；复核能力文案、零网页视图及横竖屏避让。支持设备沿用当前启动链，回归真实网页。 | 1–2 人日复核 |
+| 新官方入口的可行性探针 | 出现明确面向普通手机 HAP 的官方入口后，用相同签名在前台按需启动，验证可传已连接 IPC 文件描述符、子 PID／UID、文件和网络访问、系统回收与重新连接。WebContent／ImageDecoder 必须满足独立 UID，RequestServer／MediaServer 保持其既有权限。任一关键条件失败即停在探针阶段。 | 2–4 人日；当前没有可排期的入口 |
+| 探针通过后接入 Ladybird | 在 `platform/ohos/` 的 `ChildProcessManager` 和 `BrowserProcessBridge` 接入后端，在 `NativeServiceBootstrap`、`NativeServiceEntry` 适配参数和 IPC，在 `ServiceSandbox` 保留逐角色校验；按接口调整 HAP 声明及手机 UI 路由。回归多标签、解码、网络、Compositor、子进程崩溃恢复，以及手机／平板／2in1。 | 接入 5–8 人日，回归 3–5 人日 |
+| 产品另选系统网页引擎 | 若接受手机使用 ArkWeb，可单独评估系统 Web 组件的可用性，接入手机页面、导航和生命周期。验收明确标注 ArkWeb，独立记录加载结果；该路线不交付手机版 Ladybird 引擎。 | 基本页面原型 3–5 人日，未含完整浏览器功能对齐 |
