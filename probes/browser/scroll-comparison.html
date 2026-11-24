@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>浏览器滚动对照</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; font: 16px/1.5 sans-serif }
+header { position: sticky; top: 0; padding: .5rem; background: Canvas; color: CanvasText }
+article { height: 96px; padding: 1rem; border-bottom: 1px solid }
+output { display: block; overflow-wrap: anywhere }
+</style>
+<header><button id="start">运行滚动测试</button><output id="result" aria-live="polite"></output></header>
+<main></main>
+<script>
+const rows = document.querySelector('main');
+for (let index = 0; index < 300; ++index) {
+    const row = document.createElement('article');
+    row.textContent = '第 ' + (index + 1) + ' 段 · Ladybird 鸿蒙浏览器滚动对照';
+    rows.appendChild(row);
+}
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const start = document.querySelector('#start');
+const result = document.querySelector('#result');
+start.onclick = async () => {
+    start.disabled = true;
+    result.textContent = '测试中';
+    let interrupted = document.hidden;
+    const interrupt = () => { interrupted = true; };
+    document.addEventListener('visibilitychange', interrupt);
+    window.addEventListener('resize', interrupt);
+    try {
+        window.scrollTo(0, 0);
+        let previous = await nextFrame();
+        const intervals = [];
+        for (let frame = 1; frame <= 210; ++frame) {
+            const target = frame * 16;
+            window.scrollTo(0, target);
+            const timestamp = await nextFrame();
+            if (interrupted || Math.abs(scrollY - target) > 1)
+                throw new Error('视口或滚动位置已改变，请重新运行');
+            if (frame > 30) intervals.push(timestamp - previous);
+            previous = timestamp;
+        }
+        intervals.sort((left, right) => left - right);
+        const percentile = fraction => intervals[Math.ceil(intervals.length * fraction) - 1];
+        result.textContent = JSON.stringify({ fixture: 'scroll-frames-v1', samples: intervals.length,
+            rafP50Ms: percentile(.5), rafP95Ms: percentile(.95), maxMs: intervals.at(-1),
+            viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, userAgent: navigator.userAgent });
+    } catch (error) {
+        result.textContent = error.message;
+    } finally {
+        document.removeEventListener('visibilitychange', interrupt);
+        window.removeEventListener('resize', interrupt);
+        window.scrollTo(0, 0);
+        start.disabled = false;
+    }
+};
+</script></html>
