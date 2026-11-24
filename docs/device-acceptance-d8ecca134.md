@@ -34,3 +34,16 @@ HAD-W32 通过无线 HDC 连接。系统报告 OpenHarmony 7.0.0.109，软件标
 两个包均通过 SDK 验签和库依赖检查。各自原生目录中的 152 个资源与 HAP 内资源逐字节相符，包括 PDF 查看器、worker 和传输模块。包内均只有一份 JS 运行时。证据位于 build/accept-final-d8ecca134-normal/verification 和 build/accept-final-d8ecca134-gpu/verification。用 bash scripts/verify-browser-release.sh 加上签名包路径、对应原生构建目录和新证据目录即可复核。
 
 正式设备证据另存于 build/accept-final-d8ecca134-device。2026-11-25 04:01:18 至 04:16:18（香港时间）二次静置前后均为 AWAKE、交流供电、26°C，Last Screen Off 保持 23440592。power/settings.json 摘录四项电源策略。普通包覆盖安装的回执及安装前后两份相同的设置见 normal-install-verified。第一次安装脚本的只读预检误判了有尾随空格的供电字段，原输出留在 normal-install；修正解析后才执行安装。
+
+## 双包启动与专项
+
+| 正式包 | 欢迎页冷启动 | 启动日志中的 16000050 | 轮询到窗口就绪的中位数及范围 |
+| --- | --- | ---: | --- |
+| 普通 | 10/10 | 0 | 5713.5 ms，5364–6257 ms |
+| GPU | 10/10 | 0 | 5635 ms，5556–6130 ms |
+
+原始记录为 normal-startup、gpu-startup 各自的 summary.json 和十份 attempt 目录。窗口就绪时间是轮询上界。GPU 覆盖安装见 gpu-install。安装与冷启动前后两份设置均按字节核对一致。
+
+JS 计算、两个 Wasm 陷阱及陷阱后的继续执行、Canvas 实色、渐变和重复图案像素检查均在两个包上通过。普通包未创建 WebGL 上下文。GPU 包的 WebGL 1/2 版本和着色语言版本均与预期一致，记录在 normal-pages-2 和 gpu-pages-screen。PDF.js 在两个包上都显示了单页样本 Hello PDF。初版父页面探针在查看器的独立来源上超时；gpu-pages 中的 SecurityError 和上游 DocumentLoading.cpp 的独立来源设置相符。最终 GPU 采集器从屏幕读取页数、正文，按下查看器的加号后再次读取，文本宽度从 229 增至 283 物理像素。证据为 gpu-pages-screen/pdf-viewer-check/viewer-screen。
+
+GPU 包的单指与鼠标合成回退见 gpu-touch。一次点击新增两帧真实触摸，DOM 只收到一次点击。慢拖滚动 229 CSS 像素，选择长度为零，松手后位置不变；相同几何的快扫滚动 607 CSS 像素，产生 74 次惯性更新。长按收到一次 contextmenu；关闭触控手势后由 Qt 接管，touchFrames 为零，passedToQt 为一，点击仍然生效。用 python3 scripts/collect-touch-gestures.py --device 无线目标 --output-dir 新目录复跑。

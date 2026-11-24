@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TOUCH loading</title>
+<style>
+  html, body { margin: 0; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; z-index: 5; background: #fff; border-bottom: 2px solid #888; font: 22px monospace; padding: 6px 10px; }
+  #b { position: fixed; left: 25%; top: 25%; width: 50%; height: 40%; z-index: 3; font: 44px sans-serif; }
+  #tall { height: 30000px; background: repeating-linear-gradient(#fff 0 400px, #cfe8ff 400px 800px); padding-top: 120px; }
+  p { font: 30px sans-serif; width: 20%; margin-left: 78%; }
+</style>
+<div id="bar">starting</div>
+<button id="b">TAP ME</button>
+<div id="tall"><p>Select-me text. Dragging a finger across this text must scroll the page, not select it. Select-me text. Select-me text. Select-me text. Select-me text.</p></div>
+<script>
+  let clicks = 0, ctx = 0, wheels = 0, md = 0, mu = 0, scrolls = 0;
+  const update = () => {
+    const sel = String(getSelection()).length;
+    const vv = window.visualViewport ? visualViewport.scale.toFixed(2) : 'na';
+    document.title = `TOUCH y=${Math.round(scrollY)} clicks=${clicks} ctx=${ctx} wheel=${wheels} md=${md} mu=${mu} sel=${sel} sc=${scrolls} vv=${vv} dpr=${devicePixelRatio} iw=${innerWidth} ih=${innerHeight}`;
+    document.getElementById('bar').textContent = document.title;
+  };
+  document.getElementById('b').addEventListener('click', () => { clicks++; update(); });
+  addEventListener('contextmenu', () => { ctx++; update(); });
+  addEventListener('wheel', () => { wheels++; }, { passive: true });
+  addEventListener('mousedown', () => { md++; });
+  addEventListener('mouseup', () => { mu++; });
+  addEventListener('scroll', () => { scrolls++; });
+  setInterval(update, 200);
+  update();
+</script>

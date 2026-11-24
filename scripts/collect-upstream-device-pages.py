@@ -20,6 +20,7 @@ def main():
     parser.add_argument('--conditions', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--expect-webgl', action='store_true')
+    parser.add_argument('--ocr', type=Path, default=Path('build/read-device-screenshot'), help='由 swiftc scripts/read-device-screenshot.swift 编译的 macOS Vision 工具')
     parser.add_argument('--port', type=int, default=18859)
     args = parser.parse_args()
     output = args.output_dir.resolve()
@@ -37,7 +38,7 @@ def main():
         return result.stdout
 
     port = f'tcp:{args.port}'
-    if port in hdc('rport', 'ls').split():
+    if port in hdc('fport', 'ls').split():
         raise RuntimeError(f'{port} 已有转发')
     base = f'http://127.0.0.1:{args.port}'
     rows = {}
@@ -59,7 +60,7 @@ def main():
                 raise RuntimeError('PDF 样本与本地服务响应不一致')
             hdc('rport', port, port)
             forwarding = True
-            for page, title in [('upstream-regression', '上游专项 5/5' if args.expect_webgl else '上游专项 3/5'), ('pdf-viewer-check', 'PDF 查看通过')]:
+            for page, title in [('upstream-regression', '上游专项 5/5' if args.expect_webgl else '上游专项 3/5'), ('pdf-viewer-check', 'PDF 样本已打开')]:
                 run_id = uuid.uuid4().hex
                 directory = output / page
                 launch = subprocess.run([sys.executable, str(root / 'scripts/collect-browser-startup.py'), '--hdc', str(args.hdc),
@@ -72,7 +73,10 @@ def main():
                     time.sleep(.25)
                 result = json.loads(report.read_text())['result'] if report.exists() else None
                 if page == 'pdf-viewer-check':
-                    passed = isinstance(result, dict) and result.get('pass') is True
+                    screen = directory / 'viewer-screen'
+                    visual = subprocess.run([sys.executable, str(root / 'scripts/collect-pdf-screen.py'), '--hdc', str(args.hdc),
+                                             '--device', args.device, '--ocr', str(args.ocr), '--output-dir', str(screen), '--auto-zoom'])
+                    passed = isinstance(result, dict) and result.get('frameLoaded') is True and visual.returncode == 0
                 else:
                     required = {'0005-js', '0009-wasm', '0027-canvas', '0028-webgl', '0028-webgl2'}
                     passed = isinstance(result, list) and len(result) == len(required) and {item['name'] for item in result} == required and all(
@@ -89,7 +93,7 @@ def main():
         finally:
             try:
                 if forwarding:
-                    hdc('rport', 'rm', port, port)
+                    hdc('fport', 'rm', port, port)
             finally:
                 server.terminate()
                 server.wait(timeout=10)
