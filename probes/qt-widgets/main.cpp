@@ -354,7 +354,7 @@ public:
         report.insert("nativeJS", QJsonObject{{"result", static_cast<int>(m_jsResult)},
             {"details", QString::fromUtf8(ohos_js_probe_details())},
             {"expectedResult", 0}, {"passed", m_jsResult == 0},
-            {"checks", QJsonArray{"openssl3.6.3", "sha256", "opensslRandom", "tlsContext", "rustJsParser", "arm64Interpreter", "closures", "classes", "exceptions", "bigInt", "json", "unicodeRegExp", "chineseIntl", "typedArray", "promiseJobs", "gcRetention", "syntaxRejection"}},
+            {"checks", QJsonArray{"openssl3.6.5", "sha256", "opensslRandom", "tlsContext", "rustJsParser", "arm64Interpreter", "closures", "classes", "exceptions", "bigInt", "json", "unicodeRegExp", "chineseIntl", "typedArray", "promiseJobs", "gcRetention", "syntaxRejection"}},
             {"scope", "Complete LibJS/GC/Crypto/FileSystem/Syntax source lists; browser, network TLS handshake and child process pending"}});
 #endif
 #ifdef OH_LADYBIRD_GFX_PROBE

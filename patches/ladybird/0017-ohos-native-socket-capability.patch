@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibCore/SystemServerTakeover.cpp b/Libraries/LibCore/SystemServerTakeover.cpp
-index 15113f87a..31c18cb2d 100644
+index 15113f87..8d5b92e8 100644
 --- a/Libraries/LibCore/SystemServerTakeover.cpp
 +++ b/Libraries/LibCore/SystemServerTakeover.cpp
 @@ -14,6 +14,14 @@
@@ -23,8 +23,8 @@ index 15113f87a..31c18cb2d 100644
  {
 +#if defined(AK_OS_OHOS)
 +    if (s_native_socket_fd.has_value()) {
-+        if (!name.is_empty())
-+            return Error::from_string_literal("Native service has one unnamed socket capability");
++        if (!name.is_empty() && name != "ipc")
++            return Error::from_string_literal("Unknown native service socket capability");
 +        if (*s_native_socket_fd < 0)
 +            return Error::from_string_literal("Native socket capability already consumed");
 +        s_overtaken_sockets_parsed = true;
@@ -34,8 +34,19 @@ index 15113f87a..31c18cb2d 100644
      if (!s_overtaken_sockets_parsed)
          parse_sockets_from_system_server();
  
+@@ -62,6 +80,10 @@ ErrorOr<int> take_over_descriptor_from_system_server(ByteString const& name)
+ 
+ ErrorOr<NonnullOwnPtr<Core::LocalSocket>> take_over_socket_from_system_server(ByteString const& socket_path)
+ {
++#if defined(AK_OS_OHOS)
++    if (s_native_socket_fd.has_value())
++        return Core::LocalSocket::adopt_fd(TRY(take_over_descriptor_from_system_server(socket_path)));
++#endif
+     auto fd = TRY(take_over_descriptor_from_system_server(socket_path));
+ 
+     // Sanity check: it has to be a socket.
 diff --git a/Libraries/LibCore/SystemServerTakeover.h b/Libraries/LibCore/SystemServerTakeover.h
-index 12ca48931..b957ff86c 100644
+index 12ca4893..b957ff86 100644
 --- a/Libraries/LibCore/SystemServerTakeover.h
 +++ b/Libraries/LibCore/SystemServerTakeover.h
 @@ -13,5 +13,9 @@ namespace Core {

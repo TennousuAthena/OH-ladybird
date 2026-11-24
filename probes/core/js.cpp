@@ -26,8 +26,8 @@ static void checkpoint(char const* message)
 
 static unsigned int run_runtime_checks()
 {
-    checkpoint("OpenSSL 3.6.3 / SHA256 / random / TLS context");
-    constexpr char openssl_prefix[] = "OpenSSL 3.6.3 ";
+    checkpoint("OpenSSL 3.6.5 / SHA256 / random / TLS context");
+    constexpr char openssl_prefix[] = "OpenSSL 3.6.5 ";
     if (strncmp(OpenSSL_version(OPENSSL_VERSION), openssl_prefix, sizeof(openssl_prefix) - 1) != 0)
         return 1;
     auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, "abc"sv.bytes());

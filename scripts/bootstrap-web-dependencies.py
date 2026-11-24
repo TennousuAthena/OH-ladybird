@@ -48,7 +48,7 @@ def main():
     prefix = ROOT / ".local/web-ohos"
     gfx = ROOT / ".local/gfx-ohos"
     icu = ROOT / ".local/icu-ohos-78.3"
-    openssl = ROOT / ".local/openssl-ohos-3.6.3"
+    openssl = ROOT / ".local/openssl-ohos-3.6.5"
     psl = ROOT / ".local/libpsl-ohos-0.21.5"
     prefixes = [prefix, gfx, icu, openssl, psl]
     llvm = sdk / "native/llvm/bin"
@@ -150,6 +150,8 @@ def main():
             print(f"Prepared {name} {spec['version']} official compile headers", flush=True)
             continue
         build = ROOT / ".local/build" / f"{name}-ohos"
+        if name in ("curl", "ngtcp2"):
+            build = build.with_name(f"{name}-{openssl.name}")
         if name == "ffmpeg":
             build.mkdir(parents=True, exist_ok=True)
             flags = f"--target=aarch64-linux-ohos26.0.0 --sysroot={sdk / 'native/sysroot'}"

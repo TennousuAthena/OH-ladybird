@@ -1,0 +1,32 @@
+diff --git a/Services/WebContent/main.cpp b/Services/WebContent/main.cpp
+index e45c9ec4..08120eb9 100644
+--- a/Services/WebContent/main.cpp
++++ b/Services/WebContent/main.cpp
+@@ -55,7 +55,7 @@
+ 
+ #include <LibIPC/SingleServer.h>
+ 
+-#if !defined(AK_OS_WINDOWS)
++#if !defined(AK_OS_WINDOWS) && !defined(AK_OS_OHOS)
+ #    include <signal.h>
+ static void crash_signal_handler(int signo)
+ {
+@@ -97,7 +97,7 @@ static void install_crash_signal_handlers()
+     sigaction(SIGABRT, &sa, nullptr);
+     sigaction(SIGILL, &sa, nullptr);
+ }
+-#else
++#elif defined(AK_OS_WINDOWS)
+ #    include <AK/Windows.h>
+ #    include <signal.h>
+ 
+@@ -343,7 +343,9 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
+ {
+     AK::set_rich_debug_enabled(true);
+ 
++#if !defined(AK_OS_OHOS)
+     install_crash_signal_handlers();
++#endif
+ 
+     auto& event_loop = Core::EventLoop::initialize_for_current_thread();
+     auto process_state = TRY(initialize_process(arguments));

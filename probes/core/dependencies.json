@@ -1,5 +1,5 @@
 {
-  "ladybirdRevision": "9b0af880d1450f2c6b76881ef5ab9ca633f6fb7c",
+  "ladybirdRevision": "d8ecca1344ade9afc29c14992333cc32b5cabc9d",
   "rustVersion": "1.98.1",
   "rustTarget": "aarch64-unknown-linux-ohos",
   "cargoLockSha256": "55906835acd4c1bebf08d5f41acceb02e1cf2ef60fb62bbdbc33fce717f20a79",
@@ -35,10 +35,10 @@
   ],
   "flapCargoLockSha256": "94749071abae8515b9be56eb771467b2867265216200b1ea2dc8133c4e4abcc4",
   "openssl": {
-    "version": "3.6.3",
+    "version": "3.6.5",
     "repository": "https://github.com/openssl/openssl.git",
-    "tag": "openssl-3.6.3",
-    "revision": "aae016bfd52fcad2bc9657c2c782cfdf73b1ed5f",
+    "tag": "openssl-3.6.5",
+    "revision": "c8bd5a57108599ac650bbae77fcabe3109dab2e8",
     "licenseFiles": [
       "LICENSE.txt"
     ]

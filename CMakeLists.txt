@@ -229,8 +229,8 @@ if(OH_LADYBIRD_ENABLE_CORE_PROBE)
             list(APPEND core_libraries "${OH_LADYBIRD_CORE_BUILD}/Libraries/Lib${component}/liblagom-${component_soname}.so")
         endforeach()
         list(APPEND core_libraries
-            "${CMAKE_CURRENT_SOURCE_DIR}/.local/openssl-ohos-3.6.3/lib/libcrypto.so"
-            "${CMAKE_CURRENT_SOURCE_DIR}/.local/openssl-ohos-3.6.3/lib/libssl.so")
+            "${CMAKE_CURRENT_SOURCE_DIR}/.local/openssl-ohos-3.6.5/lib/libcrypto.so"
+            "${CMAKE_CURRENT_SOURCE_DIR}/.local/openssl-ohos-3.6.5/lib/libssl.so")
         add_library(ohos_js_probe SHARED IMPORTED)
         set_target_properties(ohos_js_probe PROPERTIES IMPORTED_LOCATION "${js_probe_library}")
         target_link_libraries(qt_widgets_probe PRIVATE ohos_js_probe)
