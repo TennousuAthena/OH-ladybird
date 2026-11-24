@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>上游迁移专项回归</title>
+<p>中文字体回退：鸿蒙浏览器，繁體字，Latin。<strong>中文粗体对照</strong></p>
+<canvas id="drawing" width="96" height="32"></canvas>
+<pre id="report" style="white-space:pre-wrap"></pre>
+<script type="module">
+const results = [];
+function check(condition, detail) {
+    if (!condition) throw new Error(detail);
+}
+function run(name, operation) {
+    try {
+        results.push({name, pass: true, detail: operation()});
+    } catch (error) {
+        results.push({name, pass: false, detail: String(error)});
+    }
+}
+run('0005-js', () => {
+    const state = {value: 20};
+    const advance = () => ++state.value;
+    try { throw advance(); } catch (value) { check(value + advance() === 43, '解释器结果'); }
+    return state.value;
+});
+run('0009-wasm', () => {
+    const module = new WebAssembly.Module(Uint8Array.from([
+        0,97,115,109,1,0,0,0, 1,5,1,96,0,1,127, 3,4,3,0,0,0,
+        7,16,3,2,111,107,0,0,3,100,105,118,0,1,1,117,0,2,
+        10,18,3,4,0,65,42,11,7,0,65,1,65,0,109,11,3,0,0,11
+    ]));
+    const functions = new WebAssembly.Instance(module).exports;
+    check(functions.ok() === 42, '正常调用');
+    const details = {};
+    for (const name of ['div', 'u']) {
+        try { functions[name](); } catch (error) {
+            check(error instanceof WebAssembly.RuntimeError && error.message, name);
+            details[name] = error.message;
+        }
+        check(details[name] && functions.ok() === 42, '陷阱后恢复 ' + name);
+    }
+    return details;
+});
+run('0027-canvas', () => {
+    const context = document.querySelector('#drawing').getContext('2d');
+    context.fillStyle = 'red';
+    context.fillRect(0, 0, 32, 32);
+    const gradient = context.createLinearGradient(32, 0, 64, 0);
+    gradient.addColorStop(0, 'red');
+    gradient.addColorStop(1, 'blue');
+    context.fillStyle = gradient;
+    context.fillRect(32, 0, 32, 32);
+    const tile = document.createElement('canvas');
+    tile.width = 2;
+    tile.height = 1;
+    const brush = tile.getContext('2d');
+    brush.fillStyle = 'lime';
+    brush.fillRect(0, 0, 1, 1);
+    context.fillStyle = context.createPattern(tile, 'repeat');
+    context.fillRect(64, 0, 32, 32);
+    const row = context.getImageData(0, 16, 96, 1).data;
+    const pixel = x => Array.from(row.slice(x * 4, x * 4 + 4));
+    check(pixel(16).join() === '255,0,0,255', '实色');
+    check(pixel(33)[0] > 220 && pixel(62)[2] > 220, '渐变方向');
+    check(pixel(64).join() === '0,255,0,255' && pixel(65)[3] === 0 && pixel(66)[1] === 255, '图案周期');
+    return [16, 33, 62, 64, 65, 66].map(pixel);
+});
+for (const api of ['webgl', 'webgl2']) {
+    run('0028-' + api, () => {
+        const gl = document.createElement('canvas').getContext(api);
+        check(gl, api + ' 上下文');
+        const version = gl.getParameter(gl.VERSION);
+        const shading = gl.getParameter(gl.SHADING_LANGUAGE_VERSION);
+        check(version.startsWith(api === 'webgl2' ? 'WebGL 2.0' : 'WebGL 1.0'), version);
+        check(shading.startsWith(api === 'webgl2' ? 'WebGL GLSL ES 3.00' : 'WebGL GLSL ES 1.0'), shading);
+        return {version, shading};
+    });
+}
+document.querySelector('#report').textContent = JSON.stringify(results, null, 2);
+document.title = '上游专项 ' + results.filter(result => result.pass).length + '/' + results.length;
+</script>
+</html>
