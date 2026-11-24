@@ -25,6 +25,7 @@ static PerformanceOption performance_options[] {
     { "batchedWebGLReadback", "WebGL 画面搬运优化（需已开启 WebGL）", true },
 #endif
     { "frameScheduling", "减少窗口提交等待", true },
+    { "highRefreshWindow", "软件窗口优先请求 120 Hz（需使用 VSync 提交）", true },
 #ifdef OHOS_SKIA_GLES
     { "pageGpuPainting", "普通网页 GPU 绘制", true },
     { "gpuImageSharing", "GPU 图像共享（需普通网页 GPU 绘制）", true },
@@ -112,6 +113,7 @@ static void configure_performance_options()
         s_active_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1 && hardware_video_available;
         s_report["hardwareVideoDecodeCommandLineOverride"] = s_hardware_video_override == 1;
     }
+    qputenv("OH_LADYBIRD_HIGH_REFRESH_WINDOW", s_active_performance_options["highRefreshWindow"].toBool() ? "1" : "0");
     qputenv("OH_LADYBIRD_HARDWARE_VIDEO_DECODE", s_active_performance_options["hardwareVideoDecode"].toBool() ? "1" : "0");
     // A saved sharing preference never implicitly enables GPU painting or
     // bypasses its consent. Keep the saved value for the user's next restart.
