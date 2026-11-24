@@ -52,6 +52,15 @@ GPU 包的单指与鼠标合成回退见 gpu-touch。一次点击新增两帧真
 
 ## 网页首次聚焦的输入法修复
 
+含 0045 的普通和 GPU 发行包于 2026-11-25 04:59 香港时间完成独立全量构建及 SDK 验签。bootstrap 从空源码目录核对了 38 个补丁。两种配置各自核对 152 个资源、8367147 字节。主机实际运行 process-regression、certificate-binding、touch-gestures 和 settings-geometry，4/4 通过。见 build/accept-0045-bootstrap.log、build/accept-0045-host-ctest.log 和以下两个目录的 verify.log。
+
+| 构建目录 | HAP SHA256 | arm64 库 |
+| --- | --- | ---: |
+| build/accept-0045-normal | 75a7df4c28ce016584113b2df403668b95a4966bb913629221b855ee6fb99b18 | 98 |
+| build/accept-0045-gpu | 0c62dc1619be33fbc4332105caec4c5dfe47bfde858ce67521788bc91396850c | 100 |
+
+每个目录下 verification/package.sha256 记录实际 HAP 路径。scripts/run-frozen-device-regression.sh 按普通包、GPU 包顺序执行覆盖安装、两份设置逐字节比较、十次冷启动、引擎和 PDF 专项、HTTPS、中文组合输入以及触控。该轮输出目录为 build/accept-0045-device；本节仅确认两份包的构建和主机验证。
+
 普通包 5801fd51 冷启动后直接点击第一个网页输入框，在小艺输入法中输入 wo 和空格，DOM 得到拉丁字母及空格，组合事件为零。先在地址栏激活输入法，再回网页则可选词。证据见 ime/direct-run-id 对应回传，以及 ime/address-pinyin.jpeg 和 ime/reentry.jpeg。
 
 鸿蒙 Qt 插件收到 ImQueryAll 时会刷新状态并提早返回；在首次聚焦后网页进程才通知编辑状态可用，此时需要明确刷新 ImEnabled 与光标信息才能让平台附着输入法。0045 在当前聚焦视图上发送具体查询。修复候选普通包 SHA256 为 0f875bff5c1fe96f6dddaccf393d037b92560a4b46185bda5959cf4f5aefd08d。冷启动首次输入 wo 得到“我”，第二框选择“你好嗷”再删一字得到“你好”，回第一框再输入“我”得到“我我”。三次 compositionstart、compositionupdate、compositionend 均回传，见 ime-0045/events.json；安装前后用户设置一致，见 ime-install-0045。前述双包启动和专项证据保留各自 HAP 哈希。
