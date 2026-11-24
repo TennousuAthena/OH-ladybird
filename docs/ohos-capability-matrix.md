@@ -7,7 +7,7 @@
 | 整页光栅化与合成 | 普通配置可走 CPU 位图；实验包的 Skia GLES 走原生 EGL，NativeImage 共享失败会读回位图。WebGL 可用性与整页 GPU 路径须分别判断。 | 同页采集 GPU/CPU 表面数、读回次数与字节、合成提交、真实呈现帧；故障后验证画面及回退。 |
 | 视频硬解 | MediaCapabilities 查询 OH_AVCodec 能力；上游使用 LibMediaCodecs/VideoDecoderServer，尚缺可验证的鸿蒙播放解码后端。 | 同一文件从网页播放至结束，记录解码器名称、输入输出帧、丢帧、CPU、跳转与后台恢复。 |
 | 音频输出 | 已接入 AudioServer 混音到 OHAudio 双声道 48 kHz 浮点播放流。ARM64 链接记录在 build/ohaudio-link2.log，目标库依赖 libohaudio.so。 | 在系统媒体音量为零或已静音时播放已知样本，核对音频服务流状态、写入回调、采样帧、暂停与恢复。 |
-| 网页保持亮屏（LibWakeLock） | 当前鸿蒙构建走 DisplaySleepInhibitorNoOp。目标窗口接口为 OH_WindowManager_SetWindowKeepScreenOn(windowId, isKeepScreenOn)。 | 在安全上下文申请和释放 screen wake lock，覆盖页面隐藏、导航及多标签交叠，核对窗口状态及最后一个持有者释放后的原值。设备充电保活须单独记录，以免掩盖网页行为。 |
+| 网页保持亮屏（LibWakeLock） | 0041 通过 Qt 取得标签所属窗口的鸿蒙 ID。首个持有者读取窗口原值并按需调用 OH_WindowManager_SetWindowKeepScreenOn，最后一个持有者归还本应用设置的状态。ARM64 库链接记录在 build/wakelock-link.log。 | 在安全上下文申请和释放 screen wake lock，覆盖页面隐藏、导航及多标签交叠，核对窗口状态及最后一个持有者释放后的原值。设备充电保活须单独记录，以免掩盖网页行为。 |
 | 游戏手柄（LibGamepad） | 上游 SDLGamepadSource 经 SDL3 取输入。SDK 的 GameControllerKit 提供 OH_GameDevice_GetAllDeviceInfos、设备监视和 OH_GamePad 按钮与轴回调。当前没有物理手柄端到端证据。 | 交叉核对系统设备标识、连接事件、网页 navigator.getGamepads()、按键与双轴变化及拔出事件。虚拟摇杆样本单独标注。 |
 | 输入法 | Qt 输入事件接入，中文系统输入法组合链路待验。 | 地址栏与页面文本框连续执行预编辑、选词、删除、切焦后重入；核对 DOM 与画面。 |
 | 剪贴板 | Qt 与系统剪贴板桥接待核实。 | 应用内外双向复制测试标记；保留用户原剪贴板，无法无损恢复时人工验证。 |

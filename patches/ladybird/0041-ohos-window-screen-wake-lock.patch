@@ -1,0 +1,41 @@
+diff --git a/Libraries/LibWakeLock/DisplaySleepInhibitor.h b/Libraries/LibWakeLock/DisplaySleepInhibitor.h
+index 913e420d..83babcce 100644
+--- a/Libraries/LibWakeLock/DisplaySleepInhibitor.h
++++ b/Libraries/LibWakeLock/DisplaySleepInhibitor.h
+@@ -10,6 +10,10 @@
+ #include <AK/OwnPtr.h>
+ #include <AK/StringView.h>
+ 
++#ifdef AK_OS_OHOS
++class QWindow;
++#endif
++
+ namespace WakeLock {
+ 
+ namespace Detail {
+@@ -21,6 +25,9 @@ struct DisplaySleepInhibitorImpl;
+ class DisplaySleepInhibitor {
+ public:
+     static ErrorOr<DisplaySleepInhibitor> create(StringView reason);
++#ifdef AK_OS_OHOS
++    static ErrorOr<DisplaySleepInhibitor> create_for_window(QWindow*);
++#endif
+ 
+     DisplaySleepInhibitor(DisplaySleepInhibitor const&) = delete;
+     DisplaySleepInhibitor& operator=(DisplaySleepInhibitor const&) = delete;
+diff --git a/UI/Qt/Tab.cpp b/UI/Qt/Tab.cpp
+index 206f44b5..b987e41f 100644
+--- a/UI/Qt/Tab.cpp
++++ b/UI/Qt/Tab.cpp
+@@ -1275,7 +1275,11 @@ void Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState wake_lock_state)
+     case Web::ScreenWakeLockState::Acquired:
+         if (m_screen_display_sleep_inhibitor.has_value())
+             break;
++#ifdef AK_OS_OHOS
++        if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create_for_window(window()->windowHandle()); !inhibitor.is_error())
++#else
+         if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create("Ladybird Content"sv); !inhibitor.is_error())
++#endif
+             m_screen_display_sleep_inhibitor = inhibitor.release_value();
+         break;
+     }

@@ -17,7 +17,12 @@ add_subdirectory("${LADYBIRD_SOURCE_DIR}/Libraries/LibGamepad" "Libraries/LibGam
 add_subdirectory("${LADYBIRD_SOURCE_DIR}/Services/Hub" "Services/Hub" EXCLUDE_FROM_ALL)
 set_property(TARGET LibWakeLock LibGamepad PROPERTY VERSION)
 set_property(TARGET LibWakeLock LibGamepad PROPERTY SOVERSION)
-find_package(Qt6 REQUIRED COMPONENTS OpenGL Widgets)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate OpenGL Widgets)
+get_target_property(wakelock_sources LibWakeLock SOURCES)
+list(FILTER wakelock_sources EXCLUDE REGEX "DisplaySleepInhibitorNoOp[.]cpp$")
+set_property(TARGET LibWakeLock PROPERTY SOURCES "${wakelock_sources}")
+target_sources(LibWakeLock PRIVATE "${probe_root}/platform/ohos/OhosDisplaySleepInhibitor.cpp")
+target_link_libraries(LibWakeLock PRIVATE Qt6::GuiPrivate native_window_manager)
 add_subdirectory("${LADYBIRD_SOURCE_DIR}/UI/Qt" "UI/Qt")
 target_include_directories(ladybird_impl PUBLIC "${probe_root}/platform/ohos")
 target_sources(ladybird_impl PRIVATE "${probe_root}/platform/ohos/OhosSharedImageConsumer.cpp"
