@@ -23,6 +23,7 @@ def main():
     parser.add_argument('--sdk', type=Path, default=SDK)
     parser.add_argument('--policy-arg', default='-v')
     parser.add_argument('--routes-arg', default='-d')
+    parser.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
     parser.add_argument('--codec-service')
     parser.add_argument('--volume-method', choices=('toggle','levels'), default='toggle')
     parser.add_argument('--plan', action='store_true', help='只校验样本并写入矩阵')
@@ -51,9 +52,11 @@ def main():
         raise ValueError('型号不匹配')
     native = args.sdk / 'native'
     reader = out / 'audio-read'
-    subprocess.run([native / 'llvm/bin/aarch64-unknown-linux-ohos-clang', '--sysroot=' + str(native / 'sysroot'),
-                    HERE / 'audio-read.c', '-lohaudio', '-o', reader], check=True)
-    remote = '/data/local/tmp/media-read-' + uuid.uuid4().hex
+    remote = None
+    if args.volume_backend == 'sdk':
+        subprocess.run([native / 'llvm/bin/aarch64-unknown-linux-ohos-clang', '--sysroot=' + str(native / 'sysroot'),
+                        HERE / 'audio-read.c', '-lohaudio', '-o', reader], check=True)
+        remote = '/data/local/tmp/media-read-' + uuid.uuid4().hex
     results = out / 'results'
     rows = []
     hold_reader = False
@@ -61,16 +64,19 @@ def main():
         port = http.server_port
         address = f'tcp:{port}'
         url = f'http://127.0.0.1:{port}'
-        common = [sys.executable, str(HERE / 'measure.py'), '--device', args.device, '--hdc', hdc, '--reader', remote,
+        common = [sys.executable, str(HERE / 'measure.py'), '--device', args.device, '--hdc', hdc, '--volume-backend', args.volume_backend,
                   '--policy-arg=' + args.policy_arg, '--routes-arg=' + args.routes_arg, '--volume-method', args.volume_method]
         if address in device('fport','ls').split():
             raise RuntimeError('本轮端口已有转发')
-        device('file','send',str(reader),remote)
+        if remote:
+            common.extend(['--reader', remote])
+            device('file','send',str(reader),remote)
         volume_dir = out / 'volume'
         restore_volume = [*common, 'restore', '--output', str(volume_dir)]
         write_record(out / 'recovery.json', dict(device=args.device, restore=restore_volume, reader=remote))
         try:
-            device('shell','chmod 700 ' + remote)
+            if remote:
+                device('shell','chmod 700 ' + remote)
             subprocess.run([*common, 'mute', '--output', str(volume_dir)], check=True)
             device('rport',address,address)
             try:
@@ -102,7 +108,7 @@ def main():
         finally:
             if (volume_dir / 'volume-session.json').exists():
                 subprocess.run(restore_volume, check=True)
-            if not hold_reader:
+            if remote and not hold_reader:
                 device('shell','rm -f ' + remote)
     return int(any(row['status'] for row in rows))
 

@@ -63,18 +63,18 @@ class VolumeSession:
             value = self.current()
             if value != original:
                 raise RuntimeError('开始前音量已改变')
-            if value['level'] and not value['muted']:
+            if value['level'] and (method == 'levels' or not value['muted']):
                 if method == 'levels':
                     for _ in range(original['level']):
                         previous = value
                         value = self.key(17, previous)
                         if value['level'] >= previous['level']:
                             raise RuntimeError('音量减键没有降低媒体音量')
-                        if not value['level'] or value['muted']:
+                        if not value['level']:
                             break
                 else:
                     value = self.key(22, value)
-            if value['level'] and not value['muted']:
+            if value['level'] and (method == 'levels' or not value['muted']):
                 raise RuntimeError('媒体流仍有声')
             self.record['silentState'] = value
             self.store('silent')

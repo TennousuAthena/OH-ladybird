@@ -1,0 +1,144 @@
+"""在主机回放 HAD-W32 服务快照，禁止调用实际设备传输。"""
+import argparse
+import json
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from measure import service_snapshot
+from volume import VolumeSession
+
+HERE = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument('volume', type=Path)
+parser.add_argument('samples', type=Path)
+args = parser.parse_args()
+policy = (args.volume / 'original-policy.txt').read_text()
+routes = (args.volume / 'original-routes.txt').read_text()
+full = (args.volume / 'preflight-full.txt').read_text()
+original = service_snapshot(policy, routes)
+assert original == service_snapshot(full, full)
+assert (original['route'], original['level'], original['muted']) == ('SPEAKER', 11, False)
+mute_line = '  - AudioStreamType: 1   streamMuteStatus: 0'
+level_line = 'samplingAudioStreamTypeate: 1   volumeLevel: 11'
+route_line = 'SPEAKER	AudioStreamType: MUSIC	VolumeValue: 11'
+for bad_policy, bad_routes in [(policy.replace(mute_line, ''), routes),
+                               (policy.replace(mute_line, mute_line + '\n' + mute_line), routes),
+                               (policy.replace(mute_line, mute_line[:-1]+'2'), routes),
+                               (policy.replace(level_line, level_line[:-1]), routes),
+                               (policy, routes.replace(route_line, route_line[:-1])),
+                               (policy, routes.replace(' - DeviceType: SPEAKER\tAudioStreamType: UNKNOWN\tVolumeValue: 11', '', 1))]:
+    try:
+        service_snapshot(bad_policy, bad_routes)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('无效快照通过')
+
+
+class StopAfterMute(Exception):
+    pass
+
+
+def exercise(entry, initially_muted, directory):
+    level, muted = 11, initially_muted
+    keys = []
+
+    def transport(argv, **kwargs):
+        nonlocal level, muted
+        argv = list(map(str, argv))
+        data = ''
+        if len(argv) > 1 and Path(argv[1]).name == 'measure.py':
+            assert '--reader' not in argv and '--volume-backend' in argv
+            with patch.object(sys, 'argv', argv[1:]):
+                try:
+                    runpy.run_path(argv[1], run_name='__main__')
+                except SystemExit as result:
+                    assert result.code == 0
+        else:
+            assert Path(argv[0]).name == 'hdc' and argv[1:3] == ['-t', 'fixture'], argv
+            command = argv[3:]
+            if command == ['shell', 'param get const.product.model']:
+                data = 'HAD-W32'
+            elif command == ['shell', 'hidumper -s AudioPolicyService -a -v']:
+                data = policy.replace(' - MUSIC: 11', f' - MUSIC: {level}').replace(level_line, level_line[:-2]+str(level)).replace(mute_line, mute_line[:-1]+str(int(muted)))
+            elif command == ['shell', 'hidumper -s AudioPolicyService -a -d']:
+                data = routes.replace(route_line, route_line[:-2]+str(level))
+            elif command[0] == 'shell' and command[1].startswith('uitest uiInput keyEvent '):
+                key = int(command[1].split()[-1])
+                keys.append(key)
+                if key == 22:
+                    muted = not muted
+                else:
+                    assert key in (16, 17)
+                    level += 1 if key == 16 else -1
+                    muted = level == 0
+            elif command[0] == 'rport':
+                assert level == 0 and keys == [17]*11
+                raise StopAfterMute
+            else:
+                assert command == ['fport', 'ls'], command
+        return subprocess.CompletedProcess(argv, 0, data, '')
+
+    argv = ['--volume-backend', 'service', '--device', 'fixture', '--output', str(directory)]
+    script = HERE / entry
+    try:
+        with patch('subprocess.run', transport), patch('time.sleep'), patch.object(sys, 'argv', [str(script), *argv, '--samples', str(args.samples)]):
+            if entry == 'suite.py':
+                runpy.run_path(str(script))['main']()
+            else:
+                main = runpy.run_path(str(script))['main']
+                with patch.dict(main.__globals__, preflight=lambda *args: None):
+                    main(['run', *argv, '--ocr', sys.executable])
+    except StopAfterMute:
+        pass
+    else:
+        raise AssertionError('未到达静音后的采集入口')
+    log = json.loads((directory/'volume/volume-session.json').read_text())
+    assert log['status'] == 'restored' and log['silentState']['level'] == 0
+    assert log['original'] == json.loads((directory/'volume/restored.json').read_text())
+    assert keys == [17]*11 + [16]*11 + ([22] if initially_muted else [])
+
+
+def verify_recovery_failures(directory):
+    value = original.copy()
+    keys = []
+
+    def press(code):
+        keys.append(code)
+        if code == '17':
+            value.update(service_snapshot(policy.replace(' - MUSIC: 11', ' - MUSIC: 10').replace(level_line, level_line[:-2]+'10'),
+                                          routes.replace(route_line, route_line[:-2]+'10')))
+            raise TimeoutError('模拟按键已生效但回执丢失')
+        assert code == '16'
+        value.update(original)
+
+    session = VolumeSession(directory, 'fixture', lambda label: value.copy(), press)
+    with patch('time.sleep'):
+        try:
+            session.begin('levels')
+        except TimeoutError:
+            pass
+        else:
+            raise AssertionError('丢失回执时未报告失败')
+        assert keys == ['17', '16'] and session.record['status'] == 'restored'
+        session.store('key-verified')
+        value.update(service_snapshot(policy, routes.replace('UNKNOWN\tVolumeValue: 7', 'UNKNOWN\tVolumeValue: 6', 1)))
+        try:
+            session.restore()
+        except RuntimeError as error:
+            assert '其他按键关联流' in str(error)
+        else:
+            raise AssertionError('忽略了其他流的变化')
+        assert keys == ['17', '16']
+
+
+with TemporaryDirectory() as workspace:
+    verify_recovery_failures(workspace)
+    for entry in ('suite.py', 'quiet-browserbench.py'):
+        for muted in (False, True):
+            exercise(entry, muted, Path(workspace) / (entry + str(muted)))
+print('服务回放通过。两入口均降至零后放行，中断后还原全部流及原静音位。')

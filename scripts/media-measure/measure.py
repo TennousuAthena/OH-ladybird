@@ -40,6 +40,58 @@ def snapshot(policy, routes):
     return dict(route=route, deviceId=device_id, level=level)
 
 
+def service_snapshot(policy, routes):
+    value = snapshot(policy, routes)
+
+    def section(contents, title):
+        return one(r'^' + re.escape(title) + r'\n((?:[ \t][^\n]*(?:\n|$))+)', contents)
+
+    def rows(lines, pattern):
+        result = []
+        for line in lines:
+            match = re.fullmatch(pattern, line.strip())
+            if not match:
+                raise ValueError('无法解析音量表记录 ' + line)
+            result.append(list(match.groups()))
+        return result
+
+    def mapping(records):
+        if not records or len(dict(records)) != len(records):
+            raise ValueError('流记录缺失或重复')
+        return dict(records)
+
+    names = section(policy, 'Stream Volumes:').splitlines()
+    if names[0].strip() != '[StreamName]: [Volume]':
+        raise ValueError('缺少命名流表头')
+    levels = mapping(rows(names[1:], r'- (\w+): (\d+)'))
+    safe = section(policy, 'SafeVolume info:')
+    entries = safe.splitlines()
+    numeric = mapping(rows([line for line in entries if 'volumeLevel' in line or 'samplingAudioStreamTypeate' in line],
+                           r'- (?:samplingAudioStreamTypeate|AudioStreamType): (\d+)\s+volumeLevel: (\d+)'))
+    mutes = mapping(rows([line for line in entries if 'streamMuteStatus' in line],
+                         r'- AudioStreamType: (\d+)\s+streamMuteStatus: ([01])'))
+    devices = sorted(rows(section(routes, 'Volume Info for all devices:').splitlines(),
+                          r'- DeviceType: (\w+)\s+AudioStreamType: (\w+)\s+VolumeValue: (\d+)'))
+    required_names = {'VOICE_CALL', 'MUSIC', 'RING', 'VOICE_ASSISTANT', 'SYSTEM', 'WAKEUP', 'VOICE_COMMUNICATION', 'CAMCORDER'}
+    required_types = {'0', '1', '2', '4', '5', '6', '7', '12', '18'}
+    required_routes = {'MUSIC', 'RING', 'SYSTEM', 'NOTIFICATION', 'ALARM', 'DTMF', 'VOICE_CALL', 'VOICE_ASSISTANT',
+                       'ACCESSIBILITY', 'ULTRASONIC', 'WAKEUP'}
+    if not required_names.issubset(levels) or not required_types.issubset(numeric):
+        raise ValueError('HAD-W32 流快照不完整')
+    inputs = one(r'^Highest priority input device: (\w+)\s*$', routes)
+    for device in {inputs, value['route']} | {row[0] for row in devices}:
+        streams = [row[1] for row in devices if row[0] == device]
+        if not required_routes.issubset(streams) or streams.count('UNKNOWN') < 2:
+            raise ValueError('HAD-W32 设备流表不完整 ' + device)
+    routed = [row[2] for row in devices if row[:2] == [value['route'], 'MUSIC']]
+    if (numeric.keys() != mutes.keys() or '1' not in numeric or int(numeric['1']) != value['level']
+            or levels.get('MUSIC') != numeric['1'] or routed != [numeric['1']]):
+        raise ValueError('MUSIC 命名音量、数值流、静音位或输出路由读数不一致')
+    value.update(muted=mutes['1'] == '1', streamLevels=levels, numericLevels=numeric, streamMutes=mutes,
+                 deviceLevels=devices, ringerMode=one(r'^  - ringerMode: (\d+)\s*$', safe))
+    return value
+
+
 def save(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
@@ -81,11 +133,17 @@ def run(args):
     def shell(*words):
         return command(shlex.join(words))
 
+    service_volume = getattr(args, 'volume_backend', 'sdk') == 'service'
+
     def state(label):
         policy = shell('hidumper', '-s', 'AudioPolicyService', '-a', args.policy_arg)
         routes = shell('hidumper', '-s', 'AudioPolicyService', '-a', args.routes_arg)
         (directory / (label + '-policy.txt')).write_text(policy)
         (directory / (label + '-routes.txt')).write_text(routes)
+        if service_volume:
+            value = service_snapshot(policy, routes)
+            save(directory / (label + '.json'), value)
+            return value
         try:
             value = snapshot(policy, routes)
         except (ValueError, IndexError):
@@ -119,6 +177,9 @@ def run(args):
         raise ValueError('设备型号不匹配')
     session = VolumeSession(directory, args.device, state, lambda key: shell('uitest', 'uiInput', 'keyEvent', key))
     if args.action == 'restore':
+        original = json.loads(session.path.read_text())['original']
+        if ('numericLevels' in original) != service_volume:
+            raise ValueError('恢复必须使用原会话音量后端')
         session.restore()
         return 0
     if getattr(args, 'volume_parent', None):
@@ -126,17 +187,19 @@ def run(args):
         if parent['device'] != args.device or parent['status'] != 'silent' or state('parent-check') != parent['silentState']:
             raise RuntimeError('主会话静音状态或路由已改变')
     if args.action == 'check':
+        if args.volume_parent and service_volume and parent['silentState']['level'] != 0:
+            raise RuntimeError('命名 MUSIC 尚未归零')
         if not args.volume_parent:
             raise ValueError('静音核验需要原会话日志')
         return 0
-    baseline = session.begin(args.volume_method)
+    baseline = session.begin('levels' if service_volume else args.volume_method)
     if args.action == 'mute':
         return 0
     missing = []
 
     def silent(label):
         value = state(label)
-        if (value['route'], value['deviceId']) != (baseline['route'], baseline['deviceId']) or (value['level'] and not value['muted']):
+        if (value['route'], value['deviceId']) != (baseline['route'], baseline['deviceId']) or (value['level'] and (service_volume or not value['muted'])):
             raise ValueError('未证实同路由媒体静音')
 
     def receipt(key, url, wait):
@@ -206,7 +269,6 @@ def run(args):
                         raise ValueError('0046 硬解开关与本轮预期不符')
                     if args.hardware and (settings.get('hardwareVideoDecodeCommandLineOverride') is not active or settings.get('performanceOptionsRequested', {}).get('hardwareVideoDecode') is not active):
                         raise ValueError('0046 启动覆盖回执不匹配')
-                silent(bundle + '-play')
                 service = None
                 if ability != 'QAbility':
                     listing = shell('hidumper', '-ls')
@@ -228,6 +290,7 @@ def run(args):
                     rect, = [line.split('[', 1)[1].split(']')[0].split() for line in windows.splitlines()
                              if line.startswith(root + ' ') and line.split()[2:4] == [str(pid), focus]]
                     left, top, width, height = map(int, rect)
+                    silent(bundle + '-play')
                     shell('uitest', 'uiInput', 'click', str(left + width // 2), str(top + height // 2))
                     receipt(start_id, url, 16)
                     def family(label):
@@ -343,10 +406,14 @@ if __name__ == '__main__':
     parser.add_argument('--page')
     parser.add_argument('--source')
     parser.add_argument('--results', type=Path)
-    for name in ('device', 'reader', 'policy-arg', 'routes-arg'):
+    parser.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
+    parser.add_argument('--reader')
+    for name in ('device', 'policy-arg', 'routes-arg'):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.volume_backend == 'sdk' and not args.reader:
+        parser.error('SDK 模式需要 --reader')
     if args.action == 'measure' and not all((args.page, args.source, args.results)):
         parser.error('measure 需要 --page --source --results')
     signal.signal(signal.SIGTERM, signal.default_int_handler)

@@ -84,7 +84,8 @@ class Session:
     def volume(self, action, output=None):
         folder = self.out / 'volume'
         measure.run(SimpleNamespace(**{key:self.record[key] for key in ('device','hdc','reader','policy_arg','routes_arg','volume_method')},
-                                    action=action, output=output or folder, volume_parent=folder / 'volume-session.json' if action == 'check' else None))
+                                    volume_backend=self.record.get('volume_backend', 'sdk'), action=action, output=output or folder,
+                                    volume_parent=folder / 'volume-session.json' if action == 'check' else None))
 
     def before(self, bundle, directory):
         self.volume('check', directory / 'mute-before')
@@ -144,12 +145,15 @@ def collect(args, out):
     shutil.copyfile(ROOT / 'probes/browser/benchmark-launcher.html', pages / 'benchmark-launcher.html')
     native = args.sdk.resolve() / 'native'
     reader = out / 'audio-read'
-    subprocess.run([native/'llvm/bin/aarch64-unknown-linux-ohos-clang', '--sysroot='+str(native/'sysroot'), HERE/'audio-read.c', '-lohaudio', '-o', reader], check=True)
+    remote = None
+    if args.volume_backend == 'sdk':
+        subprocess.run([native/'llvm/bin/aarch64-unknown-linux-ohos-clang', '--sysroot='+str(native/'sysroot'), HERE/'audio-read.c', '-lohaudio', '-o', reader], check=True)
+        remote = '/data/local/tmp/bench-read-'+uuid.uuid4().hex
     ocr = args.ocr.resolve()
     if not os.access(ocr, os.X_OK):
         ocr = out / 'read-device-screenshot'
         subprocess.run(['xcrun','swiftc', HERE.parent/'read-device-screenshot.swift','-o',ocr], check=True)
-    session = Session(out, dict(device=args.device, hdc=str(args.sdk.resolve()/'toolchains/hdc'), reader='/data/local/tmp/bench-read-'+uuid.uuid4().hex,
+    session = Session(out, dict(device=args.device, hdc=str(args.sdk.resolve()/'toolchains/hdc'), reader=remote, volume_backend=args.volume_backend,
                                 policy_arg=args.policy_arg, routes_arg=args.routes_arg, volume_method=args.volume_method,
                                 forward=None, reader_pending=False, volume_restored=False, active=None, finished=False))
     paired = runpy.run_path(str(HERE.parent / 'collect-paired-navigation.py'))['main']
@@ -161,10 +165,11 @@ def collect(args, out):
         session.model()
         if address in session.hdc('fport','ls').split():
             raise RuntimeError('端口转发已存在')
-        session.update(reader_pending=True)
         try:
-            session.hdc('file','send', str(reader), session.record['reader'])
-            session.hdc('shell','chmod 700 ' + session.record['reader'])
+            if remote:
+                session.update(reader_pending=True)
+                session.hdc('file','send', str(reader), remote)
+                session.hdc('shell','chmod 700 ' + remote)
             session.volume('mute')
             session.update(forward=address)
             session.hdc('rport',address,address)
@@ -204,6 +209,7 @@ def main(argv=None):
     run.add_argument('--suite', choices=TREES)
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
     run.add_argument('--volume-method', choices=('levels','toggle'), default='toggle')
+    run.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
     run.add_argument('--policy-arg', default='-v')
     run.add_argument('--routes-arg', default='-d')
     restore = commands.add_parser('restore')
