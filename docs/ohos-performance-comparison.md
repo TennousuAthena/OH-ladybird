@@ -59,3 +59,15 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
     python3 scripts/summarize-paired-benchmark.py build/speedometer-ipc0047-five/summary.json
 
+## 三个真实站点的本地镜像
+
+同一 0047 HAP、设备及外窗条件下，两端均用 Navigation Timing Level 2 回传 loadEventEnd。下列数值为五轮中位数（最小–最大），单位 ms。镜像使用锁定的文档正文与本地静态资源，结果适用于这三份页面。
+
+| 页面 | Ladybird | 系统浏览器 |
+| --- | ---: | ---: |
+| Go 语言规范 | 699.2（666.6–797.3） | 1070.5（1062.6–1083.2） |
+| Lua 手册 | 879.1（840.6–913.5） | 1161.3（1149.6–1174.0） |
+| Python 教程 | 627.1（618.0–636.9） | 879.6（876.0–892.6） |
+
+build/device-batch-mirror-{go,lua,python}/paired-stats.json 保存汇总。Python 第五对首次启动遇到恢复标签提示，未到达测试入口；该次没有计时。补采在 build/device-batch-mirror-python-pair5，combined.json 将前四对与补采的第五对合并。三个页面的原始回传在 build/device-batch-mirrors-results，文件名标出页面、轮次和浏览器。系统浏览器保留本轮访问的本机测试 URL 与既有标签。
+
