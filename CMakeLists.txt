@@ -120,6 +120,8 @@ if(OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER)
         message(FATAL_ERROR "Native and packaged Skia prefixes differ; use scripts/build-browser.sh")
     endif()
     qt_add_executable(qt_widgets_probe MANUAL_FINALIZATION probes/browser/main.cpp)
+    target_link_libraries(qt_widgets_probe PRIVATE child_process)
+    set_property(TARGET qt_widgets_probe PROPERTY QT_HARMONYOS_ABILITY_ORIENTATION auto_rotation_restricted)
     if(OH_LADYBIRD_ENABLE_PAGE_GPU)
         target_compile_definitions(qt_widgets_probe PRIVATE OHOS_SKIA_GLES)
     endif()
@@ -469,7 +471,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
         set(probe_label "OH Ladybird Native Service Smoke")
     endif()
     set(probe_bundle_name "org.ohladybird.qtprobe")
+    set(probe_device_types "2in1")
     if(OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER)
+        list(APPEND probe_device_types phone tablet)
         set(probe_label "Ladybird")
         set(probe_bundle_name "moe.kiwi.ladybird")
         set(ladybird_icon "${CMAKE_CURRENT_SOURCE_DIR}/.local/src/ladybird/UI/Icons/ladybird.png")
@@ -500,7 +504,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
         QT_HARMONYOS_APP_VENDOR "OH-Ladybird"
         QT_HARMONYOS_APP_VERSION_CODE "1"
         QT_HARMONYOS_APP_VERSION_NAME "0.1.0"
-        QT_HARMONYOS_MODULE_DEVICE_TYPES "2in1"
+        QT_HARMONYOS_MODULE_DEVICE_TYPES "${probe_device_types}"
         QT_HARMONYOS_COMPILE_SDK_VERSION "${OH_LADYBIRD_COMPILE_SDK_VERSION}"
         QT_HARMONYOS_TARGET_SDK_VERSION "${OH_LADYBIRD_TARGET_SDK_VERSION}"
         QT_HARMONYOS_COMPATIBLE_SDK_VERSION "${OH_LADYBIRD_COMPATIBLE_SDK_VERSION}"

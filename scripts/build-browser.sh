@@ -87,6 +87,7 @@ cmake -S "$probe_root/probes/core" -B "$native_build" -G Ninja \
     -DOH_LADYBIRD_ENABLE_BROWSER_SERVICES=ON \
     -DOH_LADYBIRD_ENABLE_RESOURCE_PROBE=OFF \
     -DOH_LADYBIRD_ENABLE_QT_FRONTEND=ON \
+    -DOHOS_QT_PREFIX="$OH_LADYBIRD_QT_OHOS_PREFIX" \
     -DOH_LADYBIRD_ENABLE_DIAGNOSTICS="$diagnostics" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" \
     -DOHOS_SKIA_PREFIX="$skia_prefix" \

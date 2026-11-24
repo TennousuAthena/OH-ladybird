@@ -28,7 +28,8 @@ data = {'revision': '025bdad181de241e81bf853c8a2d7bf3d19261a9',
         'sources': {name: digest(root / '.local/src/qtbase' / name) for name in
                     ('src/plugins/platforms/ohos/qohosplatformbackingstore.cpp',
                      'src/plugins/platforms/ohos/qohosplatformbackingstoregl.cpp',
-                     'src/plugins/platforms/ohos/qohosplatformintegration.cpp')},
+                     'src/plugins/platforms/ohos/qohosplatformintegration.cpp',
+                     'src/plugins/platforms/ohos/render/qohoswindowproxy.cpp')},
         'builtPlugin': str(built), 'installedPlugin': str(installed),
         'pluginSha256': digest(installed), 'matchingBuildAndInstall': True}
 (prefix / 'ohos-platform-provenance.json').write_text(json.dumps(data, indent=2) + '\n')

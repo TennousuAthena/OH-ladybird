@@ -5,12 +5,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QSaveFile>
 #include <QTimer>
 #include <QUrl>
+#include <QVBoxLayout>
 #include <QWidget>
 #include <QWindow>
+#include <AbilityKit/native_child_process.h>
 #include <cstdio>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -347,6 +350,20 @@ int main(int argc, char** argv)
     if (s_performance_window_check && (!s_diagnostic_snapshots || !s_performance_mode.isEmpty() || s_performance_options_check || s_explicit_initial_url)) return 2;
     auto log = open("/data/storage/el2/base/files/browser-startup.log", O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
     if (log >= 0) { (void)dup2(log, STDERR_FILENO); (void)dup2(log, STDOUT_FILENO); close(log); }
+    if (!OH_Ability_IsNativeChildProcessSupported()) {
+        s_report["stage"] = "native child processes unsupported";
+        save_report();
+        QApplication application(argc, argv);
+        QWidget window;
+        window.setWindowTitle(QStringLiteral("Ladybird"));
+        QVBoxLayout layout(&window);
+        layout.setContentsMargins(24, 24, 24, 24);
+        QLabel message(QStringLiteral("此设备的系统不支持原生子进程。Ladybird 需要独立进程运行网络服务和网页内容，因此无法打开网页。"));
+        message.setWordWrap(true);
+        layout.addWidget(&message);
+        window.showMaximized();
+        return application.exec();
+    }
     s_report["stage"] = "loading upstream Qt frontend";
     s_report["periodicSnapshotsEnabled"] = periodic_snapshots_enabled();
     if (s_reset_performance_test_settings) {
