@@ -11,6 +11,13 @@ foreach(name AbilityKit IPCKit info native_window native_buffer)
     file(CREATE_LINK "${sdk_headers}/${name}" "${CMAKE_CURRENT_BINARY_DIR}/sdk/${name}" SYMBOLIC)
 endforeach()
 get_filename_component(root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk/network")
+file(CREATE_LINK "${sdk_headers}/network/netmanager" "${CMAKE_CURRENT_BINARY_DIR}/sdk/network/netmanager" SYMBOLIC)
+file(CREATE_LINK "${sdk_headers}/BasicServicesKit" "${CMAKE_CURRENT_BINARY_DIR}/sdk/BasicServicesKit" SYMBOLIC)
+add_executable(system-proxy system_proxy.cpp "${root}/platform/ohos/SystemProxy.cpp")
+target_include_directories(system-proxy PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/sdk" "${root}/platform/ohos")
+target_compile_options(system-proxy PRIVATE -UNDEBUG -Wno-unknown-attributes)
+add_test(NAME system-proxy COMMAND system-proxy)
 set(OHOS_PROCESS_ADAPTER_SOURCE_DIR "${root}/platform/ohos" CACHE PATH "Adapter source snapshot under test")
 add_executable(process-regression main.cpp
     "${OHOS_PROCESS_ADAPTER_SOURCE_DIR}/ChildProcessManager.cpp"

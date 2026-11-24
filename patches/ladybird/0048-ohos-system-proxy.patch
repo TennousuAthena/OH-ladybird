@@ -1,0 +1,93 @@
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index 6f769ce7..93902b4e 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -68,6 +68,9 @@
+ #include <LibWebView/PictureInPictureWindow.h>
+ #include <LibWebView/ProcessType.h>
+ #include <LibWebView/RequestServerManager.h>
++#ifdef AK_OS_OHOS
++#    include <SystemProxy.h>
++#endif
+ #include <LibWebView/SiteCompatibility.h>
+ #include <LibWebView/SpellChecker.h>
+ #include <LibWebView/StorageAreaRegistry.h>
+@@ -225,6 +228,9 @@ OwnPtr<MediaSessionPlatformBackend> Application::create_media_session_platform_b
+ 
+ Application::~Application()
+ {
++#ifdef AK_OS_OHOS
++    OhosSystemProxy::stop();
++#endif
+ #if !defined(AK_OS_WINDOWS)
+     // No event loop runs the handlers during teardown, so a signal from here on takes its default action again.
+     for (auto handler : m_session_signal_handlers)
+@@ -636,7 +642,9 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
+         .cache_path = {},
+         .http_disk_cache_mode = http_disk_cache_mode,
+         .resource_substitution_map_path = resource_substitution_map_path.has_value() ? Optional<ByteString> { *resource_substitution_map_path } : OptionalNone {},
++#ifndef AK_OS_OHOS
+         .proxy_configuration = HTTP::ProxyConfiguration::from_environment(),
++#endif
+         .maximum_site_request_servers = maximum_site_request_servers.value_or(RequestServerOptions {}.maximum_site_request_servers),
+     };
+ 
+@@ -2433,9 +2441,44 @@ void Application::bring_up_compositor_process()
+     WorkerAgentManager::the().notify_compositor_process_reconnected(m_compositor_generation);
+ }
+ 
++#ifdef AK_OS_OHOS
++void Application::refresh_system_proxy()
++{
++    if (!is_initialized() || !the().m_request_server_manager)
++        return;
++    auto snapshot = OhosSystemProxy::read();
++    if (!snapshot)
++        return;
++    HTTP::ProxyConfiguration configuration;
++    if (!snapshot->host.empty()) {
++        HTTP::Proxy proxy { .type = HTTP::Proxy::Type::HTTP, .host = ByteString(snapshot->host.c_str()), .port = snapshot->port, .userinfo = {} };
++        Vector<ByteString> exclusions;
++        for (auto const& entry : snapshot->exclusions)
++            exclusions.empend(entry.c_str());
++        configuration = { proxy, proxy, move(exclusions) };
++    }
++    auto& current = the().m_request_server_options.proxy_configuration;
++    if (current.http_proxy() == configuration.http_proxy() && current.https_proxy() == configuration.https_proxy() && current.no_proxy() == configuration.no_proxy())
++        return;
++    current = move(configuration);
++    request_server_manager().for_each_instance([&](RequestServerInstance& instance) {
++        instance.control_client().async_set_proxy_configuration(current);
++        return IterationDecision::Continue;
++    });
++}
++#endif
++
+ ErrorOr<void> Application::launch_request_server()
+ {
+     m_request_server_manager = make<RequestServerManager>();
++#ifdef AK_OS_OHOS
++    if (!OhosSystemProxy::start([loop = Core::EventLoop::current_weak()] {
++            if (auto target = loop->take())
++                target->deferred_invoke(&Application::refresh_system_proxy);
++        }))
++        warnln("Could not subscribe to OHOS system proxy changes");
++    refresh_system_proxy();
++#endif
+     (void)TRY(m_request_server_manager->browser_instance(*m_default_session));
+ 
+     if (m_browser_options.dns_settings.has_value())
+diff --git a/Libraries/LibWebView/Application.h b/Libraries/LibWebView/Application.h
+index a12350ec..ed4f135e 100644
+--- a/Libraries/LibWebView/Application.h
++++ b/Libraries/LibWebView/Application.h
+@@ -502,6 +502,9 @@ private:
+     void recover_compositor_process();
+     void relaunch_compositor_process(bool counts_as_crash);
+     ErrorOr<void> launch_request_server();
++#ifdef AK_OS_OHOS
++    static void refresh_system_proxy();
++#endif
+     ErrorOr<void> launch_devtools_server();
+     // Returns whether the combined rules changed.
+     ErrorOr<bool> load_content_blocker_lists();
