@@ -1,0 +1,205 @@
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index 6f769ce..0fb967e 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -61,6 +61,9 @@
+ #include <LibWebView/ImageDecoderManager.h>
+ #include <LibWebView/NoOpDefaultBrowser.h>
+ #include <LibWebView/NoOpMicrophoneAuthorizer.h>
++#ifdef AK_OS_OHOS
++#    include <LibWebView/MicrophoneAuthorizerOHOS.h>
++#endif
+ #include <LibWebView/NoOpNotificationBackend.h>
+ #include <LibWebView/PageTranslation.h>
+ #include <LibWebView/PermissionManager.h>
+@@ -2626,7 +2629,11 @@ Core::EventLoop& Application::create_platform_event_loop()
+ 
+ NonnullOwnPtr<MicrophoneAuthorizer> Application::create_microphone_authorizer()
+ {
++#ifdef AK_OS_OHOS
++    return make<MicrophoneAuthorizerOHOS>();
++#else
+     return make<NoOpMicrophoneAuthorizer>();
++#endif
+ }
+ 
+ NonnullOwnPtr<DefaultBrowser> Application::create_default_browser()
+@@ -2760,6 +2767,13 @@ ErrorOr<LexicalPath> Application::default_path_for_downloaded_file(ByteString co
+ {
+     auto downloads_directory = Core::StandardPaths::downloads_directory();
+ 
++#ifdef AK_OS_OHOS
++    if (!FileSystem::is_directory(downloads_directory) && downloads_directory == LexicalPath::join(Core::StandardPaths::home_directory(), "Downloads"sv).string()) {
++        auto result = Core::System::mkdir(downloads_directory, 0700);
++        if (result.is_error() && result.error().code() != EEXIST)
++            return result.release_error();
++    }
++#endif
+     if (!FileSystem::is_directory(downloads_directory)) {
+         dbgln("Unable to find download folder, please ensure {} is a directory or use the XDG_DOWNLOAD_DIR environment variable to set a new download directory", downloads_directory);
+         return Error::from_errno(ENOENT);
+diff --git a/Libraries/LibWebView/CMakeLists.txt b/Libraries/LibWebView/CMakeLists.txt
+index 9d9ad69..c8beb71 100644
+--- a/Libraries/LibWebView/CMakeLists.txt
++++ b/Libraries/LibWebView/CMakeLists.txt
+@@ -178,6 +178,9 @@ add_custom_command(
+ add_custom_target(generate_build_information DEPENDS ${build_information_stamp})
+ 
+ ladybird_lib(LibWebView webview EXPLICIT_SYMBOL_EXPORT)
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    target_link_libraries(LibWebView PRIVATE ability_access_control)
++endif()
+ add_dependencies(LibWebView generate_build_information)
+ if (LADYBIRD_ENABLE_UPDATE_CHECK)
+     target_compile_definitions(LibWebView PUBLIC LADYBIRD_HAS_UPDATE_CHECK)
+diff --git a/Libraries/LibWebView/FileDownloader.cpp b/Libraries/LibWebView/FileDownloader.cpp
+index e8f3b23..3d6110b 100644
+--- a/Libraries/LibWebView/FileDownloader.cpp
++++ b/Libraries/LibWebView/FileDownloader.cpp
+@@ -29,6 +29,11 @@
+ #include <LibWebView/DownloadStore.h>
+ #include <LibWebView/FileDownloader.h>
+ #include <LibWebView/RequestServerManager.h>
++#ifdef AK_OS_OHOS
++#    include <LibCore/StandardPaths.h>
++#    include <sys/file.h>
++#    include <unistd.h>
++#endif
+ 
+ #if defined(AK_OS_MACOS)
+ #    include <LibWebView/QuarantineMacOS.h>
+@@ -967,6 +972,12 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
+ 
+     auto temporary_destination = temporary_destination_for(download.destination, download_id);
+     auto file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew);
++#ifdef AK_OS_OHOS
++    if (file_or_error.is_error() && file_or_error.error().is_errno() && (file_or_error.error().code() == EACCES || file_or_error.error().code() == EPERM) && may_replace_destination == MayReplaceDestination::Yes) {
++        temporary_destination = LexicalPath::join(Core::StandardPaths::tempfile_directory(), temporary_destination.basename());
++        file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew, 0600);
++    }
++#endif
+     if (file_or_error.is_error()) {
+         fail_download(download_id, MUST(String::formatted("Unable to save downloaded file: {}", file_or_error.error())));
+         return download_id;
+@@ -1155,6 +1166,30 @@ void FileDownloader::stop_segment_request(ActiveDownload& active, size_t segment
+ // takes the first free numbered name beside it instead.
+ static ErrorOr<void> move_to_destination(FileDownloader::Download& download, LexicalPath const& temporary_destination, bool may_replace_destination)
+ {
++#ifdef AK_OS_OHOS
++    if (may_replace_destination && download.destination.dirname() != temporary_destination.dirname()) {
++        auto source = TRY(Core::File::open(temporary_destination.string(), Core::File::OpenMode::Read));
++        auto target = TRY(Core::File::open(download.destination.string(), Core::File::OpenMode::Write | Core::File::OpenMode::Append | Core::File::OpenMode::DontCreate | Core::File::OpenMode::NoFollow | Core::File::OpenMode::Nonblocking));
++        if (flock(target->fd(), LOCK_EX | LOCK_NB) < 0)
++            return Error::from_errno(errno);
++        auto metadata = TRY(target->stat());
++        if (!S_ISREG(metadata.st_mode) || metadata.st_size != 0)
++            return Error::from_errno(EEXIST);
++        ArmedScopeGuard rollback = [&] { (void)target->truncate(0); };
++        u8 buffer[65536];
++        while (true) {
++            auto bytes = TRY(source->read_some(buffer));
++            if (bytes.is_empty())
++                break;
++            TRY(target->write_until_depleted(bytes));
++        }
++        if (fsync(target->fd()) < 0)
++            return Error::from_errno(errno);
++        rollback.disarm();
++        (void)FileSystem::remove(temporary_destination.string(), FileSystem::RecursionMode::Disallowed);
++        return {};
++    }
++#endif
+     if (may_replace_destination)
+         return FileSystem::move_file(download.destination.string(), temporary_destination.string());
+ 
+diff --git a/Libraries/LibWebView/MicrophoneAuthorizerOHOS.h b/Libraries/LibWebView/MicrophoneAuthorizerOHOS.h
+new file mode 100644
+index 0000000..03a8dfd
+--- /dev/null
++++ b/Libraries/LibWebView/MicrophoneAuthorizerOHOS.h
+@@ -0,0 +1,20 @@
++#pragma once
++
++#include <LibWebView/MicrophoneAuthorizer.h>
++#include <accesstoken/ability_access_control.h>
++
++namespace WebView {
++
++class MicrophoneAuthorizerOHOS final : public MicrophoneAuthorizer {
++public:
++    static MicrophoneAuthorization system_authorization()
++    {
++        return OH_AT_CheckSelfPermission("ohos.permission.MICROPHONE") ? MicrophoneAuthorization::Authorized : MicrophoneAuthorization::Denied;
++    }
++
++    virtual MicrophoneAuthorization authorization() const override { return system_authorization(); }
++    virtual void request_authorization(Function<void(MicrophoneAuthorization)> on_complete) override { on_complete(authorization()); }
++    virtual void open_system_settings() override { }
++};
++
++}
+diff --git a/Libraries/LibWebView/PermissionManager.cpp b/Libraries/LibWebView/PermissionManager.cpp
+index 711f778..e46fa4b 100644
+--- a/Libraries/LibWebView/PermissionManager.cpp
++++ b/Libraries/LibWebView/PermissionManager.cpp
+@@ -8,6 +8,9 @@
+ #include <AK/JsonObject.h>
+ #include <LibURL/Parser.h>
+ #include <LibWebView/PermissionManager.h>
++#ifdef AK_OS_OHOS
++#    include <LibWebView/MicrophoneAuthorizerOHOS.h>
++#endif
+ #include <LibWebView/Utilities.h>
+ 
+ namespace WebView {
+@@ -108,6 +111,10 @@ EffectiveState PermissionManager::global_default(PermissionName name) const
+     case PermissionName::Geolocation:
+         return m_geolocation_default;
+     case PermissionName::Microphone:
++#ifdef AK_OS_OHOS
++        if (MicrophoneAuthorizerOHOS::system_authorization() == MicrophoneAuthorization::Denied)
++            return EffectiveState::Denied;
++#endif
+         return m_microphone_default;
+     case PermissionName::Notifications:
+         return m_notifications_default;
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index 2b97bf6..1f8b6eb 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -2486,8 +2486,16 @@ void Application::ask_user_for_download_path(u64 request_id, ByteString const& f
+ 
+     QObject::connect(dialog, &QDialog::finished, [request_id, dialog = QPointer { dialog }](auto result) {
+         Optional<ByteString> path;
++#ifdef AK_OS_OHOS
++        if (result == QDialog::Accepted && dialog) {
++            auto urls = dialog->selectedUrls();
++            if (urls.size() == 1 && urls.first().isLocalFile() && QDir::isAbsolutePath(urls.first().toLocalFile()))
++                path = ak_byte_string_from_qstring(urls.first().toLocalFile());
++        }
++#else
+         if (result == QDialog::Accepted && dialog && !dialog->selectedFiles().isEmpty())
+             path = ak_byte_string_from_qstring(dialog->selectedFiles().first());
++#endif
+         if (auto* hub = HubConnection::the_if_connected())
+             hub->async_answer_download_path(request_id, move(path));
+     });
+diff --git a/UI/Qt/Tab.cpp b/UI/Qt/Tab.cpp
+index b987e41..eade6d0 100644
+--- a/UI/Qt/Tab.cpp
++++ b/UI/Qt/Tab.cpp
+@@ -822,7 +822,14 @@ void Tab::initialize(Optional<u64> hub_view_id)
+             Vector<Web::HTML::SelectedFile> selected_files;
+ 
+             if (dialog && result == QDialog::Accepted) {
++#ifdef AK_OS_OHOS
++                for (auto const& url : dialog->selectedUrls()) {
++                    auto path = url.toLocalFile();
++                    if (!url.isLocalFile() || !QDir::isAbsolutePath(path))
++                        continue;
++#else
+                 for (auto const& path : dialog->selectedFiles()) {
++#endif
+                     auto file_path = ak_byte_string_from_qstring(path);
+ 
+                     if (auto file = WebView::create_selected_file(file_path); file.is_error())

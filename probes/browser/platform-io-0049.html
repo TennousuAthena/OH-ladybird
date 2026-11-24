@@ -1,0 +1,69 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ladybird 平台验收 0049</title>
+<h1>一次性模拟器验收</h1>
+<p>仅使用无个人数据、已关闭宿主剪贴板同步的模拟器。只选择本页生成的文件。</p>
+<p>选中标记并复制，再粘贴到空框。<input id="marker" readonly><input id="destination" disabled autocomplete="off" aria-label="粘贴测试标记"></p>
+<p><a id="download">下载本轮样本</a>两次。再对链接执行“链接另存为”，在系统选择器中使用建议的新文件名。</p>
+<p>打开文件选择器并取消一次，再选择刚另存的样本。<input id="picker" type="file" accept=".txt"></p>
+<p><button id="permissions">检查定位、麦克风、相机</button>若弹出授权框请选择拒绝。遇到系统拒绝提示请关闭提示。</p>
+<p><button id="site">请求通知权限</button>若出现站点提示，请选择阻止。</p>
+<pre id="status"></pre><button id="finish">提交本轮结果</button>
+<script>
+'use strict';
+const token = location.pathname.split('/')[1];
+const name = 'ladybird-' + token + '.txt';
+const markerText = 'Ladybird-' + token;
+const bytes = new TextEncoder().encode(markerText + '
+');
+const results = {};
+const element = id => document.getElementById(id);
+function record(key, value) {
+    results[key] = value;
+    element('status').textContent = JSON.stringify(results, null, 2);
+}
+element('download').href = name;
+element('download').download = name;
+element('marker').value = markerText;
+element('marker').oncopy = event => {
+    event.clipboardData.setData('text/plain', markerText);
+    event.preventDefault();
+    element('destination').disabled = false;
+};
+element('destination').oninput = event => {
+    record('paste', event.inputType === 'insertFromPaste' && event.target.value === markerText ? 'match' : 'mismatch');
+    event.target.value = '';
+};
+element('picker').oncancel = () => record('cancel', 'cancel');
+element('picker').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file || file.name !== name || file.size !== bytes.length) return record('selected', 'mismatch');
+    const actual = new Uint8Array(await file.arrayBuffer());
+    record('selected', bytes.every((byte, index) => actual[index] === byte) ? 'match' : 'mismatch');
+};
+async function media(kind, constraints) {
+    if (!navigator.mediaDevices?.getUserMedia) return record(kind, 'unavailable');
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        stream.getTracks().forEach(track => track.stop());
+        record(kind, 'unexpected-grant');
+    } catch (error) { record(kind, error.name); }
+}
+element('permissions').onclick = async () => {
+    try { record('microphoneState', (await navigator.permissions.query({name: 'microphone'})).state); }
+    catch { record('microphoneState', 'unavailable'); }
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => record('location', 'unexpected-grant'),
+        error => record('location', ['unknown', 'denied', 'unavailable', 'timeout'][error.code] || 'unknown'), {timeout: 10000});
+    else record('location', 'unavailable');
+    await media('microphone', {audio: true});
+    await media('camera', {video: true});
+};
+element('site').onclick = async () => {
+    if (!window.Notification) return record('notification', 'unavailable');
+    const before = Notification.permission;
+    const outcome = await Notification.requestPermission();
+    record('notification', before + '-' + outcome);
+};
+element('finish').onclick = async () => {
+    const response = await fetch('result', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(results)});
+    element('finish').textContent = response.ok ? '已提交' : '提交失败';
+};
+</script></html>
