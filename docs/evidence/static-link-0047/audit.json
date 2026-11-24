@@ -1,0 +1,1122 @@
+{
+  "hapSha256": "3e612f90652811fd11f4e61c7031a7e990bd9bddf13eb67d25631cf39f4afb62",
+  "needed": {
+    "libqevdevkeyboardplugin.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libqevdevmouseplugin.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libqevdevtabletplugin.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libqevdevtouchplugin.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libqgif.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libqico.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libqjpeg.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libjpeg.so"
+    ],
+    "libAudioServer.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-ipc.so",
+      "liblagom-sandbox.so",
+      "liblagom-threading.so",
+      "libohaudio.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so"
+    ],
+    "libCompositor.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-imagedecoderclient.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-sandbox.so",
+      "liblagom-webcommon.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so",
+      "libskia.so",
+      "libskparagraph.so",
+      "libskshaper.so",
+      "libskunicode_core.so",
+      "libskunicode_icu.so"
+    ],
+    "libImageDecoder.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-imagedecoderclient.so",
+      "liblagom-imagedecoders.so",
+      "liblagom-ipc.so",
+      "liblagom-sandbox.so",
+      "liblagom-threading.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so"
+    ],
+    "libLadybird.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libQt6OpenGL.so",
+      "libQt6Widgets.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-database.so",
+      "liblagom-filesystem.so",
+      "liblagom-gamepad.so",
+      "liblagom-gfx.so",
+      "liblagom-http.so",
+      "liblagom-ipc.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-requests.so",
+      "liblagom-sandbox.so",
+      "liblagom-threading.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so",
+      "liblagom-wakelock.so",
+      "liblagom-webcommon.so",
+      "liblagom-webview.so",
+      "libnative_display_manager.so",
+      "libohos_native_process.so",
+      "libssl.so"
+    ],
+    "libMediaServer.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediaclient.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-sandbox.so",
+      "liblagom-threading.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so"
+    ],
+    "libQt6Core.so": [
+      "libace_napi.z.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "libhilog_ndk.z.so",
+      "libicudata.so",
+      "libicui18n.so",
+      "libicuuc.so",
+      "libohenvironment.so",
+      "libohfileuri.so",
+      "libtime_service_ndk.so",
+      "libz.so"
+    ],
+    "libQt6Gui.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libace_napi.z.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libfontconfig.so",
+      "libfreetype.so",
+      "libhilog_ndk.z.so",
+      "libpixelmap.so",
+      "libpng16.so",
+      "libz.so"
+    ],
+    "libQt6OpenGL.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libQt6Widgets.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libRequestServer.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "libicuuc.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-dns.so",
+      "liblagom-filesystem.so",
+      "liblagom-http.so",
+      "liblagom-ipc.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-requests.so",
+      "liblagom-sandbox.so",
+      "liblagom-textcodec.so",
+      "liblagom-threading.so",
+      "liblagom-tls.so",
+      "liblagom-url.so",
+      "liblagom-websocket.so",
+      "libnet_ssl.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so",
+      "libssl.so",
+      "libz.so"
+    ],
+    "libVideoDecoderServer.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-sandbox.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so"
+    ],
+    "libWebContent.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-devtools.so",
+      "liblagom-filesystem.so",
+      "liblagom-gc.so",
+      "liblagom-gfx.so",
+      "liblagom-http.so",
+      "liblagom-imagedecoderclient.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediaclient.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-requests.so",
+      "liblagom-sandbox.so",
+      "liblagom-threading.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so",
+      "liblagom-web.so",
+      "liblagom-webcommon.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so",
+      "libssl.so"
+    ],
+    "libavcodec-ladybird.so": [
+      "libavutil-ladybird.so",
+      "libc.so",
+      "libswresample-ladybird.so"
+    ],
+    "libavformat-ladybird.so": [
+      "libavcodec-ladybird.so",
+      "libavutil-ladybird.so",
+      "libc.so",
+      "libz.so"
+    ],
+    "libavutil-ladybird.so": [
+      "libc.so"
+    ],
+    "libc++_shared.so": [
+      "libc.so"
+    ],
+    "libcrypto.so": [
+      "libc.so"
+    ],
+    "libentry.so": [
+      "libace_napi.z.so",
+      "libc++_shared.so",
+      "libc.so"
+    ],
+    "libexpat.so": [
+      "libc.so"
+    ],
+    "libfontconfig.so": [
+      "libc.so",
+      "libexpat.so",
+      "libfreetype.so"
+    ],
+    "libfreetype.so": [
+      "libc.so"
+    ],
+    "libicudata.so": [],
+    "libicui18n.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libicudata.so",
+      "libicuuc.so"
+    ],
+    "libicuio.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libicudata.so",
+      "libicui18n.so",
+      "libicuuc.so"
+    ],
+    "libicuuc.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libicudata.so"
+    ],
+    "libjpeg.so": [
+      "libc.so"
+    ],
+    "liblagom-ak.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so"
+    ],
+    "liblagom-audio.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-ipc.so",
+      "liblagom-threading.so"
+    ],
+    "liblagom-compositing.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-threading.so",
+      "liblagom-webcommon.so"
+    ],
+    "liblagom-compress.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "libz.so"
+    ],
+    "liblagom-core.so": [
+      "libability_runtime.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-textcodec.so",
+      "liblagom-unicode.so",
+      "libohos_native_process.so"
+    ],
+    "liblagom-crypto.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so"
+    ],
+    "liblagom-database.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so"
+    ],
+    "liblagom-devtools.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-filesystem.so",
+      "liblagom-http.so",
+      "liblagom-textcodec.so",
+      "liblagom-url.so",
+      "liblagom-webcommon.so"
+    ],
+    "liblagom-dns.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-threading.so"
+    ],
+    "liblagom-filesystem.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so"
+    ],
+    "liblagom-gamepad.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-sandbox.so",
+      "liblagom-webcommon.so",
+      "liblagom-webview.so"
+    ],
+    "liblagom-gc.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-threading.so"
+    ],
+    "liblagom-gfx.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compress.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-filesystem.so",
+      "liblagom-ipc.so",
+      "liblagom-textcodec.so",
+      "liblagom-unicode.so",
+      "libz.so"
+    ],
+    "liblagom-http.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-database.so",
+      "liblagom-filesystem.so",
+      "liblagom-ipc.so",
+      "liblagom-regex.so",
+      "liblagom-textcodec.so",
+      "liblagom-tls.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so",
+      "libssl.so"
+    ],
+    "liblagom-imagedecoderclient.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so"
+    ],
+    "liblagom-imagedecoders.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-filesystem.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-textcodec.so",
+      "liblagom-unicode.so",
+      "libz.so"
+    ],
+    "liblagom-ipc.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-threading.so",
+      "liblagom-url.so"
+    ],
+    "liblagom-media.so": [
+      "libavcodec-ladybird.so",
+      "libavutil-ladybird.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-threading.so",
+      "liblagom-unicode.so",
+      "libswresample-ladybird.so"
+    ],
+    "liblagom-mediaclient.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediacodecs.so"
+    ],
+    "liblagom-mediacodecs.so": [
+      "libavcodec-ladybird.so",
+      "libavutil-ladybird.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-threading.so"
+    ],
+    "liblagom-platformfeatures.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so"
+    ],
+    "liblagom-regex.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-unicode.so"
+    ],
+    "liblagom-requests.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-http.so",
+      "liblagom-ipc.so",
+      "liblagom-threading.so",
+      "liblagom-url.so"
+    ],
+    "liblagom-sandbox.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so"
+    ],
+    "liblagom-syntax.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so"
+    ],
+    "liblagom-textcodec.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so"
+    ],
+    "liblagom-threading.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so"
+    ],
+    "liblagom-tls.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-filesystem.so",
+      "libssl.so"
+    ],
+    "liblagom-unicode.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "libicudata.so",
+      "libicui18n.so",
+      "libicuuc.so",
+      "liblagom-ak.so"
+    ],
+    "liblagom-url.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "libicuuc.so",
+      "liblagom-ak.so",
+      "liblagom-regex.so",
+      "liblagom-unicode.so"
+    ],
+    "liblagom-wakelock.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "libnative_window_manager.so"
+    ],
+    "liblagom-wasm.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-gc.so",
+      "liblagom-threading.so"
+    ],
+    "liblagom-web.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-gc.so",
+      "liblagom-gfx.so",
+      "liblagom-http.so",
+      "liblagom-imagedecoderclient.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediaclient.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-regex.so",
+      "liblagom-requests.so",
+      "liblagom-syntax.so",
+      "liblagom-textcodec.so",
+      "liblagom-threading.so",
+      "liblagom-tls.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so",
+      "liblagom-webcommon.so",
+      "liblagom-webrtcclient.so",
+      "liblagom-xml.so",
+      "libssl.so"
+    ],
+    "liblagom-webcommon.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-gfx.so",
+      "liblagom-http.so",
+      "liblagom-ipc.so",
+      "liblagom-regex.so",
+      "liblagom-requests.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so"
+    ],
+    "liblagom-webrtcclient.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-ipc.so"
+    ],
+    "liblagom-websocket.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-dns.so",
+      "liblagom-http.so",
+      "liblagom-threading.so",
+      "liblagom-url.so"
+    ],
+    "liblagom-webview.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-database.so",
+      "liblagom-devtools.so",
+      "liblagom-filesystem.so",
+      "liblagom-gfx.so",
+      "liblagom-http.so",
+      "liblagom-imagedecoderclient.so",
+      "liblagom-ipc.so",
+      "liblagom-media.so",
+      "liblagom-mediaclient.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-requests.so",
+      "liblagom-sandbox.so",
+      "liblagom-textcodec.so",
+      "liblagom-threading.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so",
+      "liblagom-webcommon.so",
+      "libohos_native_process.so"
+    ],
+    "liblagom-xml.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so"
+    ],
+    "libohos_child_manager.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "libohos_native_process.so"
+    ],
+    "libohos_child_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libchild_process.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "libskia.so",
+      "libskparagraph.so",
+      "libskshaper.so",
+      "libskunicode_core.so",
+      "libskunicode_icu.so"
+    ],
+    "libohos_core_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "libicuuc.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-textcodec.so",
+      "liblagom-unicode.so"
+    ],
+    "libohos_gfx_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compress.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "libskia.so",
+      "libskparagraph.so",
+      "libskshaper.so",
+      "libskunicode_core.so",
+      "libskunicode_icu.so",
+      "libz.so"
+    ],
+    "libohos_image_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-gfx.so",
+      "liblagom-imagedecoders.so"
+    ],
+    "libohos_ipc_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "libipc_capi.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-ipc.so",
+      "liblagom-url.so"
+    ],
+    "libohos_js_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-crypto.so",
+      "liblagom-gc.so",
+      "liblagom-threading.so",
+      "liblagom-unicode.so",
+      "liblagom-web.so",
+      "liblagom-webcommon.so",
+      "libssl.so"
+    ],
+    "libohos_native_process.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libchild_process.so",
+      "libdeviceinfo_ndk.z.so",
+      "libipc_capi.so"
+    ],
+    "libohos_page_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-gc.so",
+      "liblagom-gfx.so",
+      "liblagom-ipc.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-sandbox.so",
+      "liblagom-threading.so",
+      "liblagom-unicode.so",
+      "liblagom-web.so",
+      "liblagom-webcommon.so",
+      "liblagom-webview.so",
+      "libohos_native_process.so"
+    ],
+    "libohos_platform_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "libohos_rust_probe.so"
+    ],
+    "libohos_resource_catalog.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-core.so",
+      "liblagom-webcommon.so"
+    ],
+    "libohos_rust_probe.so": [
+      "libc.so"
+    ],
+    "libohos_service_bootstrap.so": [
+      "libc.so",
+      "libdeviceinfo_ndk.z.so"
+    ],
+    "libohos_service_probe.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libdeviceinfo_ndk.z.so",
+      "liblagom-ak.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-gfx.so",
+      "liblagom-imagedecoderclient.so",
+      "liblagom-ipc.so",
+      "liblagom-platformfeatures.so",
+      "liblagom-sandbox.so",
+      "liblagom-webcommon.so",
+      "liblagom-webview.so",
+      "libohos_native_process.so",
+      "libohos_resource_catalog.so"
+    ],
+    "libohos_web_probe.so": [
+      "libavcodec-ladybird.so",
+      "libavformat-ladybird.so",
+      "libavutil-ladybird.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libcrypto.so",
+      "libdeviceinfo_ndk.z.so",
+      "libicuuc.so",
+      "liblagom-ak.so",
+      "liblagom-audio.so",
+      "liblagom-compositing.so",
+      "liblagom-core.so",
+      "liblagom-database.so",
+      "liblagom-gc.so",
+      "liblagom-http.so",
+      "liblagom-media.so",
+      "liblagom-mediacodecs.so",
+      "liblagom-threading.so",
+      "liblagom-tls.so",
+      "liblagom-unicode.so",
+      "liblagom-url.so",
+      "liblagom-wasm.so",
+      "liblagom-web.so",
+      "liblagom-webcommon.so",
+      "liblagom-xml.so",
+      "libssl.so",
+      "libz.so"
+    ],
+    "libpng16.so": [
+      "libc.so",
+      "libz.so"
+    ],
+    "libqohos.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libQt6OpenGL.so",
+      "libace_napi.z.so",
+      "libace_ndk.z.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libfontconfig.so",
+      "libhiappevent_ndk.z.so",
+      "libhilog_ndk.z.so",
+      "libnative_display_manager.so",
+      "libnative_vsync.so",
+      "libnative_window.so",
+      "libnative_window_manager.so",
+      "libohfileshare.so",
+      "libohfileuri.so",
+      "libohhicollie.so",
+      "libohinput.so",
+      "libohinputmethod.so",
+      "libpasteboard.so",
+      "libpixelmap.so",
+      "libqos.so",
+      "libudmf.so"
+    ],
+    "libqt_widgets_probe.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libQt6Widgets.so",
+      "libc++_shared.so",
+      "libc.so",
+      "libohos_child_manager.so",
+      "libohos_core_probe.so",
+      "libohos_gfx_probe.so",
+      "libohos_image_probe.so",
+      "libohos_ipc_probe.so",
+      "libohos_js_probe.so",
+      "libohos_page_probe.so",
+      "libohos_platform_probe.so",
+      "libohos_service_probe.so",
+      "libohos_web_probe.so"
+    ],
+    "libskia.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libz.so"
+    ],
+    "libskparagraph.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libskia.so",
+      "libskshaper.so",
+      "libskunicode_core.so",
+      "libskunicode_icu.so"
+    ],
+    "libskshaper.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libskia.so",
+      "libskunicode_core.so",
+      "libskunicode_icu.so"
+    ],
+    "libskunicode_core.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libskia.so"
+    ],
+    "libskunicode_icu.so": [
+      "libc++_shared.so",
+      "libc.so",
+      "libicuuc.so",
+      "libskia.so",
+      "libskunicode_core.so"
+    ],
+    "libssl.so": [
+      "libc.so",
+      "libcrypto.so"
+    ],
+    "libswresample-ladybird.so": [
+      "libavutil-ladybird.so",
+      "libc.so"
+    ],
+    "libz.so": [
+      "libc.so",
+      "libdeviceinfo_ndk.z.so"
+    ],
+    "libqohosstyle.so": [
+      "libEGL.so",
+      "libGLESv3.so",
+      "libQt6Core.so",
+      "libQt6Gui.so",
+      "libQt6Widgets.so",
+      "libc++_shared.so",
+      "libc.so"
+    ]
+  },
+  "serviceEntries": {
+    "AudioServer": "libAudioServer.so",
+    "Compositor": "libCompositor.so",
+    "ImageDecoder": "libImageDecoder.so",
+    "MediaServer": "libMediaServer.so",
+    "RequestServer": "libRequestServer.so",
+    "VideoDecoderServer": "libVideoDecoderServer.so",
+    "WebContent": "libWebContent.so"
+  },
+  "singletons": {
+    "_ZN4Core16EventLoopManager3theEv": {
+      "definitions": [
+        "liblagom-core.so"
+      ],
+      "imports": [
+        "libLadybird.so"
+      ]
+    },
+    "_ZN2GC4Heap3theEv": {
+      "definitions": [
+        "liblagom-gc.so"
+      ],
+      "imports": [
+        "libWebContent.so",
+        "liblagom-web.so"
+      ]
+    },
+    "_ZN8Ladybird4OHOS19ChildProcessManager3theEv": {
+      "definitions": [
+        "libohos_native_process.so"
+      ],
+      "imports": [
+        "libLadybird.so",
+        "liblagom-core.so",
+        "liblagom-webview.so",
+        "libohos_child_manager.so",
+        "libohos_page_probe.so",
+        "libohos_service_probe.so"
+      ]
+    }
+  },
+  "baselineFrontendBuildID": "a8fc78c5740eb96d",
+  "roleArchives": {
+    "AudioServer": "Services/AudioServer/libaudioserverservice.a",
+    "Compositor": "Services/Compositor/libcompositorservice.a",
+    "ImageDecoder": "Services/ImageDecoder/libimagedecoderservice.a",
+    "MediaServer": "Services/MediaServer/libmediaserverservice.a",
+    "RequestServer": "Services/RequestServer/librequestserverservice.a",
+    "VideoDecoderServer": "Services/VideoDecoderServer/libvideodecoderserverservice.a",
+    "WebContent": "Services/WebContent/libwebcontentservice.a"
+  },
+  "strippedBytes": {
+    "baselineFrontend": 6570216,
+    "baselineLeaf": 17856,
+    "candidateFrontend": 6578896
+  },
+  "addedImports": [
+    "OH_WindowManager_GetWindowProperties",
+    "OH_WindowManager_SetWindowKeepScreenOn",
+    "_ZN11QMetaObject10ConnectionC1ERKS0_@Qt_6",
+    "_ZNK7QWindow16resolveInterfaceEPKci@Qt_6"
+  ],
+  "removedImports": [
+    "_ZN8WakeLock21DisplaySleepInhibitor17create_for_windowEP7QWindow",
+    "_ZN8WakeLock21DisplaySleepInhibitorC1EOS0_",
+    "_ZN8WakeLock21DisplaySleepInhibitorD1Ev",
+    "_ZN8WakeLock21DisplaySleepInhibitoraSEOS0_"
+  ],
+  "removedNeeded": [
+    "liblagom-wakelock.so"
+  ],
+  "addedNeeded": [
+    "libnative_window_manager.so"
+  ],
+  "addedExports": [],
+  "removedExports": [],
+  "candidateRegistry": [
+    "0000000000649e10 b WakeLock::Detail::s_windows"
+  ]
+}
