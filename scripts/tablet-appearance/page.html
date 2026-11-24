@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>系统外观实测</title>
+<style>
+body { margin: 0; font: 24px system-ui; color: white; background: #555 }
+main { display: grid; grid-template-columns: 1fr 1fr; height: 100vh }
+section { padding: 24px }
+</style>
+<main><section id="scheme"></section><section id="events"></section></main>
+<script>
+const query = matchMedia('(prefers-color-scheme: dark)');
+const scheme = document.querySelector('#scheme');
+const events = document.querySelector('#events');
+const eventColors = ['#7040b0', '#cc7020', '#2870bc', '#be3080', '#688420'];
+let count = 0;
+const documentId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+function render() {
+    scheme.textContent = 'matchMedia · ' + (query.matches ? 'dark' : 'light');
+    scheme.style.background = query.matches ? '#187048' : '#b83838';
+    events.textContent = 'change 事件 · ' + count;
+    events.style.background = eventColors[Math.min(count, eventColors.length - 1)];
+    fetch(location.pathname + '/event', {method:'POST', body:JSON.stringify({documentId, dark:query.matches, count})});
+}
+query.addEventListener('change', () => { count++; render(); });
+render();
+</script></html>

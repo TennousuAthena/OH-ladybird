@@ -1,0 +1,12 @@
+[
+  {
+    "text": "Light, dark_once",
+    "selected": "true",
+    "bounds": "[1209,310][2017,932]"
+  },
+  {
+    "text": "Dark, dark_once",
+    "selected": "false",
+    "bounds": "[2017,310][2825,932]"
+  }
+]

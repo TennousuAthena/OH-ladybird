@@ -1,0 +1,169 @@
+{
+  "target": "127.0.0.1:15283",
+  "original": "light",
+  "stages": {
+    "original": {
+      "pid": "5489",
+      "window": "43",
+      "rect": [
+        0,
+        0,
+        2880,
+        1920
+      ],
+      "matchMedia": "light",
+      "changeCount": 0,
+      "toolbarROI": [
+        960,
+        190,
+        1920,
+        208
+      ],
+      "toolbarRGB": [
+        234,
+        234,
+        234
+      ],
+      "tabStripROI": [
+        960,
+        110,
+        1920,
+        126
+      ],
+      "tabStripRGB": [
+        220,
+        219,
+        224
+      ],
+      "screenshot": "original.jpeg",
+      "system": "light"
+    },
+    "opposite": {
+      "pid": "5489",
+      "window": "43",
+      "rect": [
+        0,
+        0,
+        2880,
+        1920
+      ],
+      "matchMedia": "dark",
+      "changeCount": 1,
+      "toolbarROI": [
+        960,
+        190,
+        1920,
+        208
+      ],
+      "toolbarRGB": [
+        62,
+        62,
+        64
+      ],
+      "tabStripROI": [
+        960,
+        110,
+        1920,
+        126
+      ],
+      "tabStripRGB": [
+        20,
+        20,
+        22
+      ],
+      "screenshot": "opposite.jpeg",
+      "system": "dark"
+    },
+    "restored": {
+      "pid": "5489",
+      "window": "43",
+      "rect": [
+        0,
+        0,
+        2880,
+        1920
+      ],
+      "matchMedia": "light",
+      "changeCount": 2,
+      "toolbarROI": [
+        960,
+        190,
+        1920,
+        208
+      ],
+      "toolbarRGB": [
+        234,
+        234,
+        234
+      ],
+      "tabStripROI": [
+        960,
+        110,
+        1920,
+        126
+      ],
+      "tabStripRGB": [
+        220,
+        219,
+        224
+      ],
+      "screenshot": "restored.jpeg",
+      "system": "light"
+    }
+  },
+  "events": [
+    {
+      "documentId": "mwv9ooln-ksxvbh7gksm",
+      "dark": false,
+      "count": 0
+    },
+    {
+      "documentId": "mwv9ooln-ksxvbh7gksm",
+      "dark": true,
+      "count": 1
+    },
+    {
+      "documentId": "mwv9ooln-ksxvbh7gksm",
+      "dark": false,
+      "count": 2
+    }
+  ],
+  "qtWindow": {
+    "class": "Ladybird::BrowserWindow",
+    "devicePixelRatio": 2,
+    "fontHeight": 14,
+    "height": 893,
+    "lineEdits": 4,
+    "nativeWindowGpuImageSharingBackend": false,
+    "nativeWindowSubmitFallback": false,
+    "nativeWindowSubmitFaultConsumed": false,
+    "nativeWindowVsyncEnabled": true,
+    "safeAreaMargins": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "snapshotPid": 5489,
+    "snapshotSaved": true,
+    "title": "系统外观实测 - Ladybird",
+    "touchGestures": {
+      "cancels": 0,
+      "longPresses": 0,
+      "momentumEnds": 0,
+      "momentumUpdates": 0,
+      "passedToQt": 0,
+      "pinchUpdates": 0,
+      "scrollEnds": 0,
+      "scrollUpdates": 0,
+      "taps": 0,
+      "touchFrames": 0
+    },
+    "webContentViews": 2,
+    "width": 1440
+  },
+  "restoredReadback": "light",
+  "sameWindow": true,
+  "pagePassed": true,
+  "toolbarPassed": true
+}
