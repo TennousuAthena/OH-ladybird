@@ -44,3 +44,18 @@ python3 scripts/serve-browser-acceptance.py --directory "$bench/Websites/browser
 ```
 
 在另一终端执行 `hdc -t 192.168.2.121:40679 rport tcp:18785 tcp:18785`，两端均访问设备回环地址 127.0.0.1:18785 下对应的套件目录。结束时移除本轮建立的反向转发。三套资源均已检出；设备分数仍待实测。
+## Speedometer 3.1 五对真机基线（2026-11-25）
+
+HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e990bd9bddf13eb67d25631cf39f4afb62。系统浏览器为 com.huawei.hmos.browser 6.1.9.351。两个窗口均为 3120×2080 物理像素，亮度档位 2，电池温度 27–28°C。两端交替改变先后顺序，使用相同本地套件的默认工作量，每次回传十个内部迭代。覆盖安装时两份用户设置逐字节一致，见 build/ipc-0047/device-install。
+
+| 浏览器 | 五次得分（按轮次） | 中位数 | 范围 |
+| --- | --- | ---: | --- |
+| Ladybird | 3.93、3.89、3.90、3.77、3.80 | 3.89 | 3.77–3.93 |
+| 系统浏览器 | 11.3、11.2、11.1、11.3、11.4 | 11.3 | 11.1–11.4 |
+
+旧候选在展示结果时发生 IPC 断连。0047 的五次运行都返回了分数与逐项明细。按子项先取单轮十个内部迭代的耗时中位数，再跨五轮取中位数，绝对耗时差距最大的三项为 React-Stockcharts-SVG（743.9 对 170.4 ms）、NewsSite-Next（625.8 对 220.8 ms）与 TodoMVC-jQuery（639.3 对 273.2 ms）。这些数字包含脚本、布局和绘制工作，定位具体开销需要进一步的跟踪数据。
+
+原始启动环境、运行标识与结束截图在 build/speedometer-ipc0047-five，各 runId 对应的原始网页 JSON 在 build/accept-final-d8ecca134-device/results。按以下命令复核配对样本、范围和中位数。
+
+    python3 scripts/summarize-paired-benchmark.py build/speedometer-ipc0047-five/summary.json
+
