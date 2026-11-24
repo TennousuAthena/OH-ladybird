@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--ocr', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
+    parser.add_argument('--first-pair', type=int, default=1, choices=range(1, 11), help='从指定轮次补采，保留原有交替顺序')
     parser.add_argument('--scroll', action='store_true', help='在回传与内存采样后，滚动同一份长页面并记录应用绘制表面')
     parser.add_argument('--painting', choices=('cpu','immediate','gpu','shared'), help='仅本次启动覆盖窗口提交或页面绘制；从应用报告核实生效值')
     parser.add_argument('--suite', choices=['navigation','mirror','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
@@ -76,7 +77,7 @@ def main():
                 raise RuntimeError('镜像端口已占用')
             hdc('rport', target_port, target_port)
             mirror_port = target_port
-        for pair in range(args.pairs):
+        for pair in range(args.first_pair - 1, args.first_pair - 1 + args.pairs):
             order = list(browsers) if pair % 2 == 0 else list(reversed(browsers))
             for browser in order:
                 bundle, ability = browsers[browser]
@@ -125,6 +126,12 @@ def main():
                 for attempt in range(8):
                     time.sleep(1)
                     gate = capture(directory, 'gate-' + str(attempt))
+                    if browser == 'ladybird' and any('Ladybird quit unexpectedly' in region['text'] for region in gate):
+                        dismiss = [region for region in gate if region['text'].strip() == 'Not now']
+                        if len(dismiss) == 1 and focus_rect(prefix):
+                            left, top, right, bottom = dismiss[0]['bounds']
+                            shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
+                            continue
                     trigger = next((r for r in gate if '开始本轮测量' in r['text'].replace(' ', '')), None)
                     if not trigger:
                         continue
