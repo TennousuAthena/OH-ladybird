@@ -1,0 +1,22 @@
+{
+  "python": {
+    "url": "https://docs.python.org/release/3.13.3/tutorial/datastructures.html",
+    "sha256": "4b1d51d5dd63e84e6ab7fec9fd0c1744be8dd79e93dafb410edfd7d907549e87"
+  },
+  "python_license": {
+    "url": "https://raw.githubusercontent.com/python/cpython/v3.13.3/LICENSE",
+    "sha256": "78b12c3a81360b357002334f0e70ea0e92eebf7a9b358805c03c48484945f3bb"
+  },
+  "go": {
+    "url": "https://raw.githubusercontent.com/golang/go/go1.23.0/doc/go_spec.html",
+    "sha256": "c47fb4b5b795b9732cbae0250dcb84f791df78bb98695b30fb3f7788d1c9b389"
+  },
+  "go_license": {
+    "url": "https://raw.githubusercontent.com/golang/go/go1.23.0/LICENSE",
+    "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067"
+  },
+  "lua": {
+    "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
+    "sha256": "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30"
+  }
+}

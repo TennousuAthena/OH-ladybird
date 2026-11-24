@@ -1,0 +1,5 @@
+body { max-width: 72rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.55 system-ui, sans-serif; }
+pre { overflow: auto; padding: .75rem; background: #eee; color: #161616; }
+code, pre { font-family: monospace; }
+table { border-collapse: collapse; }
+td, th { padding: .25rem; border: 1px solid; }
