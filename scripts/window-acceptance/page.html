@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>Ladybird window acceptance</title>
+<style>html,body,button{width:100%;height:100%;margin:0}video{position:absolute;width:35%;pointer-events:none}</style>
+<video muted loop playsinline src="sample.webm"></video><button>开始静音播放</button>
+<script>
+const video = document.querySelector('video');
+const keys = new URLSearchParams(location.search);
+const documentId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+const visibility = [document.visibilityState];
+let permission = 'unavailable';
+let error = '';
+async function receipt(stage) {
+    let gamepads;
+    try { gamepads = Array.from(navigator.getGamepads()).filter(Boolean).length; }
+    catch (exception) { gamepads = exception.name; }
+    const runId = keys.get(stage);
+    const data = {runId, stage, documentId, visibility: [...visibility], secure: window.isSecureContext,
+        wakeLockAPI: !!navigator.wakeLock, gamepads, permission, paused: video.paused,
+        time: video.currentTime, width: video.videoWidth, error};
+    const response = await fetch('/results/' + runId, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+    if (!response.ok) throw Error('receipt ' + response.status);
+}
+document.addEventListener('visibilitychange', () => {
+    visibility.push(document.visibilityState);
+    if (visibility.includes('hidden') && document.visibilityState === 'visible') receipt('returned');
+});
+document.querySelector('button').onclick = async () => {
+    try {
+        await video.play();
+        while (video.currentTime < 0.15) await new Promise(resolve => setTimeout(resolve, 50));
+    } catch (exception) { error = exception.name; }
+    await receipt('playing');
+};
+(async () => {
+    try { permission = (await navigator.permissions.query({name:'microphone'})).state; }
+    catch (exception) { permission = exception.name; }
+    await receipt('ready');
+    try {
+        for (let attempt = 0; attempt < 480; ++attempt) {
+            const response = await fetch('control.json', {cache:'no-store'});
+            if ((await response.json()).stop) break;
+            await new Promise(resolve => setTimeout(resolve, 250));
+        }
+    } finally { video.pause(); await receipt('paused'); }
+})();
+</script>
