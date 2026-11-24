@@ -149,7 +149,7 @@ index e5fca1d79..f347ca752 100644
  {
 -#if !defined(AK_OS_WINDOWS)
 +#if defined(AK_OS_OHOS)
-+    m_native_exit_timer = Core::Timer::create_repeating(100, [this] {
++    m_native_exit_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(100), [this] {
 +        auto& manager = Ladybird::OHOS::ChildProcessManager::the();
 +        Vector<pid_t> exited;
 +        for (auto pid : m_monitored_processes) {

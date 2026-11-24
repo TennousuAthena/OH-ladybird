@@ -131,15 +131,6 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
             option(OH_LADYBIRD_ENABLE_GFX "Build the complete compression/graphics slice" OFF)
             if(OH_LADYBIRD_ENABLE_GFX)
                 include("${probe_root}/cmake/ohos-gfx-dependencies.cmake")
-                # Gfx uses the real CICP serialization unit. Build that color
-                # foundation separately before the broader media backend.
-                add_library(LibMediaColor SHARED
-                    "${LADYBIRD_SOURCE_DIR}/Libraries/LibMedia/Color/CodingIndependentCodePoints.cpp")
-                target_link_libraries(LibMediaColor PRIVATE AK LibIPC)
-                set_property(TARGET LibMediaColor PROPERTY DEFINE_SYMBOL LibMedia_EXPORTS)
-                include(GenerateExportHeader)
-                generate_export_header(LibMediaColor BASE_NAME LibMedia EXPORT_MACRO_NAME MEDIA_API
-                    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/Libraries/LibMedia/Export.h")
                 foreach(library LibCompress LibGfx)
                     add_subdirectory("${LADYBIRD_SOURCE_DIR}/Libraries/${library}" "Libraries/${library}")
                     set_property(TARGET ${library} PROPERTY VERSION)
@@ -149,15 +140,6 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                     target_link_options(${library} PRIVATE
                         "LINKER:--exclude-libs,libfreetype.a:libpng16.a:libpng.a:libjpeg.a:libharfbuzz.a:libwoff2dec.a:libwoff2common.a:libbrotlidec.a:libbrotlienc.a:libbrotlicommon.a")
                 endforeach()
-                target_link_libraries(LibGfx PRIVATE LibMediaColor)
-                if(OH_LADYBIRD_ENABLE_PAGE_GPU)
-                    target_sources(LibGfx PRIVATE "${probe_root}/platform/ohos/OhosSkiaBackendContext.cpp"
-                        "${probe_root}/platform/ohos/OhosSharedImageFrame.cpp")
-                    target_include_directories(LibGfx PRIVATE "${probe_root}/platform/ohos")
-                    target_include_directories(LibGfx PRIVATE "${probe_root}/.local/src/angle/include")
-                    target_compile_definitions(LibGfx PRIVATE OHOS_SKIA_GLES SK_GL)
-                    target_link_libraries(LibGfx PRIVATE ohos_native_process dl)
-                endif()
                 add_library(ohos_gfx_probe SHARED gfx.cpp)
                 target_link_libraries(ohos_gfx_probe PRIVATE AK LibGfx LibCompress LibCore LibIPC skia)
                 option(OH_LADYBIRD_ENABLE_CHILD_PROCESS "Build the native child manager and real IPC/bitmap helper" OFF)
@@ -198,17 +180,11 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                         message(FATAL_ERROR "The web foundation requires the image decoder slice")
                     endif()
                     include("${probe_root}/cmake/ohos-web-dependencies.cmake")
-                    foreach(library LibDatabase LibTLS LibHTTP LibXML LibRequests LibWasm LibImageDecoderClient LibMedia LibMediaClient)
+                    foreach(library LibDatabase LibTLS LibHTTP LibXML LibRequests LibWasm LibImageDecoderClient LibAudio LibPlatformFeatures LibMediaCodecs LibMedia LibMediaClient)
                         add_subdirectory("${LADYBIRD_SOURCE_DIR}/Libraries/${library}" "Libraries/${library}")
                         set_property(TARGET ${library} PROPERTY VERSION)
                         set_property(TARGET ${library} PROPERTY SOVERSION)
                     endforeach()
-                    # Keep the CICP implementation shared by Gfx and the full
-                    # Media library without introducing a Gfx/Media dependency cycle.
-                    get_target_property(media_sources LibMedia SOURCES)
-                    list(FILTER media_sources EXCLUDE REGEX "Color/CodingIndependentCodePoints\\.cpp$")
-                    set_property(TARGET LibMedia PROPERTY SOURCES "${media_sources}")
-                    target_link_libraries(LibMedia PRIVATE LibMediaColor)
                     target_link_options(LibHTTP PRIVATE "LINKER:--exclude-libs,libsqlite3.a")
                     target_link_options(LibXML PRIVATE "LINKER:--exclude-libs,libxml2.a")
                     set(web_fixture_header "${CMAKE_CURRENT_BINARY_DIR}/web-probe-fixtures.h")
@@ -249,7 +225,6 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                         endforeach()
                         set_property(SOURCE "${LADYBIRD_SOURCE_DIR}/Libraries/LibWeb/Compositor/CompositorConnection.cpp"
                             TARGET_DIRECTORY LibWeb APPEND PROPERTY INCLUDE_DIRECTORIES "${probe_root}/platform/ohos")
-                        add_dependencies(LibCompositing generate_GLFunctions.cpp)
                         # Apply upstream ELF Rust symbol isolation to OHOS as
                         # well, without classifying the platform as Linux.
                         target_link_options(LibCompositing PRIVATE "LINKER:--exclude-libs=liblibcompositing_rust.a")

@@ -51,7 +51,6 @@ static void start_service(NativeChildProcess_Args args, const char* role, const 
     void Ladybird##role##Main(NativeChildProcess_Args args) { start_service(args, #role, "lib" #role ".so"); }
 
 SERVICE_ENTRY(WebContent)
-SERVICE_ENTRY(WebWorker)
 SERVICE_ENTRY(RequestServer)
 SERVICE_ENTRY(ImageDecoder)
 SERVICE_ENTRY(MediaServer)

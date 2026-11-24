@@ -120,7 +120,6 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
     Helper helper;
     switch (type) {
     case ProcessType::WebContent: helper = Helper::WebContent; break;
-    case ProcessType::WebWorker: helper = Helper::WebWorker; break;
     case ProcessType::RequestServer: helper = Helper::RequestServer; break;
     case ProcessType::ImageDecoder: helper = Helper::ImageDecoder; break;
     case ProcessType::MediaServer: helper = Helper::MediaServer; break;

@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibCore/SystemServerTakeover.cpp b/Libraries/LibCore/SystemServerTakeover.cpp
-index 15113f87a..d535fc3ff 100644
+index 15113f87a..31c18cb2d 100644
 --- a/Libraries/LibCore/SystemServerTakeover.cpp
 +++ b/Libraries/LibCore/SystemServerTakeover.cpp
 @@ -14,6 +14,14 @@
@@ -7,27 +7,28 @@ index 15113f87a..d535fc3ff 100644
  
  bool s_overtaken_sockets_parsed { false };
 +#if defined(AK_OS_OHOS)
-+static int s_native_socket_fd = -1;
++static Optional<int> s_native_socket_fd;
 +void install_native_socket_takeover(int owned_fd)
 +{
-+    VERIFY(!s_overtaken_sockets_parsed && s_native_socket_fd < 0 && owned_fd >= 0);
++    VERIFY(!s_overtaken_sockets_parsed && !s_native_socket_fd.has_value() && owned_fd >= 0);
 +    s_native_socket_fd = owned_fd;
 +}
 +#endif
  
  static auto& overtaken_sockets()
  {
-@@ -46,6 +54,15 @@ static void parse_sockets_from_system_server()
+@@ -46,6 +54,16 @@ static void parse_sockets_from_system_server()
  
  ErrorOr<int> take_over_descriptor_from_system_server(ByteString const& name)
  {
 +#if defined(AK_OS_OHOS)
-+    if (s_native_socket_fd >= 0) {
-+        if (!socket_path.is_empty())
++    if (s_native_socket_fd.has_value()) {
++        if (!name.is_empty())
 +            return Error::from_string_literal("Native service has one unnamed socket capability");
++        if (*s_native_socket_fd < 0)
++            return Error::from_string_literal("Native socket capability already consumed");
 +        s_overtaken_sockets_parsed = true;
-+        auto fd = exchange(s_native_socket_fd, -1);
-+        return Core::LocalSocket::adopt_fd(fd);
++        return exchange(*s_native_socket_fd, -1);
 +    }
 +#endif
      if (!s_overtaken_sockets_parsed)

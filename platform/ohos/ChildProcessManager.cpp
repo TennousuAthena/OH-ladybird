@@ -70,7 +70,6 @@ StartResult ChildProcessManager::start(Helper helper, std::string const& name, I
     case Helper::Probe: entry = "libohos_child_probe.so:LadybirdProbeMain"; break;
     case Helper::LivenessProbe: entry = "libohos_child_probe.so:LadybirdLivenessMain"; break;
     case Helper::WebContent: entry = "libohos_service_bootstrap.so:LadybirdWebContentMain"; break;
-    case Helper::WebWorker: entry = "libohos_service_bootstrap.so:LadybirdWebWorkerMain"; break;
     case Helper::RequestServer: entry = "libohos_service_bootstrap.so:LadybirdRequestServerMain"; break;
     case Helper::ImageDecoder: entry = "libohos_service_bootstrap.so:LadybirdImageDecoderMain"; break;
     case Helper::MediaServer: entry = "libohos_service_bootstrap.so:LadybirdMediaServerMain"; break;

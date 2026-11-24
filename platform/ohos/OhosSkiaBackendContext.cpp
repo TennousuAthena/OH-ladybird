@@ -171,7 +171,7 @@ public:
         // GPU initialization precedes the upstream event-loop setup. Start
         // cleanup only when an actual frame is handled by that existing loop.
         if (!m_window_cleanup) {
-            m_window_cleanup = Core::Timer::create_repeating(1000, [this] { retire_shared_windows(); });
+            m_window_cleanup = Core::Timer::create_repeating(AK::Duration::from_milliseconds(1000), [this] { retire_shared_windows(); });
             m_window_cleanup->start();
         }
         auto* context = sk_context();

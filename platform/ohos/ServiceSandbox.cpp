@@ -4,7 +4,7 @@
 #if defined(OHOS_SANDBOX_RENDERER)
 #    include <Services/RendererSandbox.h>
 namespace RendererSandbox {
-ErrorOr<void> apply_sandbox(StringView, AudioAccess)
+ErrorOr<void> apply_sandbox(StringView)
 {
     return Ladybird::OHOS::verify_service_sandbox(StringView { OHOS_SERVICE_ROLE, sizeof(OHOS_SERVICE_ROLE) - 1 }, true);
 }
@@ -12,7 +12,7 @@ ErrorOr<void> apply_sandbox(StringView, AudioAccess)
 #elif defined(OHOS_SANDBOX_REQUEST)
 #    include <RequestServer/Sandbox.h>
 namespace RequestServer {
-ErrorOr<void> apply_sandbox(StringView, Vector<ByteString> const&, StringView)
+ErrorOr<void> apply_sandbox(StringView, Vector<ByteString> const&, Optional<StringView>)
 {
     // Network authority belongs to the NORMAL-mode RequestServer. Renderers
     // use independent UIDs and receive only connected transports from the UI.
