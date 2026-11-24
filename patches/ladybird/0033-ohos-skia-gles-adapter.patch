@@ -1,139 +1,7 @@
-diff --git a/Libraries/LibGfx/PaintingSurface.cpp b/Libraries/LibGfx/PaintingSurface.cpp
-index b159e096..4a7436fe 100644
---- a/Libraries/LibGfx/PaintingSurface.cpp
-+++ b/Libraries/LibGfx/PaintingSurface.cpp
-@@ -8,6 +8,9 @@
- #include <LibGfx/PaintingSurface.h>
- #include <LibGfx/SharedImageBuffer.h>
- #include <LibGfx/SkiaUtils.h>
-+#ifdef OHOS_SKIA_GLES
-+#    include <OhosSkiaBackendContext.h>
-+#endif
- 
- #include <core/SkCanvas.h>
- #include <core/SkColorSpace.h>
-@@ -140,12 +143,19 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::create_with_size(IntSize size, B
-         //     rasterizing coverage masks on the CPU and uploading them as textures.
-         SkSurfaceProps surface_properties { SkSurfaceProps::kDynamicMSAA_Flag, kUnknown_SkPixelGeometry };
-         auto surface = SkSurfaces::RenderTarget(context->sk_context(), skgpu::Budgeted::kNo, image_info, 0, &surface_properties);
--        if (surface)
-+        if (surface) {
-+#ifdef OHOS_SKIA_GLES
-+            record_ohos_skia_surface(true);
-+#endif
-             return adopt_ref(*new PaintingSurface(make<Impl>(context, size, surface, nullptr)));
-+        }
-         dbgln("Unable to create GPU surface for size {}x{}, falling back to CPU", size.width(), size.height());
-         context = nullptr;
-     }
- 
-+#ifdef OHOS_SKIA_GLES
-+    record_ohos_skia_surface(false);
-+#endif
-     auto bitmap = Bitmap::create(color_type, alpha_type, size).value();
-     auto surface = SkSurfaces::WrapPixels(image_info, bitmap->begin(), bitmap->pitch());
-     VERIFY(surface);
-@@ -184,6 +194,9 @@ PaintingSurface::PaintingSurface(NonnullOwnPtr<Impl>&& impl)
- 
- PaintingSurface::~PaintingSurface()
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     m_impl->surface = nullptr;
- }
- 
-@@ -203,15 +216,26 @@ SharedImage PaintingSurface::snapshot_into_shared_image() const
- 
- void PaintingSurface::read_into_bitmap(Bitmap& bitmap, IntPoint source_position) const
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     auto color_type = to_skia_color_type(bitmap.format());
-     auto alpha_type = to_skia_alpha_type(bitmap.format(), bitmap.alpha_type());
-     auto image_info = SkImageInfo::Make(bitmap.width(), bitmap.height(), color_type, alpha_type, SkColorSpace::MakeSRGB());
-     SkPixmap const pixmap(image_info, bitmap.begin(), bitmap.pitch());
-+#ifdef OHOS_SKIA_GLES
-+    OhosSkiaReadbackTiming timing(m_impl->context != nullptr, static_cast<u64>(bitmap.pitch()) * bitmap.height());
-+    timing.set_result(m_impl->surface->readPixels(pixmap, source_position.x(), source_position.y()));
-+#else
-     m_impl->surface->readPixels(pixmap, source_position.x(), source_position.y());
-+#endif
- }
- 
- void PaintingSurface::write_from_bitmap(Bitmap const& bitmap, IntPoint destination_position)
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     auto color_type = to_skia_color_type(bitmap.format());
-     auto alpha_type = to_skia_alpha_type(bitmap.format(), bitmap.alpha_type());
-     auto image_info = SkImageInfo::Make(bitmap.width(), bitmap.height(), color_type, alpha_type, SkColorSpace::MakeSRGB());
-@@ -250,22 +274,34 @@ IntRect PaintingSurface::rect() const
- 
- SkCanvas& PaintingSurface::canvas() const
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     return *m_impl->surface->getCanvas();
- }
- 
- SkSurface& PaintingSurface::sk_surface() const
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     return *m_impl->surface;
- }
- 
- void PaintingSurface::notify_content_will_change()
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     m_impl->surface->notifyContentWillChange(SkSurface::kDiscard_ContentChangeMode);
- }
- 
- template<>
- sk_sp<SkImage> PaintingSurface::sk_image_snapshot() const
- {
-+#ifdef OHOS_SKIA_GLES
-+    bind_ohos_skia_surface(m_impl->context);
-+#endif
-     return m_impl->surface->makeImageSnapshot();
- }
- 
-diff --git a/Libraries/LibGfx/SkiaBackendContext.cpp b/Libraries/LibGfx/SkiaBackendContext.cpp
-index 89bd28d3..80da202b 100644
---- a/Libraries/LibGfx/SkiaBackendContext.cpp
-+++ b/Libraries/LibGfx/SkiaBackendContext.cpp
-@@ -13,6 +13,9 @@
- #    include <LibGfx/Direct3DContext.h>
- #endif
- #include <LibGfx/SkiaBackendContext.h>
-+#ifdef OHOS_SKIA_GLES
-+#    include <OhosSkiaBackendContext.h>
-+#endif
- 
- #include <core/SkSurface.h>
- #include <gpu/ganesh/GrContextOptions.h>
-@@ -136,7 +139,9 @@ void SkiaBackendContext::initialize_gpu_backend()
- 
- RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend()
- {
--#ifdef AK_OS_MACOS
-+#ifdef OHOS_SKIA_GLES
-+    return create_ohos_skia_backend();
-+#elif defined(AK_OS_MACOS)
-     auto metal_context = get_metal_context();
-     if (!metal_context)
-         return {};
-diff --git a/Services/Compositor/BackingStoreManager.cpp b/Services/Compositor/BackingStoreManager.cpp
-index 4a2cd467..d5a44fc5 100644
---- a/Services/Compositor/BackingStoreManager.cpp
-+++ b/Services/Compositor/BackingStoreManager.cpp
+diff --git a/Services/Compositor/BackingStoreFactory.cpp b/Services/Compositor/BackingStoreFactory.cpp
+index 44a8e0aa1..3dfe8fefc 100644
+--- a/Services/Compositor/BackingStoreFactory.cpp
++++ b/Services/Compositor/BackingStoreFactory.cpp
 @@ -23,7 +23,7 @@
  
  namespace Compositor {
@@ -142,7 +10,7 @@ index 4a2cd467..d5a44fc5 100644
 +#if defined(USE_DIRECTX) || defined(USE_VULKAN) || defined(OHOS_SKIA_GLES)
  static NonnullRefPtr<Gfx::PaintingSurface> create_gpu_painting_surface_with_bitmap_flush(Gfx::IntSize size, Gfx::SharedImageBuffer& buffer, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)
  {
-     auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context);
+     auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context, {}, Gfx::PaintingSurface::TextAntialiasing::LCD);
 @@ -41,7 +41,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
      if (skia_backend_context)
          return Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context);
@@ -153,44 +21,183 @@ index 4a2cd467..d5a44fc5 100644
          return create_gpu_painting_surface_with_bitmap_flush(size, buffer, skia_backend_context);
  #    else
 diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
-index d5d513dc..004083ca 100644
+index a76703011..1a632852e 100644
 --- a/Services/Compositor/CompositorState.cpp
 +++ b/Services/Compositor/CompositorState.cpp
-@@ -9,6 +9,9 @@
- #include <AK/StdLibExtras.h>
- #include <Compositor/CanvasHost.h>
- #include <Compositor/CompositorState.h>
-+#ifdef OHOS_SKIA_GLES
+@@ -29,6 +29,18 @@
+ #include <LibMediaCodecs/VideoSurface.h>
+ #include <core/SkCanvas.h>
+ #include <core/SkImage.h>
++#ifdef AK_OS_OHOS
 +#    include <OhosPagePaintTiming.h>
++extern "C" u64 ohos_page_paint_timestamp()
++{
++    return Ladybird::OHOS::PagePaintTiming::begin();
++}
++
++extern "C" void ohos_record_page_paint(u64 start, u64 prepared)
++{
++    Ladybird::OHOS::PagePaintTiming::record(start, prepared);
++}
 +#endif
- #include <LibCore/EventLoop.h>
- #include <LibCore/Timer.h>
- #include <LibMedia/Sinks/DisplayingVideoSink.h>
-@@ -773,11 +776,17 @@ void CompositorState::present_frame(Web::CompositorContextId context_id, Gfx::In
  
- void CompositorState::present_frame(Web::CompositorContextId context_id, ContextState& context, ContextState::PendingFrame pending_frame)
+ namespace Compositor {
+ 
+diff --git a/Services/Compositor/PaintingSurface.cpp b/Services/Compositor/PaintingSurface.cpp
+index a06057bb8..b7af22e2a 100644
+--- a/Services/Compositor/PaintingSurface.cpp
++++ b/Services/Compositor/PaintingSurface.cpp
+@@ -35,6 +35,10 @@
+ #    include <gpu/ganesh/d3d/GrD3DTypes.h>
+ #endif
+ 
++#ifdef OHOS_SKIA_GLES
++#    include <OhosSkiaBackendContext.h>
++#endif
++
+ namespace Gfx {
+ 
+ struct PaintingSurface::Impl {
+@@ -50,6 +54,9 @@ struct PaintingSurface::Impl {
+ void PaintingSurface::destroy_impl(void* impl)
  {
+     auto* surface_impl = static_cast<PaintingSurface::Impl*>(impl);
 +#ifdef OHOS_SKIA_GLES
-+    Ladybird::OHOS::PagePaintTiming painting_timing;
++    bind_ohos_skia_surface(surface_impl->context);
 +#endif
-     auto composited_context_resolver = resolver_for(context_id);
-     auto prepared_frame = context.prepare_frame(*m_display_list_player, pending_frame, &composited_context_resolver);
-     if (!prepared_frame.has_value())
-         return;
+     // NB: The surface may draw into the pixels of the bitmap, so it goes first.
+     surface_impl->surface = nullptr;
+     delete surface_impl;
+@@ -63,7 +70,11 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::adopt_impl(IntSize size, Nonnull
  
+ PaintingSurface::Impl& PaintingSurface::impl() const
+ {
+-    return *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
++    auto& surface = *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
 +#ifdef OHOS_SKIA_GLES
-+    painting_timing.did_prepare_frame();
++    bind_ohos_skia_surface(surface.context);
 +#endif
-     m_pending_async_presents.append(context_id, pending_frame.viewport_rect, prepared_frame->damage_rect, prepared_frame->bitmap_id);
-     auto* pending_present = &m_pending_async_presents.last();
- 
-@@ -788,6 +797,9 @@ void CompositorState::present_frame(Web::CompositorContextId context_id, Context
-             self->did_finish_async_present(*pending_present);
-         });
-     });
-+#ifdef OHOS_SKIA_GLES
-+    painting_timing.did_submit_frame();
-+#endif
-     context.did_submit_prepared_frame(pending_frame.viewport_rect);
-     schedule_gpu_completion_check();
++    return surface;
  }
+ 
+ #if defined(AK_OS_MACOS) || defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
+@@ -194,8 +205,12 @@ ErrorOr<NonnullRefPtr<PaintingSurface>> PaintingSurface::try_create_with_size(In
+         //     rasterizing coverage masks on the CPU and uploading them as textures.
+         auto properties = Compositor::skia_text_surface_properties(SkSurfaceProps::kDynamicMSAA_Flag, text_antialiasing == TextAntialiasing::LCD);
+         auto surface = SkSurfaces::RenderTarget(context->sk_context(), skgpu::Budgeted::kNo, image_info, 0, &properties);
+-        if (surface)
++        if (surface) {
++#ifdef OHOS_SKIA_GLES
++            record_ohos_skia_surface(true);
++#endif
+             return adopt_impl(size, make<Impl>(context, surface, nullptr));
++        }
+         dbgln("Unable to create GPU surface for size {}x{}, falling back to CPU", size.width(), size.height());
+         context = nullptr;
+     }
+@@ -205,6 +220,9 @@ ErrorOr<NonnullRefPtr<PaintingSurface>> PaintingSurface::try_create_with_size(In
+     auto surface = SkSurfaces::WrapPixels(image_info, bitmap->begin(), bitmap->pitch(), &properties);
+     if (!surface)
+         return Error::from_string_literal("Unable to create a surface for the bitmap");
++#ifdef OHOS_SKIA_GLES
++    record_ohos_skia_surface(false);
++#endif
+     return adopt_impl(size, make<Impl>(context, surface, bitmap));
+ }
+ 
+@@ -242,8 +260,16 @@ void PaintingSurface::read_into_bitmap(Bitmap& bitmap, IntPoint source_position,
+     SkPixmap const pixmap(image_info, bitmap.begin(), bitmap.pitch());
+ 
+     auto surface_color_space = impl().surface->imageInfo().refColorSpace();
++#ifdef OHOS_SKIA_GLES
++    OhosSkiaReadbackTiming timing(impl().context != nullptr, static_cast<u64>(bitmap.pitch()) * bitmap.height());
++    timing.set_result(false);
++#endif
+     if (SkColorSpace::Equals(surface_color_space.get(), image_info.colorSpace())) {
++#ifdef OHOS_SKIA_GLES
++        timing.set_result(impl().surface->readPixels(pixmap, source_position.x(), source_position.y()));
++#else
+         impl().surface->readPixels(pixmap, source_position.x(), source_position.y());
++#endif
+         return;
+     }
+ 
+@@ -272,8 +298,12 @@ void PaintingSurface::read_into_bitmap(Bitmap& bitmap, IntPoint source_position,
+         SkPixmap destination_rows;
+         if (!pixmap.extractSubset(&destination_rows, SkIRect::MakeXYWH(0, y, bitmap.width(), rows)))
+             return;
+-        unpremultiplied_pixmap.readPixels(destination_rows);
++        if (!unpremultiplied_pixmap.readPixels(destination_rows))
++            return;
+     }
++#ifdef OHOS_SKIA_GLES
++    timing.set_result(true);
++#endif
+ }
+ 
+ void PaintingSurface::write_from_bitmap(Bitmap const& bitmap, IntPoint destination_position, ColorSpace const& color_space)
+diff --git a/Services/Compositor/Rust/src/core/presenting.rs b/Services/Compositor/Rust/src/core/presenting.rs
+index 05564a443..6ad38b6fc 100644
+--- a/Services/Compositor/Rust/src/core/presenting.rs
++++ b/Services/Compositor/Rust/src/core/presenting.rs
+@@ -26,6 +26,12 @@ use std::cell::RefCell;
+ use std::io::Write;
+ use std::rc::Rc;
+ 
++#[cfg(target_env = "ohos")]
++unsafe extern "C" {
++    safe fn ohos_page_paint_timestamp() -> u64;
++    safe fn ohos_record_page_paint(start: u64, prepared: u64);
++}
++
+ /// A frame submitted to the GPU, which is delivered once its work is done, or once it is scheduled where the window
+ /// server waits for it.
+ pub(crate) struct PendingAsyncPresent {
+@@ -432,7 +438,11 @@ impl CompositorCore {
+         };
+         let environment = self.environment(context_id, now, &nested_contexts);
+         let mut presenting = presenting.borrow_mut();
++        #[cfg(target_env = "ohos")]
++        let started = ohos_page_paint_timestamp();
+         let prepared_frame = presenting.prepare_frame(&environment, pending_frame, display_list.as_ref(), frame_inputs);
++        #[cfg(target_env = "ohos")]
++        let prepared = if started != 0 { ohos_page_paint_timestamp() } else { 0 };
+         if let Some(presentation_id) = bound_presentation
+             && let Some(layers) = presenting.take_description_of_layers_to_publish(now)
+         {
+@@ -482,6 +492,10 @@ impl CompositorCore {
+             sublayers,
+         });
+         presenting.did_submit_prepared_frame(pending_frame.viewport_rect);
++        #[cfg(target_env = "ohos")]
++        if prepared != 0 {
++            ohos_record_page_paint(started, prepared);
++        }
+         // Handing the frame to the client before its GPU work finishes keeps it ahead of the window server's deadline for
+         // the next refresh. A client that reads frames from CPU memory does not wait for that work, so it gets each frame
+         // once it is done.
+diff --git a/Services/Compositor/SkiaBackendContext.cpp b/Services/Compositor/SkiaBackendContext.cpp
+index 0423fb3c8..d0057f820 100644
+--- a/Services/Compositor/SkiaBackendContext.cpp
++++ b/Services/Compositor/SkiaBackendContext.cpp
+@@ -15,6 +15,9 @@
+ #    include <LibGfx/Direct3DContext.h>
+ #endif
+ #include <Compositor/SkiaBackendContext.h>
++#ifdef OHOS_SKIA_GLES
++#    include <OhosSkiaBackendContext.h>
++#endif
+ 
+ #include <core/SkSurface.h>
+ #include <gpu/ganesh/GrContextOptions.h>
+@@ -211,7 +214,9 @@ void SkiaBackendContext::initialize_gpu_backend(Optional<GpuDeviceIdentity> cons
+ 
+ RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[maybe_unused]] Optional<GpuDeviceIdentity> const& preferred_device)
+ {
+-#ifdef AK_OS_MACOS
++#ifdef OHOS_SKIA_GLES
++    return create_ohos_skia_backend();
++#elif defined(AK_OS_MACOS)
+     auto metal_context = get_metal_context();
+     if (!metal_context)
+         return {};

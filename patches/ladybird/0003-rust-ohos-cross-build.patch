@@ -1,17 +1,17 @@
 diff --git a/Meta/CMake/rust_crate.cmake b/Meta/CMake/rust_crate.cmake
-index c6efdc78..b7c6fd78 100644
+index 3b3e6214f..eb7646b65 100644
 --- a/Meta/CMake/rust_crate.cmake
 +++ b/Meta/CMake/rust_crate.cmake
-@@ -63,7 +63,7 @@ function(import_rust_crate)
+@@ -144,7 +144,7 @@ function(_rust_crate_build_command)
                  ${cargo_common_flags}
          DEPENDS "${manifest_path}"
              "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
 -            "${RUST_RUSTC}" "${CMAKE_SOURCE_DIR}/rust-toolchain.toml"
 +            "${RUST_RUSTC}" "${LADYBIRD_SOURCE_DIR}/rust-toolchain.toml"
-         DEPFILE "${depfile}"
+         DEPFILE "${ARG_DEPFILE}"
          COMMENT "Building Rust crate ${ARG_CRATE_NAME}"
          JOB_POOL cargo
-@@ -122,7 +122,7 @@ endfunction()
+@@ -266,7 +266,7 @@ endfunction()
  #
  # Builds a Rust binary crate target using cargo and exposes the copied binary path through OUTPUT_PATH_VAR.
  function(build_rust_binary)
@@ -20,7 +20,7 @@ index c6efdc78..b7c6fd78 100644
  
      if (NOT ARG_OUTPUT_NAME)
          set(ARG_OUTPUT_NAME "${ARG_BINARY_NAME}")
-@@ -135,6 +135,35 @@ function(build_rust_binary)
+@@ -279,6 +279,35 @@ function(build_rust_binary)
          TARGET_DIR "${CMAKE_BINARY_DIR}/cargo/binaries/${ARG_BINARY_NAME}"
      )
  
@@ -56,7 +56,7 @@ index c6efdc78..b7c6fd78 100644
      set(cargo_feature_flags "")
      if (ARG_FEATURES)
          list(JOIN ARG_FEATURES "," cargo_features)
-@@ -159,7 +188,7 @@ function(build_rust_binary)
+@@ -303,7 +332,7 @@ function(build_rust_binary)
                  ${cargo_common_flags}
          DEPENDS "${manifest_path}"
              "${workspace_dir}/Cargo.lock" "${workspace_dir}/Cargo.toml"
@@ -65,7 +65,7 @@ index c6efdc78..b7c6fd78 100644
          DEPFILE "${depfile}"
          COMMENT "Building Rust binary ${ARG_BINARY_NAME}"
          JOB_POOL cargo
-@@ -281,11 +310,28 @@ function(_rust_crate_common_setup)
+@@ -426,6 +455,22 @@ function(_rust_crate_common_setup)
          )
      endif()
  
@@ -87,6 +87,8 @@ index c6efdc78..b7c6fd78 100644
 +
      if (APPLE AND CMAKE_OSX_SYSROOT)
          list(APPEND cargo_env "SDKROOT=${CMAKE_OSX_SYSROOT}")
+     endif()
+@@ -434,6 +479,7 @@ function(_rust_crate_common_setup)
      endif()
  
      set(cargo_common_flags

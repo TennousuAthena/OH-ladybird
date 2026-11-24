@@ -1,19 +1,19 @@
 diff --git a/Services/RequestServer/AIA.cpp b/Services/RequestServer/AIA.cpp
-index 174bf0e5..7b1c0f41 100644
+index 951adf794..ae15b08dd 100644
 --- a/Services/RequestServer/AIA.cpp
 +++ b/Services/RequestServer/AIA.cpp
-@@ -6,6 +6,10 @@
- 
+@@ -7,6 +7,10 @@
  #include <LibCrypto/OpenSSL.h>
  #include <RequestServer/AIA.h>
+ #include <RequestServer/CertificateExceptions.h>
 +#if defined(AK_OS_OHOS)
 +#    include <RequestServer/Resolver.h>
 +#    include "SystemCertificateVerifier.h"
 +#endif
  
+ #include <AK/AnyOf.h>
  #include <AK/ByteString.h>
- #include <AK/HashMap.h>
-@@ -171,7 +175,12 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
+@@ -297,7 +301,12 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
          X509_STORE_CTX_set0_untrusted(context, untrusted);
      }
  
@@ -26,40 +26,37 @@ index 174bf0e5..7b1c0f41 100644
  
      if (untrusted) {
          X509_STORE_CTX_set0_untrusted(context, server_untrusted);
-diff --git a/Services/RequestServer/Request.cpp b/Services/RequestServer/Request.cpp
-index 7fc2f4b7..a217c6b4 100644
---- a/Services/RequestServer/Request.cpp
-+++ b/Services/RequestServer/Request.cpp
-@@ -26,6 +26,9 @@
- #include <RequestServer/Resolver.h>
- #include <RequestServer/ResourceSubstitutionMap.h>
- #include <openssl/ssl.h>
-+#if defined(AK_OS_OHOS)
+diff --git a/Services/RequestServer/CURL.cpp b/Services/RequestServer/CURL.cpp
+index cb319eaec..d1af0f78b 100644
+--- a/Services/RequestServer/CURL.cpp
++++ b/Services/RequestServer/CURL.cpp
+@@ -11,6 +11,10 @@
+ #include <LibPlatformFeatures/SystemFacts.h>
+ #include <RequestServer/AIA.h>
+ #include <RequestServer/CURL.h>
++#ifdef AK_OS_OHOS
 +#    include "SystemCertificateVerifier.h"
++#    include <RequestServer/Resolver.h>
 +#endif
- #include <string.h>
+ #include <RequestServer/CertificateExceptions.h>
+ #include <RequestServer/Resolver.h>
+ #include <openssl/crypto.h>
+@@ -129,9 +133,17 @@ CURLcode configure_certificate_verification(CURL* handle, AIACollector& collecto
+     return curl_easy_setopt(handle, CURLOPT_SSL_VERIFYHOST, collector.checks_host_name ? 0L : 2L);
+ }
  
- namespace RequestServer {
-@@ -36,7 +39,7 @@ static long s_connect_timeout_seconds = 90L;
- static AK::Duration s_wait_for_cache_timeout = AK::Duration::from_seconds(10);
- static AK::Duration s_revalidation_stall_timeout = AK::Duration::from_seconds(30);
- 
--static CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[maybe_unused]] void* aia_collector)
-+static CURLcode configure_ssl_context([[maybe_unused]] CURL* curl, [[maybe_unused]] void* ssl_context, [[maybe_unused]] void* aia_collector)
+-CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context, [[maybe_unused]] void* aia_collector)
++CURLcode configure_ssl_context([[maybe_unused]] CURL* curl, [[maybe_unused]] void* ssl_context, [[maybe_unused]] void* aia_collector)
  {
-     // Everything below casts ssl_context to an SSL_CTX, which only holds when curl is built against OpenSSL.
-     [[maybe_unused]] static auto const curl_uses_openssl = [] {
-@@ -53,6 +56,13 @@ static CURLcode configure_ssl_context(CURL*, [[maybe_unused]] void* ssl_context,
-         SSL_CTX_set_options(static_cast<SSL_CTX*>(ssl_context), SSL_OP_IGNORE_UNEXPECTED_EOF);
- #endif
- 
-+#if defined(AK_OS_OHOS)
-+    if (curl_uses_openssl && default_certificate_path().is_empty()) {
-+        auto result = Ladybird::OHOS::configure_system_certificate_verification(curl, static_cast<SSL_CTX*>(ssl_context));
-+        if (result != CURLE_OK) return result;
+     [[maybe_unused]] auto const uses_openssl = curl_uses_openssl();
++#ifdef AK_OS_OHOS
++    if (default_certificate_path().is_empty()) {
++        if (!uses_openssl)
++            return CURLE_SSL_CERTPROBLEM;
++        if (auto result = Ladybird::OHOS::configure_system_certificate_verification(curl, static_cast<SSL_CTX*>(ssl_context)); result != CURLE_OK)
++            return result;
 +    }
 +#endif
-+
- #ifndef AK_OS_MACOS
-     // curl keeps one SSL context callback per handle, and AIA has to run against the same SSL_CTX configured above. So
-     // both are applied here. The collector arrives as CURLOPT_SSL_CTX_DATA and is null on handles lacking AIA state.
+ 
+ #if defined(SSL_OP_IGNORE_UNEXPECTED_EOF)
+     // Some HTTPS servers, including the Python server used by WPT, close the connection without sending the

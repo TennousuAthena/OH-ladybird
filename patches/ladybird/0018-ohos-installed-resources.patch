@@ -1,19 +1,18 @@
+diff --git a/Libraries/LibWebCommon/WebView/Utilities.cpp b/Libraries/LibWebCommon/WebView/Utilities.cpp
+index 66e5a3fe3..78f78c055 100644
 --- a/Libraries/LibWebCommon/WebView/Utilities.cpp
 +++ b/Libraries/LibWebCommon/WebView/Utilities.cpp
-@@ -74,6 +74,12 @@
+@@ -73,6 +73,9 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
  {
      s_ladybird_binary_path = move(ladybird_binary_path);
  
-+#if defined(AK_OS_OHOS)
-+    // The signed HAP's resfile directory is readable in both the application
-+    // and Native Child Process sandboxes. No executable path or HOME lookup
-+    // is available or needed for this installed resource layout.
++#ifdef AK_OS_OHOS
 +    s_ladybird_resource_root = "/data/storage/el1/bundle/entry/resources/resfile/Lagom";
 +#else
      s_ladybird_resource_root = [] {
-         auto home = Core::Environment::get("XDG_CONFIG_HOME"sv)
-                         .value_or_lazy_evaluated_optional([]() { return Core::Environment::get("HOME"sv); });
-@@ -89,6 +95,7 @@
+         auto app_dir = MUST(application_directory());
+ #ifdef AK_OS_MACOS
+@@ -81,6 +84,7 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
          return find_prefix(LexicalPath(app_dir)).append("share/Lagom"sv).string();
  #endif
      }();

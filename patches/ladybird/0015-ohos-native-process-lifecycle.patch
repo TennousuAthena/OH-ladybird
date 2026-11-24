@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibCore/Process.cpp b/Libraries/LibCore/Process.cpp
-index 151845fc..a3150e15 100644
+index 2837801af..d1bfa1cb1 100644
 --- a/Libraries/LibCore/Process.cpp
 +++ b/Libraries/LibCore/Process.cpp
-@@ -23,6 +23,9 @@
+@@ -24,6 +24,9 @@
  #include <spawn.h>
  #include <sys/wait.h>
  #include <unistd.h>
@@ -12,8 +12,8 @@ index 151845fc..a3150e15 100644
  
  #if defined(AK_OS_SERENITY)
  #    include <serenity.h>
-@@ -110,6 +113,15 @@ Process Process::current()
-     return p;
+@@ -108,6 +111,15 @@ Process::~Process()
+ {
  }
  
 +#if defined(AK_OS_OHOS)
@@ -28,7 +28,7 @@ index 151845fc..a3150e15 100644
  #if defined(AK_OS_LINUX)
  static Optional<int> run_file_actions_in_child(Vector<ProcessSpawnOptions::FileActionType> const& file_actions)
  {
-@@ -363,6 +375,12 @@ static ErrorOr<pid_t> fork_and_exec(ProcessSpawnOptions const& options, Span<cha
+@@ -409,6 +421,12 @@ static ErrorOr<pid_t> fork_and_exec(ProcessSpawnOptions const& options, Span<cha
  
  ErrorOr<Process> Process::spawn(ProcessSpawnOptions const& options)
  {
@@ -41,7 +41,7 @@ index 151845fc..a3150e15 100644
      ArgvList argv_list(options.executable, options.arguments.size());
      for (auto const& argument : options.arguments)
          argv_list.append(argument.characters());
-@@ -469,7 +487,18 @@ void Process::terminate_immediately(int status)
+@@ -534,7 +552,18 @@ void Process::terminate_immediately(int status)
  
  ErrorOr<void> Process::terminate_process(pid_t pid, TerminationMode mode)
  {
@@ -60,7 +60,7 @@ index 151845fc..a3150e15 100644
  }
  
  ErrorOr<String> Process::get_name()
-@@ -602,6 +631,11 @@ pid_t Process::pid() const
+@@ -667,6 +696,11 @@ pid_t Process::pid() const
  
  ErrorOr<int> Process::wait_for_termination() const
  {
@@ -73,13 +73,13 @@ index 151845fc..a3150e15 100644
  
      int exit_code = -1;
 diff --git a/Libraries/LibCore/Process.h b/Libraries/LibCore/Process.h
-index 9854241b..dcb25af8 100644
+index 08790cbff..961f2cb11 100644
 --- a/Libraries/LibCore/Process.h
 +++ b/Libraries/LibCore/Process.h
-@@ -62,6 +62,10 @@ public:
+@@ -67,6 +67,10 @@ public:
+     ~Process();
  
      static ErrorOr<Process> spawn(ProcessSpawnOptions const& options);
-     static Process current();
 +#if defined(AK_OS_OHOS)
 +    // The PID must already belong to the application's native child manager.
 +    static ErrorOr<Process> adopt_native_child(pid_t);
@@ -88,10 +88,10 @@ index 9854241b..dcb25af8 100644
      static ErrorOr<Process> spawn(StringView path, ReadonlySpan<ByteString> arguments);
      static ErrorOr<Process> spawn(StringView path, ReadonlySpan<StringView> arguments);
 diff --git a/Libraries/LibWebCommon/WebView/Utilities.cpp b/Libraries/LibWebCommon/WebView/Utilities.cpp
-index 1afa64a0..d2d96612 100644
+index e5df9789a..66e5a3fe3 100644
 --- a/Libraries/LibWebCommon/WebView/Utilities.cpp
 +++ b/Libraries/LibWebCommon/WebView/Utilities.cpp
-@@ -95,6 +95,11 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
+@@ -87,6 +87,11 @@ void platform_init(Optional<ByteString> ladybird_binary_path)
  
  ErrorOr<Vector<ByteString>> get_paths_for_helper_process(StringView process_name)
  {
@@ -104,10 +104,10 @@ index 1afa64a0..d2d96612 100644
      Vector<ByteString> paths;
  
 diff --git a/Libraries/LibWebView/Process.cpp b/Libraries/LibWebView/Process.cpp
-index eb211c2f..7cb7a6fe 100644
+index 9d19a4faf..486e33198 100644
 --- a/Libraries/LibWebView/Process.cpp
 +++ b/Libraries/LibWebView/Process.cpp
-@@ -17,6 +17,9 @@
+@@ -20,6 +20,9 @@
  #include <LibWebView/ProcessManager.h>
  
  #include <fcntl.h>
@@ -117,44 +117,19 @@ index eb211c2f..7cb7a6fe 100644
  
  #if defined(AK_OS_MACOS)
  #    include <LibIPC/TransportBootstrapMach.h>
-@@ -173,6 +176,10 @@ static void watch_with_process_reaper(pid_t pid)
+@@ -230,6 +233,10 @@ ErrorOr<Core::Process> Process::spawn_without_transport(ProcessType type, Core::
  
- ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process([[maybe_unused]] ProcessType type, Core::ProcessSpawnOptions const& options, bool capture_output)
+ ErrorOr<Process::ProcessAndIPCTransport> Process::spawn_and_connect_to_process(ProcessType type, Core::ProcessSpawnOptions const& options, bool capture_output)
  {
-+#if defined(AK_OS_OHOS)
++#ifdef AK_OS_OHOS
 +    auto helper = TRY(launch_native_helper(type, options, capture_output));
 +    return ProcessAndIPCTransport { move(helper.process), move(helper.transport), move(helper.output_capture) };
 +#endif
      // Set up pipes for stdout/stderr capture if requested
      ProcessOutputCapture output_capture;
      Array<int, 2> stdout_pipe {};
-diff --git a/Libraries/LibWebView/ProcessManager.cpp b/Libraries/LibWebView/ProcessManager.cpp
-index 21019f8c..b55e0fe1 100644
---- a/Libraries/LibWebView/ProcessManager.cpp
-+++ b/Libraries/LibWebView/ProcessManager.cpp
-@@ -77,6 +77,8 @@ ProcessManager::ProcessManager()
- #endif
- }
- 
-+ProcessManager::~ProcessManager() = default;
-+
- Optional<Process&> ProcessManager::find_process(pid_t pid)
- {
-     verify_event_loop();
-diff --git a/Libraries/LibWebView/ProcessManager.h b/Libraries/LibWebView/ProcessManager.h
-index 0cf47493..500a82ce 100644
---- a/Libraries/LibWebView/ProcessManager.h
-+++ b/Libraries/LibWebView/ProcessManager.h
-@@ -31,6 +31,7 @@ public:
-     AK_ALLOC_WITH_KMALLOC;
- 
-     ProcessManager();
-+    ~ProcessManager();
- 
-     void add_process(Process&&);
-     void for_each_process(Function<void(Process&)>);
 diff --git a/Libraries/LibWebView/ProcessMonitor.cpp b/Libraries/LibWebView/ProcessMonitor.cpp
-index e5fca1d7..f347ca75 100644
+index e5fca1d79..f347ca752 100644
 --- a/Libraries/LibWebView/ProcessMonitor.cpp
 +++ b/Libraries/LibWebView/ProcessMonitor.cpp
 @@ -6,6 +6,10 @@
@@ -206,7 +181,7 @@ index e5fca1d7..f347ca75 100644
          Core::EventLoop::unregister_process(pid);
      }
 diff --git a/Libraries/LibWebView/ProcessMonitor.h b/Libraries/LibWebView/ProcessMonitor.h
-index 03e0091a..bb4ce654 100644
+index 03e0091a8..bb4ce654a 100644
 --- a/Libraries/LibWebView/ProcessMonitor.h
 +++ b/Libraries/LibWebView/ProcessMonitor.h
 @@ -8,6 +8,10 @@

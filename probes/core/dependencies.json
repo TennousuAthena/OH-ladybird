@@ -1,8 +1,8 @@
 {
-  "ladybirdRevision": "921bc80b58a0d0e016c4311480280122233f4cb8",
+  "ladybirdRevision": "acdaccb5cb8a516711aab3bfe1613f2d9f5963eb",
   "rustVersion": "1.98.1",
   "rustTarget": "aarch64-unknown-linux-ohos",
-  "cargoLockSha256": "d237c951701ab03351c80016161f395a08cf1f91d1dc6fdc610567332cb7235c",
+  "cargoLockSha256": "55906835acd4c1bebf08d5f41acceb02e1cf2ef60fb62bbdbc33fce717f20a79",
   "icu": {
     "version": "78.3",
     "repository": "https://github.com/unicode-org/icu.git",

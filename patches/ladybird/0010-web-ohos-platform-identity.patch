@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWebCommon/Loader/UserAgent.h b/Libraries/LibWebCommon/Loader/UserAgent.h
-index bb044b82..59d6f93e 100644
+index fc2dc719b..2a445d363 100644
 --- a/Libraries/LibWebCommon/Loader/UserAgent.h
 +++ b/Libraries/LibWebCommon/Loader/UserAgent.h
-@@ -31,6 +31,8 @@ namespace Web {
+@@ -34,6 +34,8 @@ namespace Web {
  
  #if defined(AK_OS_SERENITY)
  #    define OS_STRING "SerenityOS"
@@ -11,7 +11,7 @@ index bb044b82..59d6f93e 100644
  #elif defined(AK_OS_ANDROID)
  #    define OS_STRING "Android 10"
  #elif defined(AK_OS_LINUX)
-@@ -75,6 +77,8 @@ namespace Web {
+@@ -77,6 +79,8 @@ namespace Web {
  #    define UA_PLATFORM_STRING "Macintosh; Intel Mac OS X 10_15_7"
  #elif defined(AK_OS_IOS)
  #    define UA_PLATFORM_STRING "iPhone; CPU iPhone OS 27_2 like Mac OS X"

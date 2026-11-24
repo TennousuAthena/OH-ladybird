@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibCore/SystemServerTakeover.cpp b/Libraries/LibCore/SystemServerTakeover.cpp
-index 09047f66..df2bcd56 100644
+index 15113f87a..d535fc3ff 100644
 --- a/Libraries/LibCore/SystemServerTakeover.cpp
 +++ b/Libraries/LibCore/SystemServerTakeover.cpp
 @@ -14,6 +14,14 @@
@@ -19,7 +19,7 @@ index 09047f66..df2bcd56 100644
  {
 @@ -46,6 +54,15 @@ static void parse_sockets_from_system_server()
  
- ErrorOr<NonnullOwnPtr<Core::LocalSocket>> take_over_socket_from_system_server(ByteString const& socket_path)
+ ErrorOr<int> take_over_descriptor_from_system_server(ByteString const& name)
  {
 +#if defined(AK_OS_OHOS)
 +    if (s_native_socket_fd >= 0) {
@@ -34,12 +34,12 @@ index 09047f66..df2bcd56 100644
          parse_sockets_from_system_server();
  
 diff --git a/Libraries/LibCore/SystemServerTakeover.h b/Libraries/LibCore/SystemServerTakeover.h
-index 59b1ed98..f874369c 100644
+index 12ca48931..b957ff86c 100644
 --- a/Libraries/LibCore/SystemServerTakeover.h
 +++ b/Libraries/LibCore/SystemServerTakeover.h
-@@ -12,5 +12,9 @@
- namespace Core {
+@@ -13,5 +13,9 @@ namespace Core {
  
+ CORE_API ErrorOr<int> take_over_descriptor_from_system_server(ByteString const& name);
  CORE_API ErrorOr<NonnullOwnPtr<Core::LocalSocket>> take_over_socket_from_system_server(ByteString const& socket_path = {});
 +#if defined(AK_OS_OHOS)
 +// Installed once by the validated native entry after its launch-token exchange.

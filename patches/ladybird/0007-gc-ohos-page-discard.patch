@@ -1,19 +1,18 @@
-diff --git a/Libraries/LibGC/BlockAllocator.cpp b/Libraries/LibGC/BlockAllocator.cpp
-index a50dadd1..e803cb87 100644
---- a/Libraries/LibGC/BlockAllocator.cpp
-+++ b/Libraries/LibGC/BlockAllocator.cpp
-@@ -125,6 +125,14 @@ static void madvise_block_for_decommit(void* block)
-         perror("madvise(MADV_FREE_REUSABLE)");
-         VERIFY_NOT_REACHED();
-     }
-+#elif defined(AK_OS_OHOS)
-+    // The OHOS SDK declares MADV_FREE, but the HAP runtime can reject it
-+    // with EINVAL. These blocks contain no live cells; discard their pages
-+    // and keep the existing mapping available for zero-filled reuse.
-+    if (madvise(block, HeapBlock::BLOCK_SIZE, MADV_DONTNEED) < 0) {
-+        perror("madvise(MADV_DONTNEED)");
-+        VERIFY_NOT_REACHED();
-+    }
- #elif defined(MADV_FREE)
-     // MADV_FREE keeps the pages mapped until the kernel needs them, so a block reused before then takes no page fault.
-     if (madvise(block, HeapBlock::BLOCK_SIZE, MADV_FREE) < 0) {
+diff --git a/Libraries/LibGC/Rust/src/os.rs b/Libraries/LibGC/Rust/src/os.rs
+index 97b37ba39..4fe1d36c2 100644
+--- a/Libraries/LibGC/Rust/src/os.rs
++++ b/Libraries/LibGC/Rust/src/os.rs
+@@ -117,11 +117,11 @@ mod platform {
+         madvise(address, size, libc::MADV_FREE_REUSABLE, "madvise(MADV_FREE_REUSABLE)");
+         // NB: MADV_FREE keeps the pages mapped until the kernel needs them, so a block reused before then takes no
+         //     page fault.
+-        #[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
++        #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "android", target_os = "freebsd"))]
+         madvise(address, size, libc::MADV_FREE, "madvise(MADV_FREE)");
+         #[cfg(not(any(
+             target_os = "macos",
+-            target_os = "linux",
++            all(target_os = "linux", not(target_env = "ohos")),
+             target_os = "android",
+             target_os = "freebsd"
+         )))]

@@ -1,8 +1,8 @@
 diff --git a/Services/Compositor/CMakeLists.txt b/Services/Compositor/CMakeLists.txt
-index aeae73a0..a7c5155d 100644
+index aadbe919c..dd1f279a7 100644
 --- a/Services/Compositor/CMakeLists.txt
 +++ b/Services/Compositor/CMakeLists.txt
-@@ -40,7 +40,11 @@ set(GENERATED_SOURCES
+@@ -45,7 +45,11 @@ test_rust_crate(MANIFEST_PATH Rust/Cargo.toml CRATE_NAME compositor_core)
  add_library(compositorservice STATIC ${SOURCES} ${GENERATED_SOURCES})
  ladybird_generated_sources(compositorservice)
  
@@ -16,12 +16,12 @@ index aeae73a0..a7c5155d 100644
  if (LINUX)
      target_sources(Compositor PRIVATE SandboxLinux.cpp)
 diff --git a/Services/ImageDecoder/CMakeLists.txt b/Services/ImageDecoder/CMakeLists.txt
-index 8961a55f..e3641666 100644
+index f9660bce1..242dbc02e 100644
 --- a/Services/ImageDecoder/CMakeLists.txt
 +++ b/Services/ImageDecoder/CMakeLists.txt
-@@ -17,7 +17,11 @@ else()
-     add_library(imagedecoderservice STATIC ${SOURCES})
- endif()
+@@ -9,7 +9,11 @@ set(SOURCES
+ 
+ add_library(imagedecoderservice STATIC ${SOURCES})
  
 -add_executable(ImageDecoder main.cpp)
 +if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
@@ -33,7 +33,7 @@ index 8961a55f..e3641666 100644
  if (LINUX)
      target_sources(ImageDecoder PRIVATE SandboxLinux.cpp)
 diff --git a/Services/MediaServer/CMakeLists.txt b/Services/MediaServer/CMakeLists.txt
-index 20c53dc0..c7278342 100644
+index 2767c0e6e..d42c9635b 100644
 --- a/Services/MediaServer/CMakeLists.txt
 +++ b/Services/MediaServer/CMakeLists.txt
 @@ -4,7 +4,11 @@ set(SOURCES
@@ -50,11 +50,11 @@ index 20c53dc0..c7278342 100644
  if (LINUX)
      target_sources(MediaServer PRIVATE SandboxLinux.cpp)
 diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
-index 604cdf23..d76b8431 100644
+index be3720c22..034276d0d 100644
 --- a/Services/RequestServer/CMakeLists.txt
 +++ b/Services/RequestServer/CMakeLists.txt
-@@ -37,7 +37,11 @@ endif()
- add_library(requestserverservice ${RS_LIB_TYPE} ${SOURCES} ${GENERATED_SOURCES})
+@@ -30,7 +30,11 @@ set(GENERATED_SOURCES
+ add_library(requestserverservice STATIC ${SOURCES} ${GENERATED_SOURCES})
  ladybird_generated_sources(requestserverservice)
  
 -add_executable(RequestServer main.cpp)
@@ -67,11 +67,11 @@ index 604cdf23..d76b8431 100644
  target_include_directories(requestserverservice PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/../..)
  target_include_directories(requestserverservice PRIVATE ${LADYBIRD_SOURCE_DIR}/Services/)
 diff --git a/Services/WebContent/CMakeLists.txt b/Services/WebContent/CMakeLists.txt
-index 2fab5943..649af972 100644
+index d100308e2..00e59a1a3 100644
 --- a/Services/WebContent/CMakeLists.txt
 +++ b/Services/WebContent/CMakeLists.txt
-@@ -39,7 +39,11 @@ target_link_libraries(webcontentservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
- target_link_libraries(webcontentservice PRIVATE SDL3::SDL3)
+@@ -31,7 +31,11 @@ target_link_libraries(webcontentservice PUBLIC LibCompositing LibCore LibCrypto
+ target_link_libraries(webcontentservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
  target_compile_options(webcontentservice PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>:-Wexit-time-destructors>)
  
 -add_executable(WebContent main.cpp)
@@ -83,20 +83,3 @@ index 2fab5943..649af972 100644
  
  if (LINUX)
      target_sources(WebContent PRIVATE ../RendererSandboxLinux.cpp)
-diff --git a/Services/WebWorker/CMakeLists.txt b/Services/WebWorker/CMakeLists.txt
-index 28ccb246..2b64ec4d 100644
---- a/Services/WebWorker/CMakeLists.txt
-+++ b/Services/WebWorker/CMakeLists.txt
-@@ -20,7 +20,11 @@ if (ENABLE_CRANELIFT_JIT)
- endif()
- target_link_libraries(webworkerservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
- 
--add_executable(WebWorker main.cpp)
-+if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
-+    ladybird_ohos_service(WebWorker main.cpp)
-+else()
-+    add_executable(WebWorker main.cpp)
-+endif()
- 
- if (LINUX)
-     target_sources(WebWorker PRIVATE ../RendererSandboxLinux.cpp)

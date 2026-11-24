@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibCore/ResourceImplementationFile.cpp b/Libraries/LibCore/ResourceImplementationFile.cpp
-index 810cc3ee..888a8e26 100644
+index 810cc3ee0..888a8e261 100644
 --- a/Libraries/LibCore/ResourceImplementationFile.cpp
 +++ b/Libraries/LibCore/ResourceImplementationFile.cpp
 @@ -10,6 +10,9 @@

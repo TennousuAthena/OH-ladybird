@@ -1,9 +1,9 @@
 diff --git a/Libraries/LibWebView/FontService.cpp b/Libraries/LibWebView/FontService.cpp
-index 304a6c51..63d8c151 100644
+index e396d21c4..1c4b4fa2c 100644
 --- a/Libraries/LibWebView/FontService.cpp
 +++ b/Libraries/LibWebView/FontService.cpp
-@@ -15,6 +15,9 @@
- #include <LibWebView/FontService.h>
+@@ -18,6 +18,9 @@
+ #endif
  
  #include <fcntl.h>
 +#if defined(AK_OS_OHOS)
@@ -12,9 +12,9 @@ index 304a6c51..63d8c151 100644
  
  #if !defined(AK_OS_WINDOWS)
  #    include <sys/mman.h>
-@@ -35,6 +38,9 @@ FontService::FontService(Vector<String> additional_font_directories)
-             dbgln("Unable to discover system fonts: {}. Using an empty catalog.", result.error());
+@@ -39,6 +42,9 @@ FontService::FontService(Vector<String> additional_font_directories)
              m_font_sources.clear();
+             m_face_id_by_source.clear();
              m_local_font_names.clear();
 +#if defined(AK_OS_OHOS)
 +            m_ohos_matcher = nullptr;
@@ -22,7 +22,7 @@ index 304a6c51..63d8c151 100644
              if (auto fallback_result = build_empty_catalog(); fallback_result.is_error())
                  m_build_error = MUST(String::formatted("{}", fallback_result.error()));
          }
-@@ -76,6 +82,9 @@ ErrorOr<FontCatalogDescriptor> FontService::clone_catalog()
+@@ -80,6 +86,9 @@ ErrorOr<FontCatalogDescriptor> FontService::clone_catalog()
  ErrorOr<void> FontService::build_catalog()
  {
      auto builder = TRY(Gfx::FontCatalogBuilder::create(m_generation));
@@ -32,17 +32,17 @@ index 304a6c51..63d8c151 100644
      HashTable<String> loaded_paths;
      Optional<Error> callback_error;
      u64 next_face_id = 1;
-@@ -119,6 +128,9 @@ ErrorOr<void> FontService::build_catalog()
-                                             .ttc_index = ttc_index,
-                                             .format = format,
-                                         });
+@@ -139,6 +148,9 @@ ErrorOr<void> FontService::build_catalog()
+             FontSource source { .path = path, .ttc_index = ttc_index, .format = format };
+             m_face_id_by_source.set(source, face_id);
+             m_font_sources.set(face_id, move(source));
 +#if defined(AK_OS_OHOS)
 +            m_ohos_matcher->add_face(face_id, move(typeface));
 +#endif
          };
          Gfx::PathFontProvider::for_each_typeface_in_uri(uri, loaded_paths, move(collect_typeface));
          if (callback_error.has_value())
-@@ -128,6 +140,9 @@ ErrorOr<void> FontService::build_catalog()
+@@ -166,6 +178,9 @@ ErrorOr<void> FontService::build_catalog()
      auto serialized = TRY(builder->serialize());
      m_catalog_size = serialized.size();
      m_catalog_file = TRY(create_immutable_font_data(serialized.bytes()));
@@ -52,7 +52,7 @@ index 304a6c51..63d8c151 100644
      return {};
  }
  
-@@ -301,6 +316,13 @@ Gfx::BrokeredFont FontService::match_font(String const& family, u16 weight, u16
+@@ -312,6 +327,13 @@ Gfx::BrokeredFont FontService::match_font(String const& family, u16 weight, u16
      MutexLocker locker(m_mutex);
      if (wait_until_ready().is_error())
          return {};
@@ -65,8 +65,8 @@ index 304a6c51..63d8c151 100644
 +#endif
      auto cache_key = MUST(String::formatted("family:{}:{}:{}:{}", family, weight, width, slope));
      if (auto face_id = m_dynamic_match_cache.get(cache_key); face_id.has_value())
-         return open_font_without_lock(m_generation, *face_id);
-@@ -316,6 +338,13 @@ Gfx::BrokeredFont FontService::match_font_for_code_point(u32 code_point, u16 wei
+         return { .face_id = *face_id, .source = Empty {} };
+@@ -327,6 +349,13 @@ Gfx::BrokeredFont FontService::match_font_for_code_point(u32 code_point, u16 wei
      MutexLocker locker(m_mutex);
      if (wait_until_ready().is_error())
          return {};
@@ -79,20 +79,22 @@ index 304a6c51..63d8c151 100644
 +#endif
      auto cache_key = MUST(String::formatted("character:{}:{}:{}:{}:{}", code_point, weight, width, slope, prefer_color_emoji));
      if (auto face_id = m_dynamic_match_cache.get(cache_key); face_id.has_value())
-         return open_font_without_lock(m_generation, *face_id);
-@@ -331,6 +360,10 @@ Optional<FlyString> FontService::resolve_generic_family(String const& family, u1
+         return { .face_id = *face_id, .source = Empty {} };
+@@ -342,7 +371,12 @@ Optional<FlyString> FontService::resolve_generic_family(String const& family, u1
      MutexLocker locker(m_mutex);
      if (wait_until_ready().is_error())
          return {};
 +#if defined(AK_OS_OHOS)
 +    if (m_ohos_matcher) return m_ohos_matcher->resolve_generic(family.bytes_as_string_view(), weight, slope);
 +    return {};
++#else
+     return Gfx::SystemFontMatcher::resolve_generic_family(family, weight, slope);
 +#endif
-     return Gfx::TypefaceSkia::resolve_generic_family(family.bytes_as_string_view(), weight, slope);
  }
  
+ }
 diff --git a/Libraries/LibWebView/FontService.h b/Libraries/LibWebView/FontService.h
-index ae18ddbb..f2d635e5 100644
+index 656a837f9..e7d192d48 100644
 --- a/Libraries/LibWebView/FontService.h
 +++ b/Libraries/LibWebView/FontService.h
 @@ -17,6 +17,10 @@
@@ -106,9 +108,9 @@ index ae18ddbb..f2d635e5 100644
  namespace WebView {
  
  struct FontCatalogDescriptor {
-@@ -75,6 +79,9 @@ private:
-     HashMap<u64, FontSource> m_font_sources;
-     HashMap<u64, MemoryFontSource> m_memory_font_sources;
+@@ -86,6 +90,9 @@ private:
+     HashMap<String, u64> m_face_id_by_platform_font_name;
+     HashMap<u64, Gfx::PlatformFontName> m_platform_font_names;
      HashMap<String, u64> m_dynamic_match_cache;
 +#if defined(AK_OS_OHOS)
 +    OwnPtr<Ladybird::OHOS::FontCatalogMatcher> m_ohos_matcher;

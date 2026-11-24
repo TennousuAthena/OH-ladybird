@@ -1,48 +1,60 @@
+diff --git a/Services/Compositor/OpenGLContext.cpp b/Services/Compositor/OpenGLContext.cpp
+index d3eef4352..cd6aad870 100644
 --- a/Services/Compositor/OpenGLContext.cpp
 +++ b/Services/Compositor/OpenGLContext.cpp
-@@ -28,6 +28,9 @@
- #include <AK/OwnPtr.h>
- #include <AK/String.h>
- #include <LibGfx/Bitmap.h>
-+#ifdef AK_OS_OHOS
+@@ -52,6 +52,7 @@ extern "C" {
+ #    include <wrl/client.h>
+ #endif
+ #ifdef AK_OS_OHOS
 +#    include "OhosWebGLReadbackBuffer.h"
-+#endif
- #include <LibGfx/PaintingSurface.h>
- #include <LibGfx/SharedImageBuffer.h>
- #ifdef USE_VULKAN_DMABUF_IMAGES
-@@ -76,6 +79,10 @@
+ #    include "ServiceContext.h"
+ #    include "ServicePolicy.h"
+ #    include <cstring>
+@@ -108,6 +109,9 @@ struct OpenGLContext::Impl {
      GLuint depth_buffer { 0 };
      EGLint texture_target { 0 };
      bool uses_cpu_painting_surface { false };
-+
 +#ifdef AK_OS_OHOS
 +    OHLadybird::OhosWebGLReadbackBuffer cpu_readback;
 +#endif
+     Optional<bool> supports_copy_texture {};
  
- #ifdef USE_VULKAN_DMABUF_IMAGES
-     EGLImage egl_image { EGL_NO_IMAGE };
-@@ -605,7 +612,9 @@
-     VERIFY(m_impl->uses_cpu_painting_surface);
-     VERIFY(m_painting_surface);
+     // A shared drawing buffer is composited straight from GPU memory, so presenting moves the default framebuffer
+@@ -733,7 +737,15 @@ void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
+     auto& painting_surface = m_impl->color_buffers[m_impl->drawing_color_buffer_index].painting_surface;
+     VERIFY(painting_surface);
  
-+#    ifndef AK_OS_OHOS
++#    ifdef AK_OS_OHOS
++    static auto const read_robust = reinterpret_cast<decltype(&glReadPixelsRobustANGLE)>(eglGetProcAddress("glReadPixelsRobustANGLE"));
++    if (!read_robust || m_size.is_empty() || static_cast<u64>(m_size.width()) * m_size.height() * 4 > NumericLimits<GLsizei>::max()) {
++        Ladybird::OHOS::report_graphics_diagnostic("WebGL: bounded framebuffer readback unavailable"sv);
++        return;
++    }
++#    else
      auto bitmap = MUST(Gfx::Bitmap::create(Gfx::BitmapFormat::RGBA8888, Gfx::AlphaType::Premultiplied, m_size));
 +#    endif
  
      GLenum framebuffer_target = GL_FRAMEBUFFER;
      GLenum framebuffer_binding = GL_FRAMEBUFFER_BINDING;
-@@ -645,8 +654,14 @@
-         glPixelStorei(GL_PACK_SKIP_ROWS, 0);
-     }
- 
+@@ -780,6 +792,12 @@ void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
+     // ANGLE's Direct3D 11 backend waits for the GPU on every glReadPixels(), so the frame is read with one call. The
+     // page's pack state decides where in the bitmap that call writes, so ANGLE is told the size of the bitmap and
+     // refuses to write past it.
 +#    ifdef AK_OS_OHOS
 +    auto bitmap = m_impl->cpu_readback.read(m_size, Ladybird::OHOS::LadybirdBatchedWebGLReadbackEnabled(), [this](int source_y, int height, u8* pixels) {
-+        glReadPixels(0, source_y, m_size.width(), height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
++        auto byte_count = static_cast<GLsizei>(static_cast<u64>(m_size.width()) * height * 4);
++        read_robust(0, source_y, m_size.width(), height, GL_RGBA, GL_UNSIGNED_BYTE, byte_count, nullptr, nullptr, nullptr, pixels);
 +    });
 +#    else
-     for (int source_y = 0; source_y < m_size.height(); ++source_y)
-         glReadPixels(0, source_y, m_size.width(), 1, GL_RGBA, GL_UNSIGNED_BYTE, bitmap->scanline_u8(m_size.height() - source_y - 1));
-+#    endif
+     VERIFY(bitmap->pitch() == static_cast<size_t>(m_size.width()) * sizeof(Gfx::RawPixel));
+     glReadPixelsRobustANGLE(0, 0, m_size.width(), m_size.height(), GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(bitmap->size_in_bytes()), nullptr, nullptr, nullptr, bitmap->scanline_u8(0));
  
-     if (m_webgl_version == WebGLVersion::WebGL2) {
+@@ -791,6 +809,8 @@ void OpenGLContext::copy_default_framebuffer_to_cpu_painting_surface()
+             swap(top_row[x], bottom_row[x]);
+     }
+ 
++#    endif
++
+     if (has_pack_subimage_parameters) {
          glPixelStorei(GL_PACK_ROW_LENGTH, original_pack_row_length);
+         glPixelStorei(GL_PACK_SKIP_PIXELS, original_pack_skip_pixels);

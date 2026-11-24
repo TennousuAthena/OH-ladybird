@@ -1,89 +1,178 @@
---- a/Services/Compositor/BackingStoreManager.cpp
-+++ b/Services/Compositor/BackingStoreManager.cpp
-@@ -21,6 +21,10 @@
- #    include <LibGfx/D3DSharedTexture.h>
- #endif
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index f346a72ec..b7c43ce11 100644
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -45,6 +45,9 @@
+ #include <LibWebView/URL.h>
+ #include <LibWebView/UserAgent.h>
+ #include <LibWebView/ViewImplementation.h>
++#ifdef AK_OS_OHOS
++#    include <ServicePolicy.h>
++#endif
+ #include <LibWebView/WebContentClient.h>
+ #include <LibWebView/WebDriverBiDi.h>
+ #include <math.h>
+@@ -5555,6 +5558,10 @@ NonnullRefPtr<Core::Promise<LexicalPath>> ViewImplementation::take_screenshot(Sc
+         RefPtr<Gfx::Bitmap> visible_bitmap;
+         if (auto frame = m_backing_stores->displayed_frame(); frame.has_value() && frame->shared_image_buffer)
+             visible_bitmap = frame->shared_image_buffer->bitmap_if_present();
++#ifdef AK_OS_OHOS
++        if (Ladybird::OHOS::LadybirdGpuImageSharingActive())
++            visible_bitmap = nullptr;
++#endif
+         if (visible_bitmap)
+             return write_screenshot(visible_bitmap.ptr());
  
+diff --git a/Services/Compositor/BackingStoreFactory.cpp b/Services/Compositor/BackingStoreFactory.cpp
+index 3dfe8fefc..621f92f10 100644
+--- a/Services/Compositor/BackingStoreFactory.cpp
++++ b/Services/Compositor/BackingStoreFactory.cpp
+@@ -6,6 +6,9 @@
+ 
+ #include <AK/AnyOf.h>
+ #include <Compositor/BackingStoreFactory.h>
 +#ifdef OHOS_SKIA_GLES
 +#    include <OhosSharedImageFrame.h>
 +#endif
-+
- namespace Compositor {
- 
- #if defined(USE_DIRECTX) || defined(USE_VULKAN) || defined(OHOS_SKIA_GLES)
-@@ -29,6 +33,9 @@
-     auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context);
+ #include <Compositor/PaintingSurface.h>
+ #include <Compositor/SkiaBackendContext.h>
+ #include <LibGfx/Bitmap.h>
+@@ -29,6 +32,10 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_gpu_painting_surface_with_bitm
+     auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context, {}, Gfx::PaintingSurface::TextAntialiasing::LCD);
      auto bitmap = buffer.bitmap();
-     surface->on_flush = [bitmap = move(bitmap)](auto& surface) {
+     surface->set_on_flush([bitmap = move(bitmap)](auto& surface) {
 +#ifdef OHOS_SKIA_GLES
-+        if (Ladybird::OHOS::try_present_shared_image(surface)) return;
++        if (Ladybird::OHOS::try_present_shared_image(surface))
++            return;
 +#endif
          surface.read_into_bitmap(*bitmap);
-     };
+     });
      return surface;
+diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
+index 1a632852e..510553415 100644
 --- a/Services/Compositor/CompositorState.cpp
 +++ b/Services/Compositor/CompositorState.cpp
-@@ -14,6 +14,7 @@
- #endif
- #ifdef OHOS_SKIA_GLES
- #    include <OhosPagePaintTiming.h>
-+#    include <OhosSharedImageFrame.h>
- #endif
- #include <LibCore/EventLoop.h>
- #include <LibCore/Timer.h>
-@@ -801,6 +802,9 @@
- 
-     auto& event_loop = Core::EventLoop::current();
-     auto self = NonnullRefPtr { *this };
+@@ -14,6 +14,9 @@
+ #include <Compositor/CompositorState.h>
+ #include <Compositor/OpenGLContext.h>
+ #include <Compositor/SkiaUtils.h>
 +#ifdef OHOS_SKIA_GLES
-+    Ladybird::OHOS::SharedImageFrame shared_frame(context_id.value(), prepared_frame->bitmap_id, *prepared_frame->rendered_surface);
++#    include <OhosSharedImageFrame.h>
 +#endif
-     m_display_list_player->flush_async(*prepared_frame->rendered_surface, [self = move(self), &event_loop, pending_present] {
-         event_loop.deferred_invoke([self = move(self), pending_present] {
-             self->did_finish_async_present(*pending_present);
---- a/UI/Qt/WebContentView.cpp
-+++ b/UI/Qt/WebContentView.cpp
-@@ -880,6 +880,7 @@
-     (void)bitmap_id;
- #endif
- #ifdef AK_OS_OHOS
-+    m_ohos_shared_image.accept(page().compositor_context_id().value(), bitmap_id);
-     m_ohos_repaint.accept_damage(damage_rect, page().compositor_context_id().value(), bitmap_id);
- #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
-     if (m_has_pending_frame_damage)
-@@ -912,8 +913,13 @@
+ #include <Compositor/VideoFrameSkia.h>
+ #include <LibCompositing/CanvasColorSpace.h>
+ #include <LibCompositing/DisplayList/DisplayListCommand.h>
+@@ -1744,7 +1747,16 @@ RustFFI::FfiRasterHost CompositorState::raster_host(CompositorState& state)
+             return state_of(host).build_sublayers(Context { context_id }, sublayers);
+         },
+         .destroy_sublayers = [](void* sublayers) { delete static_cast<Vector<RemoteSublayer>*>(sublayers); },
+-        .submit_frame = [](void* host, u64, Gfx::PaintingSurface const* surface) { return state_of(host).submit_frame(const_cast<Gfx::PaintingSurface*>(surface)); },
++        .submit_frame = [](void* host, [[maybe_unused]] u64 context, [[maybe_unused]] i32 bitmap, Gfx::PaintingSurface const* surface) {
++            auto* target = const_cast<Gfx::PaintingSurface*>(surface);
++#ifdef OHOS_SKIA_GLES
++            if (target) {
++                Ladybird::OHOS::SharedImageFrame frame(context, bitmap, *target);
++                return state_of(host).submit_frame(target);
++            }
++#endif
++            return state_of(host).submit_frame(target);
++        },
+         .hand_off_once_gpu_work_is_scheduled = [](void* host, u64 token) { state_of(host).hand_off_once_gpu_work_is_scheduled(token); },
+         .create_window_server = [](void*, RustFFI::FfiCppObject* window_server) {
+             auto created = WindowServer::try_create_for_presentation();
+diff --git a/Services/Compositor/Rust/src/core/presenting.rs b/Services/Compositor/Rust/src/core/presenting.rs
+index fe61ec24e..3962ea1c9 100644
+--- a/Services/Compositor/Rust/src/core/presenting.rs
++++ b/Services/Compositor/Rust/src/core/presenting.rs
+@@ -497,7 +497,7 @@ impl CompositorCore {
+         // the store, such as a canvas that presented.
+         let token = self
+             .raster
+-            .submit_frame(context_id, prepared_frame.rendered_surface.as_ref());
++            .submit_frame(context_id, prepared_frame.bitmap_id, prepared_frame.rendered_surface.as_ref());
+         let shows_in_remote_layer = presenting.store_publication() == StorePublication::ShownInRemoteLayer;
+         // A frame that the window server shows nothing above needs no list, which a remote layer makes when it shows
+         // the frame.
+diff --git a/Services/Compositor/Rust/src/raster_host.rs b/Services/Compositor/Rust/src/raster_host.rs
+index b2657eb6c..01a127fe2 100644
+--- a/Services/Compositor/Rust/src/raster_host.rs
++++ b/Services/Compositor/Rust/src/raster_host.rs
+@@ -394,7 +394,7 @@ pub struct FfiRasterHost {
+ 
+     /// Submits the GPU work drawn into the surface, or into the surfaces the window server shows where it is null,
+     /// answering a token that `compositor_core_gpu_work_finished` hands back once it is done, on a later turn.
+-    pub submit_frame: unsafe extern "C" fn(*mut c_void, u64, *const PaintingSurface) -> u64,
++    pub submit_frame: unsafe extern "C" fn(*mut c_void, u64, i32, *const PaintingSurface) -> u64,
+     /// Calls `compositor_core_frame_ready_for_hand_off` with the token on a later turn, once the work is scheduled.
+     pub hand_off_once_gpu_work_is_scheduled: unsafe extern "C" fn(*mut c_void, u64),
+     /// Writes the window server of a new presentation, or nothing where frames reach the screen only through the
+@@ -888,10 +888,10 @@ impl RasterHost {
+         unsafe { (self.0.window_server_frame_hand_off)(window_server.as_ptr()) }
      }
  
-     if (bitmap) {
--        QImage q_image(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_RGB32);
--        painter.drawImage(QPoint(0, 0), q_image, QRect(0, 0, bitmap_size.width(), bitmap_size.height()));
-+#ifdef AK_OS_OHOS
-+        if (!m_ohos_shared_image.paint(painter, *this, *event, QSize(bitmap->width(), bitmap->height()), QSize(bitmap_size.width(), bitmap_size.height())))
-+#endif
-+        {
-+            QImage q_image(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_RGB32);
-+            painter.drawImage(QPoint(0, 0), q_image, QRect(0, 0, bitmap_size.width(), bitmap_size.height()));
-+        }
+-    pub fn submit_frame(&self, context_id: CompositorContextId, surface: Option<&Rc<PaintingSurface>>) -> u64 {
++    pub fn submit_frame(&self, context_id: CompositorContextId, bitmap_id: i32, surface: Option<&Rc<PaintingSurface>>) -> u64 {
+         let surface = surface.map_or(std::ptr::null(), Rc::as_ptr);
+         // SAFETY: The host outlives this, and the surface is live.
+-        unsafe { (self.0.submit_frame)(self.host(), context_id.0, surface) }
++        unsafe { (self.0.submit_frame)(self.host(), context_id.0, bitmap_id, surface) }
+     }
  
-         auto background_color = page_background_color();
-         auto fallback_color = QColor(background_color.red(), background_color.green(), background_color.blue());
-@@ -940,6 +946,13 @@
- 
-     QImage snapshot;
-     if (auto bitmap = paintable->shared_image_buffer->bitmap_if_present()) {
+     pub fn hand_off_once_gpu_work_is_scheduled(&self, token: u64) {
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index 7aa7ca6bc..1508e0c1e 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -1203,6 +1203,7 @@ void WebContentView::did_accept_presented_backing_store([[maybe_unused]] i32 bit
+ {
+ #ifdef AK_OS_OHOS
+     m_ohos_repaint.accept_damage(damage_rect, page().compositor_context_id().value(), bitmap_id);
++    m_ohos_shared_image.accept(page().compositor_context_id().value(), bitmap_id);
+ #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+     if (m_has_pending_frame_damage)
+         m_pending_frame_damage.unite(damage_rect);
+@@ -1255,12 +1256,24 @@ void WebContentView::paintEvent(QPaintEvent* event)
+         if (scales_frames_to_fit() && !bitmap_size.is_empty()) {
+             auto destination = rect_fitting_frame(bitmap_size, m_viewport_size);
+             painter.fillRect(QRect(0, 0, m_viewport_size.width(), m_viewport_size.height()), fallback_color);
 +#ifdef AK_OS_OHOS
-+        if (m_ohos_shared_image.enabled()) {
-+            auto rendered = const_cast<WebContentView*>(this)->grab().toImage();
-+            if (rendered.isNull()) return {};
-+            return QPixmap::fromImage(rendered).scaled(maximum_size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-+        }
++            painter.save();
++            painter.translate(destination.x(), destination.y());
++            painter.scale(static_cast<qreal>(destination.width()) / bitmap_size.width(), static_cast<qreal>(destination.height()) / bitmap_size.height());
++            bool shared = m_ohos_shared_image.paint(painter, *this, *event, q_image.size(), source_rect.size());
++            painter.restore();
++            if (shared)
++                return;
 +#endif
-         auto width = min(bitmap->width(), paintable->bitmap_size.width());
-         auto height = min(bitmap->height(), paintable->bitmap_size.height());
-         if (width <= 0 || height <= 0)
+             painter.setRenderHint(QPainter::SmoothPixmapTransform);
+             painter.drawImage(QRect(destination.x(), destination.y(), destination.width(), destination.height()), q_image, source_rect);
+             return;
+         }
+ 
+-        painter.drawImage(QPoint(0, 0), q_image, source_rect);
++#ifdef AK_OS_OHOS
++        if (!m_ohos_shared_image.paint(painter, *this, *event, q_image.size(), source_rect.size()))
++#endif
++            painter.drawImage(QPoint(0, 0), q_image, source_rect);
+ 
+         if (bitmap_size.width() < m_viewport_size.width()) {
+             painter.fillRect(bitmap_size.width(), 0, m_viewport_size.width() - bitmap_size.width(), bitmap->height(), fallback_color);
+@@ -1311,6 +1324,10 @@ RefPtr<Gfx::Bitmap const> WebContentView::cpu_bitmap_to_paint(Paintable const& p
+ // The page as the view currently shows it, in device pixels.
+ QImage WebContentView::visible_snapshot() const
+ {
++#ifdef AK_OS_OHOS
++    if (m_ohos_shared_image.enabled())
++        return const_cast<WebContentView*>(this)->grab().toImage();
++#endif
+     auto paintable = current_paintable();
+     if (!paintable.has_value())
+         return {};
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index e7519cf33..9c9e9c5d8 100644
 --- a/UI/Qt/WebContentView.h
 +++ b/UI/Qt/WebContentView.h
-@@ -30,6 +30,7 @@
+@@ -43,6 +43,7 @@
  
  #ifdef AK_OS_OHOS
  #    include <OhosRepaintAdapter.h>
@@ -91,7 +180,7 @@
  #endif
  
  #ifdef AK_OS_MACOS
-@@ -180,6 +181,7 @@
+@@ -272,6 +273,7 @@ private:
      void schedule_repaint();
  #ifdef AK_OS_OHOS
      OHLadybird::OhosRepaintAdapter m_ohos_repaint;
@@ -99,25 +188,3 @@
  #endif
  #ifdef LADYBIRD_QT_USE_RHI_WIDGET
      void schedule_frame_damage_repaint();
---- a/Libraries/LibWebView/ViewImplementation.cpp
-+++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -37,6 +37,9 @@
- #include <LibWebView/URL.h>
- #include <LibWebView/UserAgent.h>
- #include <LibWebView/ViewImplementation.h>
-+#ifdef AK_OS_OHOS
-+#    include <ServicePolicy.h>
-+#endif
- 
- namespace WebView {
- 
-@@ -3490,6 +3493,9 @@
-         } else if (m_backup_shared_image_buffer) {
-             visible_bitmap = m_backup_shared_image_buffer->bitmap_if_present();
-         }
-+#ifdef AK_OS_OHOS
-+        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) visible_bitmap = nullptr;
-+#endif
-         if (visible_bitmap) {
-             if (auto result = save_screenshot(visible_bitmap.ptr()); result.is_error())
-                 promise->reject(result.release_error());

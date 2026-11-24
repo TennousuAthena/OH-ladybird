@@ -1,36 +1,33 @@
 diff --git a/Base/res/ladybird/about-pages/version.html b/Base/res/ladybird/about-pages/version.html
-index f859aba4..bced4970 100644
+index eb0cdd8e3..819ff96be 100644
 --- a/Base/res/ladybird/about-pages/version.html
 +++ b/Base/res/ladybird/about-pages/version.html
-@@ -178,7 +178,7 @@
-                 platformName.innerText = versionInfo?.platformName;
-                 userAgent.innerText = navigator.userAgent;
-                 commandLine.innerText = versionInfo?.commandLine;
--                executablePath.innerText = versionInfo?.executablePath;
-+                executablePath.innerText = versionInfo?.executablePath ?? "Unavailable on this platform";
+@@ -214,7 +214,7 @@
+                     `Platform: ${versionInfo.platformName}, ${versionInfo.arch}`,
+                     `User agent: ${navigator.userAgent}`,
+                     `Command line: ${versionInfo.commandLine}`,
+-                    `Executable path: ${versionInfo.executablePath}`,
++                    `Executable path: ${versionInfo.executablePath ?? "Unavailable on this platform"}`,
+                 ].join("\n");
              }
  
-             document.addEventListener("WebUILoaded", () => {
-diff --git a/Libraries/LibWebView/WebUI/VersionUI.cpp b/Libraries/LibWebView/WebUI/VersionUI.cpp
-index 4174ff2c..58564dd5 100644
---- a/Libraries/LibWebView/WebUI/VersionUI.cpp
-+++ b/Libraries/LibWebView/WebUI/VersionUI.cpp
-@@ -30,7 +30,6 @@ void VersionUI::load_version_info()
+diff --git a/UI/Qt/VersionPage.cpp b/UI/Qt/VersionPage.cpp
+index 1760b34c4..52c5f94d3 100644
+--- a/UI/Qt/VersionPage.cpp
++++ b/UI/Qt/VersionPage.cpp
+@@ -32,7 +32,6 @@ void VersionPage::load_version_info()
      static NeverDestroyed<String> arch = String::from_utf8_without_validation({ CPU_STRING, __builtin_strlen(CPU_STRING) });
      static NeverDestroyed<String> platform_name = String::from_utf8_without_validation({ OS_STRING, __builtin_strlen(OS_STRING) });
-     static NeverDestroyed<String> command_line = MUST(String::join(' ', Application::the().command_line_arguments().strings));
+     static NeverDestroyed<String> command_line = Application::the().command_line();
 -    static NeverDestroyed<String> executable_path = MUST(String::from_byte_string(MUST(Core::System::current_executable_path())));
  
      JsonObject version_info;
      version_info.set("browserName"_string, *browser_name);
-@@ -39,7 +38,15 @@ void VersionUI::load_version_info()
+@@ -43,7 +42,12 @@ void VersionPage::load_version_info()
      version_info.set("arch"_string, *arch);
      version_info.set("platformName"_string, *platform_name);
      version_info.set("commandLine"_string, *command_line);
 -    version_info.set("executablePath"_string, *executable_path);
-+    // Runtime metadata is optional: HAP library entries have no standalone
-+    // executable path. An unavailable path must not abort the browser UI.
-+    version_info.set("executablePath"_string, JsonValue {});
 +    auto executable_path = Core::System::current_executable_path();
 +    if (!executable_path.is_error()) {
 +        auto path_string = String::from_byte_string(executable_path.value());
@@ -38,5 +35,5 @@ index 4174ff2c..58564dd5 100644
 +            version_info.set("executablePath"_string, path_string.release_value());
 +    }
  
-     async_send_message("renderVersionInfo"sv, version_info);
+     send_message("renderVersionInfo"_string, move(version_info));
  }

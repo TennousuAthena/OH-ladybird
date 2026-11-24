@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibGfx/Font/FontDatabase.cpp b/Libraries/LibGfx/Font/FontDatabase.cpp
-index 0758cf73..d59cce4d 100644
+index 6117455f4..995bb41e6 100644
 --- a/Libraries/LibGfx/Font/FontDatabase.cpp
 +++ b/Libraries/LibGfx/Font/FontDatabase.cpp
-@@ -133,6 +133,11 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
+@@ -136,6 +136,11 @@ ErrorOr<Vector<String>> FontDatabase::font_directories()
          TRY(String::formatted("{}/Library/Fonts"sv, Core::StandardPaths::home_directory())),
      } };
  

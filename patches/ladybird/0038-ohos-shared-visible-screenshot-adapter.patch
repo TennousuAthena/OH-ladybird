@@ -1,35 +1,40 @@
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index b7c43ce11..bb680e8b1 100644
 --- a/Libraries/LibWebView/ViewImplementation.cpp
 +++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -3494,7 +3494,13 @@
-             visible_bitmap = m_backup_shared_image_buffer->bitmap_if_present();
-         }
+@@ -5559,8 +5559,11 @@ NonnullRefPtr<Core::Promise<LexicalPath>> ViewImplementation::take_screenshot(Sc
+         if (auto frame = m_backing_stores->displayed_frame(); frame.has_value() && frame->shared_image_buffer)
+             visible_bitmap = frame->shared_image_buffer->bitmap_if_present();
  #ifdef AK_OS_OHOS
--        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) visible_bitmap = nullptr;
+-        if (Ladybird::OHOS::LadybirdGpuImageSharingActive())
+-            visible_bitmap = nullptr;
 +        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) {
 +            visible_bitmap = ohos_visible_shared_bitmap();
-+            if (!visible_bitmap) {
-+                promise->reject(Error::from_string_literal("Shared visible screenshot is not available yet"));
-+                return promise;
-+            }
++            if (!visible_bitmap)
++                return Core::Promise<LexicalPath>::rejected(Error::from_string_literal("Shared visible screenshot is not available yet"));
 +        }
  #endif
-         if (visible_bitmap) {
-             if (auto result = save_screenshot(visible_bitmap.ptr()); result.is_error())
+         if (visible_bitmap)
+             return write_screenshot(visible_bitmap.ptr());
+diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
+index ce80da24d..4df7abd45 100644
 --- a/Libraries/LibWebView/ViewImplementation.h
 +++ b/Libraries/LibWebView/ViewImplementation.h
-@@ -537,6 +537,9 @@
-     virtual Web::Clipboard::SystemClipboardItem clipboard_item() const;
+@@ -846,6 +846,9 @@ protected:
      virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem);
  
+     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) { }
 +#ifdef AK_OS_OHOS
 +    virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const { return nullptr; }
 +#endif
-     virtual bool defer_backing_store_release(i32) { return false; }
-     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) { }
-     void release_backing_store(i32 bitmap_id);
+     // The view's remote layer was made, or made again. The ID is 0 when there is none, and frames arrive in backing
+     // stores instead.
+     virtual void did_create_remote_layer(Compositing::RemoteLayerHostHandle) { }
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index 1508e0c1e..df48d9851 100644
 --- a/UI/Qt/WebContentView.cpp
 +++ b/UI/Qt/WebContentView.cpp
-@@ -938,6 +938,13 @@
+@@ -1321,6 +1321,13 @@ RefPtr<Gfx::Bitmap const> WebContentView::cpu_bitmap_to_paint(Paintable const& p
  }
  #endif
  
@@ -40,16 +45,18 @@
 +}
 +#endif
 +
- Optional<QPixmap> WebContentView::tab_preview_pixmap(QSize const& maximum_size) const
+ // The page as the view currently shows it, in device pixels.
+ QImage WebContentView::visible_snapshot() const
  {
-     auto paintable = current_paintable();
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index 9c9e9c5d8..28304c9f1 100644
 --- a/UI/Qt/WebContentView.h
 +++ b/UI/Qt/WebContentView.h
-@@ -98,6 +98,7 @@
+@@ -153,6 +153,7 @@ public:
  
  #ifdef AK_OS_OHOS
      QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
 +    virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const override;
  #endif
  
- #if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+ #if !defined(LADYBIRD_QT_USE_RHI_WIDGET)

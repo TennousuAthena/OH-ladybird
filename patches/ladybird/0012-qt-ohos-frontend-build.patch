@@ -1,28 +1,35 @@
 diff --git a/UI/Qt/CMakeLists.txt b/UI/Qt/CMakeLists.txt
-index e3b636ee..cc4b5f59 100644
+index f26f17c72..31d902609 100644
 --- a/UI/Qt/CMakeLists.txt
 +++ b/UI/Qt/CMakeLists.txt
-@@ -4,7 +4,7 @@ set(CMAKE_AUTOUIC ON)
+@@ -2,7 +2,7 @@ set(CMAKE_AUTOMOC ON)
+ set(CMAKE_AUTORCC ON)
+ set(CMAKE_AUTOUIC ON)
  
- find_package(Qt6 6.10 REQUIRED COMPONENTS Core Widgets)
- 
--if (NOT APPLE)
-+if (NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
-     find_package(Qt6 6.10 REQUIRED COMPONENTS Positioning)
- endif()
- 
-@@ -20,7 +20,13 @@ if (LINUX AND NOT ANDROID)
+-if (LINUX AND NOT ANDROID)
++if (LINUX AND NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
+     find_package(PkgConfig REQUIRED)
      pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
+     # Without the Wayland client library, a tab dragged out of a window does not take a window along with it.
+@@ -96,7 +96,7 @@ if (TARGET Qt6::Positioning)
+     target_compile_definitions(ladybird_impl PUBLIC LADYBIRD_QT_HAVE_POSITIONING=1)
  endif()
  
--qt_add_executable(ladybird main.cpp)
+-if (LINUX AND NOT ANDROID)
++if (LINUX AND NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
+     target_sources(ladybird_impl PRIVATE DefaultBrowserLinux.cpp ExternalURLActivationToken.cpp ExternalURLHandler.cpp X11Window.cpp X11Window.h)
+     target_link_libraries(ladybird_impl PRIVATE LibThreading PkgConfig::GIO PkgConfig::XCB_ICCCM)
+     if (WAYLAND_CLIENT_FOUND)
+@@ -284,7 +284,11 @@ if (HAS_DIRECTX)
+     target_link_libraries(ladybird_impl PRIVATE Qt::GuiPrivate d3d11)
+ endif()
+ 
+-qt_add_executable(ladybird main.cpp ladybird.qrc)
 +if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
-+    # The OHOS integration owns the HAP and finalizes after adding its native
-+    # child libraries, resources and SDK/signing configuration.
-+    qt_add_executable(ladybird MANUAL_FINALIZATION main.cpp)
++    qt_add_executable(ladybird MANUAL_FINALIZATION main.cpp ladybird.qrc)
 +else()
-+    qt_add_executable(ladybird main.cpp)
++    qt_add_executable(ladybird main.cpp ladybird.qrc)
 +endif()
- target_sources(ladybird PRIVATE
-     Application.cpp
-     Autocomplete.cpp
+ target_link_libraries(ladybird PRIVATE ladybird_impl)
+ 
+ if (LINUX AND NOT BUILD_SHARED_LIBS AND NOT (ENABLE_ADDRESS_SANITIZER OR ENABLE_MEMORY_SANITIZER OR ENABLE_THREAD_SANITIZER OR ENABLE_UNDEFINED_SANITIZER))

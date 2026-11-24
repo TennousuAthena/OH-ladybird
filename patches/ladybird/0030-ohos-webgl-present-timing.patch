@@ -1,6 +1,8 @@
+diff --git a/Services/Compositor/OpenGLContext.cpp b/Services/Compositor/OpenGLContext.cpp
+index 4fa533691..d3eef4352 100644
 --- a/Services/Compositor/OpenGLContext.cpp
 +++ b/Services/Compositor/OpenGLContext.cpp
-@@ -21,6 +21,9 @@
+@@ -21,6 +21,9 @@ extern "C" {
  #include <EGL/eglext_angle.h>
  }
  
@@ -10,11 +12,10 @@
  #include <AK/HashMap.h>
  #include <AK/OwnPtr.h>
  #include <AK/String.h>
-@@ -82,6 +85,52 @@
-     } ext_procs;
+@@ -129,6 +132,52 @@ struct OpenGLContext::Impl {
  #endif
  };
-+
+ 
 +#if defined(AK_OS_OHOS) && defined(ENABLE_WEBGL)
 +static u64 performance_now_us()
 +{
@@ -60,10 +61,11 @@
 +}
 +
 +#endif
- 
++
  OpenGLContext::OpenGLContext(RefPtr<Gfx::SkiaBackendContext> skia_backend_context, Impl impl, WebGLVersion webgl_version, DrawingBufferOptions drawing_buffer_options)
      : m_skia_backend_context(move(skia_backend_context))
-@@ -696,6 +745,10 @@
+     , m_impl(make<Impl>(move(impl)))
+@@ -832,6 +881,10 @@ void OpenGLContext::flush_drawing_buffer()
  {
  #ifdef ENABLE_WEBGL
      make_current();
@@ -74,7 +76,7 @@
  
      // "Before the drawing buffer is presented for compositing the implementation shall ensure that all rendering operations have been flushed to the drawing buffer."
      // With Metal, glFlush flushes the command buffer, but without waiting for it to be scheduled or completed.
-@@ -713,9 +766,17 @@
+@@ -848,10 +901,18 @@ void OpenGLContext::flush_drawing_buffer()
      glFinish();
  #    endif
  
@@ -85,10 +87,11 @@
  #    if defined(ENABLE_WEBGL_CPU_PAINTING_SURFACE)
      if (m_impl->uses_cpu_painting_surface)
          copy_default_framebuffer_to_cpu_painting_surface();
-+#    endif
+ #    endif
 +#    if defined(AK_OS_OHOS)
 +    if (measure)
 +        record_present_timing(start_us, finished_us, performance_now_us(), m_size, m_impl->uses_cpu_painting_surface);
- #    endif
++#    endif
  #endif
  }
+ 

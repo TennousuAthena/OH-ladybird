@@ -1,14 +1,14 @@
 diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
-index fe67f629..b8530d01 100644
+index ce1c3d9d3..278813788 100644
 --- a/UI/Qt/BrowserWindow.cpp
 +++ b/UI/Qt/BrowserWindow.cpp
-@@ -394,6 +394,9 @@ void BrowserWindow::initialize_hamburger_menu()
+@@ -540,6 +540,9 @@ void BrowserWindow::initialize_ladybird_menu()
      auto& application = Application::the();
  
-     m_hamburger_menu = new QMenu(this);
+     m_ladybird_menu = new QMenu(this);
 +#ifdef AK_OS_OHOS
-+    m_hamburger_menu->setObjectName(QStringLiteral("OHOSBrowserMenu"));
++    m_ladybird_menu->setObjectName(QStringLiteral("OHOSBrowserMenu"));
 +#endif
-     QObject::connect(m_hamburger_menu, &QMenu::aboutToShow, this, &BrowserWindow::update_hamburger_zoom_label);
+     m_ladybird_menu->setObjectName("LadybirdMenu");
+     m_ladybird_menu->setMinimumWidth(LADYBIRD_MENU_WIDTH);
  
-     m_hamburger_menu->addAction(application.new_tab_action());

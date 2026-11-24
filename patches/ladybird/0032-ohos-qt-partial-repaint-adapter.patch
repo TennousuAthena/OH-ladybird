@@ -1,19 +1,19 @@
 diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
-index 171b6783..99ae38c3 100644
+index 654b38303..cc74bd916 100644
 --- a/UI/Qt/WebContentView.cpp
 +++ b/UI/Qt/WebContentView.cpp
-@@ -161,7 +161,9 @@ WebContentView::WebContentView(QWidget* window, Optional<WebView::CanonicalTrave
-     initialize_tab(Web::HTML::VisibilityState::Hidden, traversable);
+@@ -313,7 +313,9 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
  
-     on_ready_to_paint = [this]() {
+         // Nothing of the page shows while an overlay covers it, which repaints the page once it goes away.
+         if (!is_page_covered_by_overlay()) {
 -#ifdef LADYBIRD_QT_USE_RHI_WIDGET
 +#ifdef AK_OS_OHOS
-+        m_ohos_repaint.schedule_frame(*this, m_device_pixel_ratio);
++            m_ohos_repaint.schedule_frame(*this, device_pixel_ratio());
 +#elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
-         schedule_frame_damage_repaint();
+             schedule_frame_damage_repaint();
  #else
-         schedule_repaint();
-@@ -835,6 +837,9 @@ Optional<WebContentView::Paintable> WebContentView::current_paintable() const
+             schedule_repaint();
+@@ -1152,6 +1154,9 @@ Optional<WebContentView::Paintable> WebContentView::current_paintable() const
  
  void WebContentView::schedule_repaint()
  {
@@ -21,9 +21,9 @@ index 171b6783..99ae38c3 100644
 +    m_ohos_repaint.request_full_repaint();
 +#endif
  #if defined(LADYBIRD_QT_USE_VULKAN_WINDOW)
-     schedule_vulkan_window_update();
- #elif defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
-@@ -871,7 +876,9 @@ void WebContentView::schedule_frame_damage_repaint()
+ #    ifdef LADYBIRD_HAS_WAYLAND_GPU_QUERY
+     release_retired_backing_stores_no_longer_painted();
+@@ -1196,7 +1201,9 @@ void WebContentView::schedule_frame_damage_repaint()
  
  void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage_rect)
  {
@@ -34,22 +34,28 @@ index 171b6783..99ae38c3 100644
      if (m_has_pending_frame_damage)
          m_pending_frame_damage.unite(damage_rect);
      else
-@@ -883,8 +890,13 @@ void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage
+@@ -1208,7 +1215,7 @@ void WebContentView::did_accept_presented_backing_store(i32, Gfx::IntRect damage
  }
  
  #if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
 -void WebContentView::paintEvent(QPaintEvent*)
 +void WebContentView::paintEvent(QPaintEvent* event)
  {
+ #    ifdef LADYBIRD_HAS_WAYLAND_GPU_QUERY
+     // NB: Qt commits the browser window right after it paints it, which shows what the page surface committed while
+@@ -1222,6 +1229,11 @@ void WebContentView::paintEvent(QPaintEvent*)
+     }
+ #    endif
+ 
 +#ifdef AK_OS_OHOS
 +    auto observation = m_ohos_repaint.observe_paint(*this, *event);
 +#else
 +    (void)event;
 +#endif
      QPainter painter(this);
-     painter.scale(1 / m_device_pixel_ratio, 1 / m_device_pixel_ratio);
+     painter.scale(1 / device_pixel_ratio(), 1 / device_pixel_ratio());
  
-@@ -1245,6 +1257,9 @@ void WebContentView::show_crash_report_review(CrashScreen screen)
+@@ -1940,6 +1952,9 @@ void WebContentView::show_crash_report_review()
  void WebContentView::resizeEvent(QResizeEvent* event)
  {
      WebContentViewBase::resizeEvent(event);
@@ -58,10 +64,10 @@ index 171b6783..99ae38c3 100644
 +#endif
  #ifdef LADYBIRD_QT_USE_IOSURFACE_LAYER
      update_iosurface_layer_frame();
- #endif
-@@ -1291,6 +1306,9 @@ void WebContentView::set_device_pixel_ratio(double device_pixel_ratio)
+     synchronize_resize_with_remote_layer();
+@@ -1994,6 +2009,9 @@ void WebContentView::set_device_pixel_ratio(double device_pixel_ratio)
  {
-     m_device_pixel_ratio = device_pixel_ratio;
+     set_device_pixel_ratio_and_viewport(device_pixel_ratio, viewport_size());
      update_viewport_size();
 +#ifdef AK_OS_OHOS
 +    schedule_repaint();
@@ -70,12 +76,12 @@ index 171b6783..99ae38c3 100644
      present_current_paintable_as_layer_contents();
  #endif
 diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
-index 0380768c..69321ade 100644
+index b32851c71..e7519cf33 100644
 --- a/UI/Qt/WebContentView.h
 +++ b/UI/Qt/WebContentView.h
-@@ -28,6 +28,10 @@
- #include <QUrl>
+@@ -41,6 +41,10 @@
  #include <QVariant>
+ #include <memory>
  
 +#ifdef AK_OS_OHOS
 +#    include <OhosRepaintAdapter.h>
@@ -84,9 +90,9 @@ index 0380768c..69321ade 100644
  #ifdef AK_OS_MACOS
  #    define LADYBIRD_QT_USE_IOSURFACE_LAYER 1
  #elif defined(USE_DIRECTX)
-@@ -82,12 +86,19 @@ class WebContentView final
-     : public WebContentViewBase
-     , public WebView::ViewImplementation {
+@@ -126,6 +130,9 @@ class WebContentView final
+ #endif
+ {
      Q_OBJECT
 +#ifdef AK_OS_OHOS
 +    Q_PROPERTY(QVariantMap ohosPaintMetrics READ ohos_paint_metrics)
@@ -94,19 +100,20 @@ index 0380768c..69321ade 100644
  public:
      AK_ALLOC_WITH_KMALLOC;
  
-     WebContentView(QWidget* window, Optional<WebView::CanonicalTraversable&> traversable = {}, WebContentViewInitialState initial_state = {});
-     virtual ~WebContentView() override;
+@@ -143,6 +150,10 @@ public:
+     bool show_image_over_page(QImage const&, QPoint position);
+     void hide_image_over_page();
  
 +#ifdef AK_OS_OHOS
 +    QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
 +#endif
 +
- #if !defined(LADYBIRD_QT_USE_RHI_WIDGET) && !defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
+ #if !defined(LADYBIRD_QT_USE_RHI_WIDGET)
      virtual void paintEvent(QPaintEvent*) override;
  #endif
-@@ -167,6 +178,9 @@ private:
+@@ -259,6 +270,9 @@ private:
+     void update_viewport_size();
      void update_cursor(Gfx::Cursor cursor);
-     void apply_web_content_cursor(QCursor const&);
      void schedule_repaint();
 +#ifdef AK_OS_OHOS
 +    OHLadybird::OhosRepaintAdapter m_ohos_repaint;

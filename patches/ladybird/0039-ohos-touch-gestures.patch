@@ -1,8 +1,8 @@
 diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
-index efd26b66..e2b1ecc3 100644
+index df48d9851..472f81782 100644
 --- a/UI/Qt/WebContentView.cpp
 +++ b/UI/Qt/WebContentView.cpp
-@@ -50,6 +50,11 @@
+@@ -75,6 +75,11 @@
  #include <QMimeData>
  #include <QMouseEvent>
  #include <QNativeGestureEvent>
@@ -14,7 +14,7 @@ index efd26b66..e2b1ecc3 100644
  #include <QPaintEvent>
  #include <QPainter>
  #include <QPainterPath>
-@@ -116,6 +121,13 @@ WebContentView::WebContentView(QWidget* window, Optional<WebView::CanonicalTrave
+@@ -169,6 +174,13 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
      setMouseTracking(true);
      setAcceptDrops(true);
  
@@ -28,7 +28,7 @@ index efd26b66..e2b1ecc3 100644
      setFocusPolicy(Qt::FocusPolicy::StrongFocus);
  
  #ifdef LADYBIRD_QT_USE_VULKAN_WINDOW
-@@ -1416,6 +1428,14 @@ void WebContentView::showEvent(QShowEvent* event)
+@@ -2140,6 +2152,14 @@ void WebContentView::deregister_accessibility_interfaces()
  
  void WebContentView::hideEvent(QHideEvent* event)
  {
@@ -42,8 +42,8 @@ index efd26b66..e2b1ecc3 100644
 +#endif
      WebContentViewBase::hideEvent(event);
      set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
- 
-@@ -1652,6 +1672,10 @@ bool WebContentView::event(QEvent* event)
+ #ifdef LADYBIRD_HAS_WAYLAND_GPU_QUERY
+@@ -2652,6 +2672,10 @@ bool WebContentView::event(QEvent* event)
          keyReleaseEvent(static_cast<QKeyEvent*>(event));
          return true;
      }
@@ -51,12 +51,12 @@ index efd26b66..e2b1ecc3 100644
 +    if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchUpdate || event->type() == QEvent::TouchEnd || event->type() == QEvent::TouchCancel)
 +        return handle_ohos_touch_event(*static_cast<QTouchEvent*>(event));
 +#endif
-     if (event->type() == QEvent::NativeGesture) {
-         auto const& native_gesture_event = *static_cast<QNativeGestureEvent const*>(event);
-         if (native_gesture_event.gestureType() == Qt::ZoomNativeGesture) {
-@@ -1780,6 +1804,180 @@ bool WebContentView::handle_vulkan_window_event(QEvent* event)
+     if (event->type() == QEvent::NativeGesture && handle_native_gesture_event(*static_cast<QNativeGestureEvent const*>(event)))
+         return true;
+ 
+@@ -2726,6 +2750,184 @@ bool WebContentView::handle_native_gesture_event(QNativeGestureEvent const& even
+     }
  }
- #endif
  
 +#ifdef AK_OS_OHOS
 +static u64 ohos_touch_clock_ms()
@@ -91,6 +91,8 @@ index efd26b66..e2b1ecc3 100644
 +    }
 +
 +    ++m_ohos_touch_stats.touch_frames;
++    if (event.type() == QEvent::TouchBegin || event.type() == QEvent::TouchCancel || event.type() == QEvent::TouchEnd)
++        m_ohos_touch_pinch_active = false;
 +    std::vector<Ladybird::OHOS::GestureAction> actions;
 +
 +    if (event.type() == QEvent::TouchCancel) {
@@ -188,7 +190,9 @@ index efd26b66..e2b1ecc3 100644
 +        case Type::PinchUpdate: {
 +            ++m_ohos_touch_stats.pinch_updates;
 +            Web::PinchEvent pinch_event;
-+            pinch_event.position = { position.x() * m_device_pixel_ratio, position.y() * m_device_pixel_ratio };
++            pinch_event.position = { position.x() * device_pixel_ratio(), position.y() * device_pixel_ratio() };
++            pinch_event.continues_gesture = m_ohos_touch_pinch_active;
++            m_ohos_touch_pinch_active = true;
 +            pinch_event.modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
 +            pinch_event.scale_delta = action.scale_delta;
 +            enqueue_input_event(AK::move(pinch_event));
@@ -223,23 +227,23 @@ index efd26b66..e2b1ecc3 100644
 +
 +void WebContentView::enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase phase)
 +{
-+    Web::DevicePixelPoint device_position = { position.x() * m_device_pixel_ratio, position.y() * m_device_pixel_ratio };
++    Web::DevicePixelPoint device_position = { position.x() * device_pixel_ratio(), position.y() * device_pixel_ratio() };
 +    auto const global_position = mapToGlobal(position);
-+    auto const screen_position = Gfx::IntPoint { global_position.x() * m_device_pixel_ratio, global_position.y() * m_device_pixel_ratio };
++    auto const screen_position = Gfx::IntPoint { global_position.x() * device_pixel_ratio(), global_position.y() * device_pixel_ratio() };
 +    auto const modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
 +
-+    enqueue_input_event(Web::MouseEvent { Web::MouseEvent::Type::MouseWheel, device_position, screen_position.to_type<Web::DevicePixels>(), Web::UIEvents::MouseButton::None, Web::UIEvents::MouseButton::None, modifiers, delta_x, delta_y, Web::WheelDeltaPrecision::Precise, phase, m_click_count, nullptr });
++    enqueue_input_event(Web::MouseEvent { Web::MouseEvent::Type::MouseWheel, device_position, screen_position.to_type<Web::DevicePixels>(), Web::UIEvents::MouseButton::None, Web::UIEvents::MouseButton::None, modifiers, delta_x, delta_y, 0, 0, Web::WheelDeltaPrecision::Precise, phase, m_click_count, nullptr });
 +}
 +#endif
 +
- void WebContentView::enqueue_native_event(Web::MouseEvent::Type type, QSinglePointEvent const& event)
+ void WebContentView::enqueue_native_event(Web::MouseEvent::Type type, QSinglePointEvent const& event, Optional<Web::ScrollGesturePhase> scroll_gesture_phase_the_platform_reports)
  {
-     Web::DevicePixelPoint position = { event.position().x() * m_device_pixel_ratio, event.position().y() * m_device_pixel_ratio };
+     Web::DevicePixelPoint position = { event.position().x() * device_pixel_ratio(), event.position().y() * device_pixel_ratio() };
 diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
-index f04d032a..3e997412 100644
+index 28304c9f1..aa4c513e0 100644
 --- a/UI/Qt/WebContentView.h
 +++ b/UI/Qt/WebContentView.h
-@@ -31,6 +31,8 @@
+@@ -44,6 +44,8 @@
  #ifdef AK_OS_OHOS
  #    include <OhosRepaintAdapter.h>
  #    include <OhosSharedImageConsumer.h>
@@ -248,7 +252,7 @@ index f04d032a..3e997412 100644
  #endif
  
  #ifdef AK_OS_MACOS
-@@ -89,6 +91,7 @@ class WebContentView final
+@@ -133,6 +135,7 @@ class WebContentView final
      Q_OBJECT
  #ifdef AK_OS_OHOS
      Q_PROPERTY(QVariantMap ohosPaintMetrics READ ohos_paint_metrics)
@@ -256,7 +260,7 @@ index f04d032a..3e997412 100644
  #endif
  public:
      AK_ALLOC_WITH_KMALLOC;
-@@ -98,6 +101,7 @@ public:
+@@ -153,6 +156,7 @@ public:
  
  #ifdef AK_OS_OHOS
      QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
@@ -264,7 +268,7 @@ index f04d032a..3e997412 100644
      virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const override;
  #endif
  
-@@ -183,6 +187,30 @@ private:
+@@ -275,6 +279,31 @@ private:
  #ifdef AK_OS_OHOS
      OHLadybird::OhosRepaintAdapter m_ohos_repaint;
      Ladybird::OHOS::OhosSharedImageConsumer m_ohos_shared_image;
@@ -292,6 +296,7 @@ index f04d032a..3e997412 100644
 +    Ladybird::OHOS::TouchGestureRecognizer m_ohos_touch;
 +    QTimer m_ohos_touch_timer;
 +    OhosTouchStats m_ohos_touch_stats;
++    bool m_ohos_touch_pinch_active { false };
  #endif
  #ifdef LADYBIRD_QT_USE_RHI_WIDGET
      void schedule_frame_damage_repaint();

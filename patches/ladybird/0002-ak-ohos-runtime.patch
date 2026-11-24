@@ -1,17 +1,17 @@
 diff --git a/AK/Random.cpp b/AK/Random.cpp
-index 1a9c352b..9835174a 100644
+index 407749100..56150c1ec 100644
 --- a/AK/Random.cpp
 +++ b/AK/Random.cpp
-@@ -12,7 +12,7 @@
- #include <AK/UFixedBigInt.h>
- #include <AK/UFixedBigIntDivision.h>
+@@ -10,7 +10,7 @@
+ #include <AK/Random.h>
+ #include <AK/String.h>
  
 -#if defined(AK_OS_LINUX)
 +#if defined(AK_OS_LINUX) || defined(AK_OS_OHOS)
  #    include <sys/random.h>
  #endif
  
-@@ -27,14 +27,16 @@ static inline ErrorOr<void> csprng(void* const buf, size_t size)
+@@ -25,14 +25,16 @@ static inline ErrorOr<void> csprng(void* const buf, size_t size)
  #if defined(AK_OS_SERENITY) || defined(AK_OS_ANDROID) || defined(AK_OS_BSD_GENERIC) || defined(AK_OS_HAIKU) || AK_LIBC_GLIBC_PREREQ(2, 36)
      // This target also covers MacOS and iOS and they both seem to support arc4random_buf
      arc4random_buf(buf, size);
@@ -31,7 +31,7 @@ index 1a9c352b..9835174a 100644
          // If ret > 0 then ret indicates how much was copied
          if (ret > 0) [[likely]] {
 diff --git a/AK/StackInfo.cpp b/AK/StackInfo.cpp
-index b4324cb7..11bc2afd 100644
+index ff868b229..988c52627 100644
 --- a/AK/StackInfo.cpp
 +++ b/AK/StackInfo.cpp
 @@ -12,7 +12,7 @@
@@ -43,7 +43,7 @@ index b4324cb7..11bc2afd 100644
  #    include <pthread.h>
  #    include <sys/resource.h>
  #elif defined(AK_OS_FREEBSD) || defined(AK_OS_OPENBSD)
-@@ -33,12 +33,12 @@ StackInfo::StackInfo()
+@@ -46,12 +46,12 @@ StackInfo::StackInfo()
          perror("get_stack_bounds");
          VERIFY_NOT_REACHED();
      }
@@ -58,7 +58,7 @@ index b4324cb7..11bc2afd 100644
      if ((rc = pthread_getattr_np(pthread_self(), &attr)) != 0) {
          fprintf(stderr, "pthread_getattr_np: %s\n", strerror(rc));
          VERIFY_NOT_REACHED();
-@@ -102,7 +102,7 @@ StackInfo::StackInfo()
+@@ -120,7 +120,7 @@ StackInfo::StackInfo()
  
      m_top = m_base + m_size;
  
@@ -68,7 +68,7 @@ index b4324cb7..11bc2afd 100644
      if (getpid() == static_cast<pid_t>(gettid())) {
          rlimit limit;
 diff --git a/AK/ThreadID.cpp b/AK/ThreadID.cpp
-index 505594cd..1adc01de 100644
+index 505594cd9..1adc01de9 100644
 --- a/AK/ThreadID.cpp
 +++ b/AK/ThreadID.cpp
 @@ -20,7 +20,7 @@ namespace AK {

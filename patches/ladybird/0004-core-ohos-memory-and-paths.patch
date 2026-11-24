@@ -1,10 +1,18 @@
 diff --git a/Libraries/LibCore/AnonymousBuffer.cpp b/Libraries/LibCore/AnonymousBuffer.cpp
-index 4e423bea..31bc8eb7 100644
+index 5a62a3427..a096d6635 100644
 --- a/Libraries/LibCore/AnonymousBuffer.cpp
 +++ b/Libraries/LibCore/AnonymousBuffer.cpp
-@@ -110,8 +110,28 @@ ErrorOr<void> AnonymousBuffer::validate_backing_size() const
+@@ -107,15 +107,35 @@ ErrorOr<void> AnonymousBuffer::validate_backing_size() const
      if (!is_valid())
          return Error::from_string_literal("Cannot validate the backing store of an invalid anonymous buffer");
+ 
+-#if defined(AK_OS_LINUX)
++#if defined(AK_OS_LINUX) || defined(AK_OS_OHOS)
+     // Sealed first, or the holder could shrink it after the check.
+     auto seals = TRY(Core::System::fcntl(fd(), F_GET_SEALS, static_cast<uintptr_t>(0)));
+     if (!(seals & F_SEAL_SHRINK))
+         TRY(Core::System::fcntl(fd(), F_ADD_SEALS, F_SEAL_SHRINK));
+ #endif
  
 -    auto file_status = TRY(Core::System::fstat(fd()));
 -    if (file_status.st_size < 0 || static_cast<u64>(file_status.st_size) < size())
@@ -34,7 +42,7 @@ index 4e423bea..31bc8eb7 100644
      return {};
  }
 diff --git a/Libraries/LibCore/Environment.cpp b/Libraries/LibCore/Environment.cpp
-index 38971f21..d2a4cb79 100644
+index 38971f21d..d2a4cb797 100644
 --- a/Libraries/LibCore/Environment.cpp
 +++ b/Libraries/LibCore/Environment.cpp
 @@ -10,6 +10,11 @@
@@ -68,33 +76,11 @@ index 38971f21..d2a4cb79 100644
      char* result;
      if (secure == SecureOnly::Yes) {
          result = ::secure_getenv(builder.string_view().characters_without_null_termination());
-diff --git a/Libraries/LibCore/Futex.cpp b/Libraries/LibCore/Futex.cpp
-index d39197d7..4a526491 100644
---- a/Libraries/LibCore/Futex.cpp
-+++ b/Libraries/LibCore/Futex.cpp
-@@ -16,7 +16,7 @@
- #if defined(AK_OS_MACOS)
- #    include <os/os_sync_wait_on_address.h>
- #    include <unistd.h>
--#elif defined(AK_OS_LINUX)
-+#elif defined(AK_OS_OHOS) || defined(AK_OS_LINUX)
- #    include <linux/futex.h>
- #    include <sys/syscall.h>
- #    include <time.h>
-@@ -164,7 +164,7 @@ size_t atomic_notify(void* address, size_t size, size_t max_count)
-     return 0;
- }
- 
--#elif defined(AK_OS_LINUX)
-+#elif defined(AK_OS_OHOS) || defined(AK_OS_LINUX)
- 
- AtomicWaitResult atomic_wait(void* address, u64 expected, size_t size, Optional<AK::Duration> timeout)
- {
 diff --git a/Libraries/LibCore/StandardPaths.cpp b/Libraries/LibCore/StandardPaths.cpp
-index 9b6c68c5..fbeeba93 100644
+index 0a295e4d8..95508ef19 100644
 --- a/Libraries/LibCore/StandardPaths.cpp
 +++ b/Libraries/LibCore/StandardPaths.cpp
-@@ -15,6 +15,9 @@
+@@ -16,6 +16,9 @@
  #include <LibCore/StandardPaths.h>
  #include <LibCore/System.h>
  #include <stdlib.h>
@@ -104,7 +90,7 @@ index 9b6c68c5..fbeeba93 100644
  
  #if !defined(AK_OS_WINDOWS)
  #    include <pwd.h>
-@@ -23,6 +26,18 @@
+@@ -24,6 +27,18 @@
  
  namespace Core {
  
@@ -123,7 +109,7 @@ index 9b6c68c5..fbeeba93 100644
  static Optional<StringView> get_environment_if_not_empty(StringView name)
  {
      auto maybe_value = Core::Environment::get(name);
-@@ -33,6 +48,9 @@ static Optional<StringView> get_environment_if_not_empty(StringView name)
+@@ -99,6 +114,9 @@ static Optional<ByteString> user_directory_from_user_dirs_file(StringView name)
  
  ByteString StandardPaths::home_directory()
  {
@@ -133,7 +119,7 @@ index 9b6c68c5..fbeeba93 100644
  #if defined(AK_OS_WINDOWS)
      ByteString path = getenv("USERPROFILE");
  #else
-@@ -130,6 +148,9 @@ ByteString StandardPaths::videos_directory()
+@@ -208,6 +226,9 @@ ByteString StandardPaths::videos_directory()
  
  ByteString StandardPaths::cache_directory()
  {
@@ -143,7 +129,7 @@ index 9b6c68c5..fbeeba93 100644
  #if defined(AK_OS_WINDOWS) || defined(AK_OS_HAIKU)
      return user_data_directory();
  #else
-@@ -151,6 +172,9 @@ ByteString StandardPaths::cache_directory()
+@@ -229,6 +250,9 @@ ByteString StandardPaths::cache_directory()
  
  ByteString StandardPaths::config_directory()
  {
@@ -153,7 +139,7 @@ index 9b6c68c5..fbeeba93 100644
      StringBuilder builder;
  #ifdef AK_OS_WINDOWS
      if (auto appdata = get_environment_if_not_empty("APPDATA"sv); appdata.has_value())
-@@ -175,6 +199,9 @@ ByteString StandardPaths::config_directory()
+@@ -253,6 +277,9 @@ ByteString StandardPaths::config_directory()
  
  ByteString StandardPaths::user_data_directory()
  {
@@ -163,7 +149,7 @@ index 9b6c68c5..fbeeba93 100644
  #ifdef AK_OS_WINDOWS
      return ByteString::formatted("{}/Ladybird"sv, getenv("LOCALAPPDATA"));
  #endif
-@@ -198,6 +225,9 @@ ByteString StandardPaths::user_data_directory()
+@@ -276,6 +303,9 @@ ByteString StandardPaths::user_data_directory()
  
  Vector<ByteString> StandardPaths::system_data_directories()
  {
@@ -173,7 +159,7 @@ index 9b6c68c5..fbeeba93 100644
  #ifdef AK_OS_WINDOWS
      dbgln("Core::StandardPaths::system_data_directories() is not implemented");
      VERIFY_NOT_REACHED();
-@@ -219,7 +249,19 @@ ErrorOr<ByteString> StandardPaths::runtime_directory()
+@@ -297,7 +327,19 @@ ErrorOr<ByteString> StandardPaths::runtime_directory()
  
      StringBuilder builder;
  
@@ -194,7 +180,7 @@ index 9b6c68c5..fbeeba93 100644
      builder.append(home_directory());
      builder.append("/Library/Application Support"sv);
  #elif defined(AK_OS_HAIKU)
-@@ -249,6 +291,9 @@ ErrorOr<ByteString> StandardPaths::runtime_directory()
+@@ -327,6 +369,9 @@ ErrorOr<ByteString> StandardPaths::runtime_directory()
  
  ByteString StandardPaths::tempfile_directory()
  {
@@ -205,10 +191,10 @@ index 9b6c68c5..fbeeba93 100644
      return getenv("TEMP");
  #else
 diff --git a/Libraries/LibCore/System.cpp b/Libraries/LibCore/System.cpp
-index 878ef9f8..4249a9e2 100644
+index f85dd0cf3..342408072 100644
 --- a/Libraries/LibCore/System.cpp
 +++ b/Libraries/LibCore/System.cpp
-@@ -226,7 +226,7 @@ ErrorOr<void> release_address_space(void* address, size_t size)
+@@ -258,7 +258,7 @@ ErrorOr<void> release_address_space(void* address, size_t size)
  ErrorOr<int> anon_create([[maybe_unused]] size_t size, [[maybe_unused]] int options, [[maybe_unused]] AllowSealing allow_sealing)
  {
      int fd = -1;
@@ -217,16 +203,21 @@ index 878ef9f8..4249a9e2 100644
      auto linux_options = ((options & O_CLOEXEC) > 0) ? MFD_CLOEXEC : 0;
  #    ifdef MFD_ALLOW_SEALING
      if (allow_sealing == AllowSealing::Yes)
-@@ -277,7 +277,7 @@ ErrorOr<int> anon_create([[maybe_unused]] size_t size, [[maybe_unused]] int opti
-     //        accepted, but the fd stays resizable (ftruncate remains possible). SAB backing relies on this seal to stop
-     //        a transferred fd from being shrunk under a peer. POSIX shared memory has no equivalent seal — so a macOS
-     //        equivalent would require implementing backing of the block with a Mach memory entry instead of an shm fd.
+@@ -305,11 +305,11 @@ ErrorOr<int> anon_create([[maybe_unused]] size_t size, [[maybe_unused]] int opti
+         return Error::from_errno(saved_errno);
+     }
+ 
+-    // FIXME: Sealing is enforced only on Linux, via the memfd F_SEAL_* seals below. macOS needs no seal, because it
++    // Linux and OHOS enforce sealing via memfd. macOS needs no seal, because it
+     //        allows only one successful ftruncate() per POSIX shared memory object. On other platforms, the flag is
+     //        accepted, but the fd stays resizable. SAB backing relies on this seal to stop a transferred fd from being
+     //        shrunk under a peer.
 -#if defined(AK_OS_LINUX)
 +#if defined(AK_OS_OHOS) || defined(AK_OS_LINUX)
      // Seal a fixed-size shared fd against resizing: A peer process holding the transferred fd must not be able to
      // ftruncate it smaller, and SIGBUS siblings that touch the now-missing pages. Writes stay allowed on purpose (no
      // F_SEAL_WRITE); the shared memory must remain writable. F_SEAL_SEAL is deliberately NOT set: it would block any
-@@ -890,6 +890,10 @@ ErrorOr<ByteString> current_executable_path()
+@@ -938,6 +938,10 @@ ErrorOr<ByteString> current_executable_path()
      if (sizeof(info.name) > sizeof(path))
          return Error::from_errno(ENAMETOOLONG);
      strlcpy(path, info.name, sizeof(path) - 1);

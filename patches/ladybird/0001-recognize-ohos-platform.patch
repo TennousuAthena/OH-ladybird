@@ -1,7 +1,8 @@
 diff --git a/AK/Platform.h b/AK/Platform.h
+index 1e740de9e..b4d59eab5 100644
 --- a/AK/Platform.h
 +++ b/AK/Platform.h
-@@ -91,7 +91,9 @@
+@@ -83,7 +83,9 @@
  #    define AK_OS_SERENITY
  #endif
  

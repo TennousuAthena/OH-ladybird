@@ -100,7 +100,7 @@ def main():
               "signature": "PASS", "profileType": "debug", "staticChecks": "PASS",
               "sharedLibraryCount": len(native["libraries"]), "nativeRuntime": "PASS",
               "scope": args.scope, "gateB": "PENDING", "bundleName": runtime["bundleName"],
-              "sdkVersion": "26.0.0", "ladybirdRevision": "921bc80b58a0d0e016c4311480280122233f4cb8",
+              "sdkVersion": "26.0.0", "ladybirdRevision": json.loads((ROOT / "probes/core/dependencies.json").read_text())["ladybirdRevision"],
               "rustVersion": re.search(r'^channel = "([^"]+)"$', (Path(__file__).resolve().parents[1] / "rust-toolchain.toml").read_text(), re.M).group(1), "icuVersion": "78.3",
               "capturedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "resources": resource_record,

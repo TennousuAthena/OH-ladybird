@@ -1,44 +1,41 @@
-diff --git a/Libraries/LibGC/HeapRegion.h b/Libraries/LibGC/HeapRegion.h
-index 22dfb5e9..e59ea7a7 100644
---- a/Libraries/LibGC/HeapRegion.h
-+++ b/Libraries/LibGC/HeapRegion.h
-@@ -13,7 +13,11 @@
- 
- namespace GC {
- 
--#if AK_IS_ARCH_RISCV64()
-+#if defined(AK_OS_OHOS) && AK_IS_ARCH_AARCH64()
-+// The HAP also reserves a primitive-storage cage. Keep enough contiguous
-+// address space for both cages and the temporary region used for alignment.
-+static constexpr size_t HEAP_REGION_SIZE = 64ull * GiB;
-+#elif AK_IS_ARCH_RISCV64()
- // Sv39 provides 256 GiB of user virtual address space after splitting the
- // address space between userspace and the kernel. Keep room for the second
- // region-sized reservation used to align the cage base.
 diff --git a/Libraries/LibGC/PrimitiveStorage.h b/Libraries/LibGC/PrimitiveStorage.h
-index e7da4bb7..a1a6e281 100644
+index c14d6cfc8..a99191968 100644
 --- a/Libraries/LibGC/PrimitiveStorage.h
 +++ b/Libraries/LibGC/PrimitiveStorage.h
-@@ -10,6 +10,7 @@
- #include <AK/Error.h>
+@@ -11,6 +11,7 @@
+ #include <AK/Mutex.h>
  #include <AK/Noncopyable.h>
  #include <AK/Optional.h>
 +#include <AK/Platform.h>
  #include <AK/StdLibExtras.h>
  #include <AK/Types.h>
  #include <AK/Vector.h>
-@@ -30,7 +31,14 @@ public:
+@@ -31,7 +32,11 @@ public:
          Yes,
      };
  
 +#if defined(AK_OS_OHOS) && AK_IS_ARCH_AARCH64()
-+    // OHOS AArch64 may expose only 39 bits of user virtual address space.
-+    // Match the bounded GC heap region while preserving the power-of-two
-+    // offset mask and the inaccessible trailing guard page.
 +    static constexpr size_t default_cage_size = 64ull * GiB;
 +#else
      static constexpr size_t default_cage_size = 4ull * TiB;
 +#endif
      static_assert(is_power_of_two(default_cage_size));
      static constexpr size_t cage_offset_mask = default_cage_size - 1;
-     static constexpr size_t invalid_offset = NumericLimits<size_t>::max();
+     // NB: JIT code accesses typed array elements at a masked offset plus a
+diff --git a/Libraries/LibJS/Rust/build.rs b/Libraries/LibJS/Rust/build.rs
+index e9cd2b73f..6118daf5e 100644
+--- a/Libraries/LibJS/Rust/build.rs
++++ b/Libraries/LibJS/Rust/build.rs
+@@ -123,7 +123,11 @@ fn main() {
+     let configuration = layout_table::LayoutConfiguration {
+         heap_region_offset_mask: HEAP_REGION_SIZE - 1,
+         // Mirrors GC::PrimitiveStorage::default_cage_size.
+-        primitive_storage_cage_offset_mask: 4 * TIB - 1,
++        primitive_storage_cage_offset_mask: if env::var("TARGET").as_deref() == Ok("aarch64-unknown-linux-ohos") {
++            64 * GIB - 1
++        } else {
++            4 * TIB - 1
++        },
+         // Instrumented frames need more room before the stack is considered exhausted.
+         vm_stack_space_limit: if address_sanitizer { 96 * KIB } else { 32 * KIB },
+     };

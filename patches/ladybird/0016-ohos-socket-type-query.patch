@@ -1,6 +1,8 @@
+diff --git a/Libraries/LibCore/System.cpp b/Libraries/LibCore/System.cpp
+index 342408072..bfcde6329 100644
 --- a/Libraries/LibCore/System.cpp
 +++ b/Libraries/LibCore/System.cpp
-@@ -931,8 +931,16 @@
+@@ -979,8 +979,16 @@ int getpid()
  
  bool is_socket(int fd)
  {

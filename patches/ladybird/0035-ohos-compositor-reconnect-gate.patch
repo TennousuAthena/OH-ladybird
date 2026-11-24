@@ -1,7 +1,8 @@
 diff --git a/Libraries/LibWeb/Compositor/CompositorConnection.cpp b/Libraries/LibWeb/Compositor/CompositorConnection.cpp
+index d5c39287b..2f7a4e27f 100644
 --- a/Libraries/LibWeb/Compositor/CompositorConnection.cpp
 +++ b/Libraries/LibWeb/Compositor/CompositorConnection.cpp
-@@ -667,6 +667,10 @@
+@@ -888,6 +888,10 @@ void CompositorConnection::did_lose_compositor()
  
  bool CompositorConnection::can_send_message_to_compositor() const
  {
@@ -13,55 +14,64 @@ diff --git a/Libraries/LibWeb/Compositor/CompositorConnection.cpp b/Libraries/Li
  }
  
 diff --git a/Libraries/LibWeb/Compositor/CompositorConnection.h b/Libraries/LibWeb/Compositor/CompositorConnection.h
+index 15dfba61a..20c09a268 100644
 --- a/Libraries/LibWeb/Compositor/CompositorConnection.h
 +++ b/Libraries/LibWeb/Compositor/CompositorConnection.h
-@@ -41,6 +41,10 @@
+@@ -54,6 +54,10 @@ class WEB_API CompositorConnection final
  
  public:
      explicit CompositorConnection(NonnullOwnPtr<IPC::Transport>);
-+
 +#ifdef AK_OS_OHOS
 +    void set_reconnect_pending(bool pending) { m_reconnect_pending = pending; }
++    bool reconnect_pending() const { return m_reconnect_pending; }
 +#endif
+     virtual ~CompositorConnection() override;
  
      void set_parent_context(Web::CompositorContextId, Optional<Web::CompositorContextId>);
-     void stop_presenting_to_client(Web::CompositorContextId);
-@@ -115,6 +119,9 @@
-     HashMap<Web::CompositorContextId, Compositing::PendingAsyncScrollUpdates> m_pending_async_scroll_updates;
-     u64 m_next_screenshot_request_id { 1 };
+@@ -160,6 +164,9 @@ private:
+     u64 m_serial { 0 };
+     u64 m_next_video_sink_up_to_date_token { 1 };
      bool m_has_lost_compositor { false };
 +#ifdef AK_OS_OHOS
 +    bool m_reconnect_pending { false };
 +#endif
      // The media server whose presentation channel the Compositor holds; a replacement server needs a new channel.
      Optional<u64> m_video_presentation_channel_media_client_generation;
- };
+     Optional<u64> m_image_decoder_channel_client_generation;
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
+index 976aaa02c..be47fe8d9 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
-@@ -506,7 +506,15 @@
- void ConnectionFromClient::connect_to_compositor_process(IPC::TransportHandle handle)
+@@ -523,6 +523,9 @@ void ConnectionFromClient::disconnect_from_image_decoder()
+ 
+ void ConnectionFromClient::connect_to_compositor_process(IPC::TransportHandle handle, IPC::TransportHandle render_clock_handle)
  {
++#ifdef AK_OS_OHOS
++    auto reconnecting = !!m_compositor_connection;
++#endif
      auto transport = MUST(handle.create_transport());
-+#ifdef AK_OS_OHOS
-+    bool reconnecting = !!m_compositor_connection;
-+#endif
      m_compositor_connection = adopt_ref(*new Web::Compositor::CompositorConnection(move(transport)));
-+#ifdef AK_OS_OHOS
-+    // The Browser recreates contexts on a separate IPC connection. Wait for
-+    // its completion notification before publishing resources or frames.
-+    m_compositor_connection->set_reconnect_pending(reconnecting);
-+#endif
      m_compositor_connection->on_mouse_event = [this](Web::PageId page_id, Web::MouseEvent event) {
-         mouse_event(page_id, move(event));
+@@ -542,11 +545,23 @@ void ConnectionFromClient::connect_to_compositor_process(IPC::TransportHandle ha
      };
-@@ -528,6 +536,10 @@
+ 
+     m_compositor_connection->attach_render_clock(move(render_clock_handle));
++#ifdef AK_OS_OHOS
++    if (reconnecting) {
++        m_compositor_connection->set_reconnect_pending(true);
++        return;
++    }
++#endif
+     m_compositor_connection->hand_poster_to_paint_thread();
+ }
  
  void ConnectionFromClient::compositor_process_reconnected()
  {
 +#ifdef AK_OS_OHOS
-+    if (m_compositor_connection)
++    if (m_compositor_connection && m_compositor_connection->reconnect_pending()) {
 +        m_compositor_connection->set_reconnect_pending(false);
++        m_compositor_connection->hand_poster_to_paint_thread();
++    }
 +#endif
      m_page_host->compositor_process_reconnected();
  }
