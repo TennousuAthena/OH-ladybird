@@ -8,6 +8,13 @@ const query = new URLSearchParams(location.search);
 const id = query.get('run');
 const suite = query.get('suite');
 const paths = {navigation:'navigation-comparison.html?run=' + id};
+const mirror = query.get('mirror');
+const port = Number(query.get('port'));
+const pair = query.get('pair');
+const browser = query.get('browser');
+if (['go','lua','python'].includes(mirror) && Number.isInteger(port) && port > 0 && port < 65536 && /^[1-9][0-9]*$/.test(pair) && ['ladybird','system'].includes(browser)) {
+    paths.mirror = 'http://127.0.0.1:' + port + '/' + mirror + '.html?browser=' + browser + '&pair=' + pair;
+}
 for (const name of ['Speedometer3.1','JetStream2.2','MotionMark1.2']) paths[name] = id + '/' + name + '/index.html';
 if (/^[a-f0-9]{32}$/.test(id) && Object.hasOwn(paths,suite)) {
     const button = document.querySelector('button');

@@ -19,12 +19,17 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
     parser.add_argument('--scroll', action='store_true', help='在回传与内存采样后，滚动同一份长页面并记录应用绘制表面')
-    parser.add_argument('--suite', choices=['navigation','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
+    parser.add_argument('--suite', choices=['navigation','mirror','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
+    parser.add_argument('--mirror', choices=['go','lua','python'])
+    parser.add_argument('--mirror-port', type=int)
     parser.add_argument('--pages', type=Path, help='Mac 本地服务的页面目录')
     parser.add_argument('--benchmark-source', type=Path, help='锁定的 browserbench.org 资源根目录')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     args = parser.parse_args()
-    if args.suite != 'navigation' and (not args.pages or not args.benchmark_source or args.scroll):
+    external_suite = args.suite not in ('navigation', 'mirror')
+    if args.suite == 'mirror' and (not args.mirror or not args.mirror_port or args.port == args.mirror_port or args.scroll):
+        parser.error('镜像对照需指定独立的 --mirror-port 和站点 --mirror')
+    if external_suite and (not args.pages or not args.benchmark_source or args.scroll):
         parser.error('基准套件需要 --pages 和 --benchmark-source，滚动测试使用 navigation')
     output = args.output_dir
     output.mkdir(parents=True, exist_ok=False)
@@ -62,18 +67,27 @@ def main():
     if port in hdc('fport', 'ls').split():
         raise RuntimeError('端口已有转发')
     hdc('rport', port, port)
+    mirror_port = None
     try:
+        if args.suite == 'mirror':
+            target_port = 'tcp:' + str(args.mirror_port)
+            if target_port in hdc('fport','ls').split():
+                raise RuntimeError('镜像端口已占用')
+            hdc('rport', target_port, target_port)
+            mirror_port = target_port
         for pair in range(args.pairs):
             order = list(browsers) if pair % 2 == 0 else list(reversed(browsers))
             for browser in order:
                 bundle, ability = browsers[browser]
                 rid = uuid.uuid4().hex
-                if args.suite != 'navigation':
+                if external_suite:
                     entry = subprocess.check_output([sys.executable, str(Path(__file__).with_name('prepare-browserbench-run.py')), '--source', str(args.benchmark_source), '--directory', str(args.pages), '--suite', args.suite], text=True).strip()
                     rid = entry.split('/')[1]
                 directory = output / (str(pair + 1) + '-' + browser)
                 directory.mkdir()
                 url = f'http://127.0.0.1:{args.port}/benchmark-launcher.html?run={rid}&suite={args.suite}'
+                if args.suite == 'mirror':
+                    url += f'&mirror={args.mirror}&port={args.mirror_port}&pair={pair+1}&browser={browser}'
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
                 rows.append(row)
                 power = shell('hidumper', '-s', 'PowerManagerService', '-a', '-a')
@@ -116,7 +130,22 @@ def main():
                     break
                 else:
                     raise RuntimeError('未在匹配窗口中找到测量入口')
-                if args.suite != 'navigation':
+                if args.suite == 'mirror':
+                    result = args.results / f'{args.mirror}-{pair+1}-{browser}.json'
+                    for attempt in range(90):
+                        if result.exists():
+                            break
+                        time.sleep(.5)
+                    if not result.exists():
+                        capture(directory, 'missing-mirror-result')
+                        raise RuntimeError('镜像页没有回传本轮 Navigation Timing')
+                    data = json.loads(result.read_bytes())
+                    row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
+                    (output/'summary.json').write_text(json.dumps(rows, indent=2))
+                    if not row['valid']:
+                        return 1
+                    continue
+                if external_suite:
                     (directory/'run-id.txt').write_text(rid)
                     deadline = time.monotonic() + 1200
                     while not result.exists() and time.monotonic() < deadline:
@@ -159,6 +188,8 @@ def main():
                 (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
                 print(row, flush=True)
     finally:
+        if mirror_port:
+            hdc('fport', 'rm', mirror_port, mirror_port)
         hdc('fport', 'rm', port, port)
     return 0
 
