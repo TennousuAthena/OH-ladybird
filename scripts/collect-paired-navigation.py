@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 
-def main():
+def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     parser = argparse.ArgumentParser(description='在已启用的本地回传服务上交替采集两个浏览器的加载与 PSS')
     parser.add_argument('--device', required=True)
     parser.add_argument('--port', type=int, required=True)
@@ -27,7 +27,7 @@ def main():
     parser.add_argument('--pages', type=Path, help='Mac 本地服务的页面目录')
     parser.add_argument('--benchmark-source', type=Path, help='锁定的 browserbench.org 资源根目录')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     external_suite = args.suite not in ('navigation', 'mirror')
     if args.suite == 'mirror' and (not args.mirror or not args.mirror_port or args.port == args.mirror_port or args.scroll):
         parser.error('镜像对照需指定独立的 --mirror-port 和站点 --mirror')
@@ -66,9 +66,10 @@ def main():
         return regions
 
     rows = []
-    if port in hdc('fport', 'ls').split():
-        raise RuntimeError('端口已有转发')
-    hdc('rport', port, port)
+    if manage_port:
+        if port in hdc('fport', 'ls').split():
+            raise RuntimeError('端口已有转发')
+        hdc('rport', port, port)
     mirror_port = None
     try:
         if args.suite == 'mirror':
@@ -119,6 +120,8 @@ def main():
                     command += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([*launch_args, url])]
                 else:
                     command += ['-A', 'ohos.want.action.viewData', '-U', url]
+                if before_start:
+                    before_start(bundle, directory)
                 started = time.monotonic()
                 (directory / 'start.txt').write_text(shell(*command))
                 result = args.results / (rid + '.json')
@@ -188,6 +191,8 @@ def main():
                                 break
                             next_probe = time.monotonic() + 90
                     capture(directory, 'suite-end')
+                    if after_result:
+                        after_result(bundle, directory)
                     row['completed'] = result.exists()
                     if result.exists():
                         data = json.loads(result.read_bytes())
@@ -227,7 +232,8 @@ def main():
     finally:
         if mirror_port:
             hdc('fport', 'rm', mirror_port, mirror_port)
-        hdc('fport', 'rm', port, port)
+        if manage_port:
+            hdc('fport', 'rm', port, port)
     return 0
 
 

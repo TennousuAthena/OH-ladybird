@@ -1,5 +1,26 @@
 # HAD-W32 无人值守媒体验收
 
+## JetStream 与 MotionMark 静音采集
+
+主代理持有 HAD-W32 独占权后，在仓库根目录指定设备序列号和新的输出目录。
+
+```sh
+bench=scripts/media-measure/quiet-browserbench.py
+python3 "$bench" run --device "$DEVICE" --output "$RUN/quiet-browserbench"
+```
+
+默认依次采 JetStream 2.2 与 MotionMark 1.2，每套五对，Ladybird 与系统浏览器交替先后。脚本校验本地 WebKit 套件的 Git tree，复用配对采集器的供电、保活、窗口与 OCR 检查；准备独立的回环服务与转发。每次启动和回传后分别读取 SDK 静音位与音频服务快照，核验位于计时窗口之外。单套或少量轮次可指定 `--suite JetStream2.2 --pairs 1`。五对起生成各套件的 `paired.json`，原始网页回传位于 `results/`。
+
+正常退出和可捕获的中断均尝试停止本轮浏览器、恢复原音量并回收探针与端口。断线或强制终止时，保留原目录及设备独占权；连接恢复后执行同一入口的恢复命令。已完成恢复的目录可重复调用。顶层 `summary.json` 记录采集结果，`recovery.json` 的 `finished` 记录清理完成状态。
+
+```sh
+python3 "$bench" restore --output "$RUN/quiet-browserbench"
+```
+
+仅在主机验证采集和恢复流程可执行 `PYTHONDONTWRITEBYTECODE=1 python3 scripts/media-measure/verify-browserbench.py build/accept-final-d8ecca134-device`。回放使用锁定资源、实际 HTTP 收件与汇总逻辑，设备传输、OCR 和成绩使用测试回执，覆盖错配成绩、采集中断和恢复时断线。
+
+## 媒体播放采集
+
 从仓库根目录运行。主代理取得设备独占后，可用一条命令执行九轮，也可将静音和恢复作为两次独立调用。所有输出目录必须是新路径，恢复操作使用原会话路径。
 
 ## 已在本机准备的输入

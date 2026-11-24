@@ -125,6 +125,10 @@ def run(args):
         parent = json.loads(args.volume_parent.read_text())
         if parent['device'] != args.device or parent['status'] != 'silent' or state('parent-check') != parent['silentState']:
             raise RuntimeError('主会话静音状态或路由已改变')
+    if args.action == 'check':
+        if not args.volume_parent:
+            raise ValueError('静音核验需要原会话日志')
+        return 0
     baseline = session.begin(args.volume_method)
     if args.action == 'mute':
         return 0
@@ -329,7 +333,7 @@ def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
-    parser.add_argument('action', nargs='?', choices=('measure','mute','restore'), default='measure')
+    parser.add_argument('action', nargs='?', choices=('measure','mute','restore','check'), default='measure')
     parser.add_argument('--browser', choices=('ladybird','system','both'), default='both')
     parser.add_argument('--hardware', choices=('on','off'))
     parser.add_argument('--codec', choices=('h264','hevc','av1'))
