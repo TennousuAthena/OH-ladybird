@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atomics 等待队列测试中</title><pre id="report"></pre>
+<script type="module">
+const result = {isolated: crossOriginIsolated, pass: false};
+let worker, scriptUrl, watchdog, notifier;
+try {
+    if (!crossOriginIsolated) throw new Error('页面缺少跨源隔离');
+    const values = new Int32Array(new SharedArrayBuffer(4));
+    const script = 'onmessage = ({data}) => {' +
+        'const mismatch = Atomics.wait(data, 0, 1, 20);' +
+        'const timeout = Atomics.wait(data, 0, 0, 20);' +
+        'postMessage({mismatch, timeout});' +
+        'postMessage({wake: Atomics.wait(data, 0, 0, 5000)}); };';
+    scriptUrl = URL.createObjectURL(new Blob([script], {type: 'text/javascript'}));
+    worker = new Worker(scriptUrl);
+    await new Promise((resolve, reject) => {
+        watchdog = setTimeout(() => reject(new Error('等待线程超时')), 10000);
+        worker.onerror = event => reject(new Error(event.message));
+        worker.onmessage = ({data}) => {
+            Object.assign(result, data);
+            if ('wake' in data) { resolve(); return; }
+            notifier = setInterval(() => {
+                if (Atomics.notify(values, 0, 1) === 1) {
+                    result.notified = 1;
+                    clearInterval(notifier);
+                }
+            }, 5);
+        };
+        worker.postMessage(values);
+    });
+    result.pass = result.mismatch === 'not-equal' && result.timeout === 'timed-out' && result.wake === 'ok' && result.notified === 1;
+} catch (error) {
+    result.error = String(error);
+} finally {
+    clearTimeout(watchdog);
+    clearInterval(notifier);
+    worker?.terminate();
+    if (scriptUrl) URL.revokeObjectURL(scriptUrl);
+}
+document.querySelector('#report').textContent = JSON.stringify(result, null, 2);
+document.title = result.pass ? 'Atomics 等待队列通过' : 'Atomics 等待队列失败';
+</script></html>

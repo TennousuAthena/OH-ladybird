@@ -14,3 +14,17 @@
 | 媒体 | 两款浏览器使用相同分辨率、编解码器、帧率、时长与片段哈希。播放前记录媒体音量、静音状态和输出路由，设置媒体音量为零或静音并回读。播放中保留音轨，记录系统音频流、回调和采样帧数、实际播放时间、解码器、总帧、丢帧及各 PID 的 CPU 时间。切换路由后重新核实静音。结束或中断均恢复原值并回读，写入恢复回执。无法验证静音时延后媒体测试。 |
 
 按基线中最大的三至五个可重复差距选择剖析项。每次改动记录开关、对应调用路径及样本；原条件重测系统浏览器、优化前和优化后版本，同时复跑显示、输入与前后台回归。现有旧包的 GPU 时间线只用于校准采集工具。
+
+## 本地基准资源
+
+两端复用 WebKit 仓库提交 5343d7f48f79aa104ab8cadd9b35c4b1dc060a0e 的 Websites/browserbench.org 已发布资源。Speedometer3.1、JetStream2.2、MotionMark1.2 的 Git tree 分别为 f67a67ef89ac4fd2bd53febfabfc0a326951da4c、632d159c8832b3c7c2996fe100ca9de243ef5d89、22541e7199ba3d0df0846b68bbbac28f66cfe2a7。可在 Mac 如下准备数据目录并启动服务。
+
+```sh
+bench=.local/src/ohos-browserbench-webkit
+git clone --filter=blob:none --no-checkout https://github.com/WebKit/WebKit.git "$bench"
+git -C "$bench" sparse-checkout set Websites/browserbench.org/Speedometer3.1 Websites/browserbench.org/JetStream2.2 Websites/browserbench.org/MotionMark1.2
+git -C "$bench" checkout --detach 5343d7f48f79aa104ab8cadd9b35c4b1dc060a0e
+python3 scripts/serve-browser-acceptance.py --directory "$bench/Websites/browserbench.org" --port 18785
+```
+
+在另一终端执行 `hdc -t 192.168.2.121:40679 rport tcp:18785 tcp:18785`，两端均访问设备回环地址 127.0.0.1:18785 下对应的套件目录。结束时移除本轮建立的反向转发。三套资源均已检出；设备分数仍待实测。
