@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(OHOS_SQLite VERSION 3.53.3 LANGUAGES C)
+project(OHOS_SQLite VERSION 3.54.1 LANGUAGES C)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     message(FATAL_ERROR "SQLite wrapper requires OHOS")
 endif()

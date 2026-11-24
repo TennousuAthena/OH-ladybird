@@ -83,9 +83,9 @@ target_link_libraries(ohos_core_probe PRIVATE AK LibCore LibUnicode LibTextCodec
 
 option(OH_LADYBIRD_ENABLE_IPC_PROBE "Build the complete IPC/URL/Regex dependency slice" OFF)
 if(OH_LADYBIRD_ENABLE_IPC_PROBE)
-    set(LIBPSL_ROOT "${probe_root}/.local/libpsl-ohos-0.21.5" CACHE PATH "Fixed OHOS libpsl prefix")
+    set(LIBPSL_ROOT "${probe_root}/.local/libpsl-ohos-0.23.3" CACHE PATH "Fixed OHOS libpsl prefix")
     if(NOT EXISTS "${LIBPSL_ROOT}/lib/libpsl.a" OR NOT EXISTS "${LIBPSL_ROOT}/include/libpsl.h")
-        message(FATAL_ERROR "Build libpsl 0.21.5 for OHOS before enabling IPC")
+        message(FATAL_ERROR "Build libpsl 0.23.3 for OHOS before enabling IPC")
     endif()
     add_library(PkgConfig::LIBPSL STATIC IMPORTED)
     set_target_properties(PkgConfig::LIBPSL PROPERTIES
@@ -110,11 +110,11 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
         if(OH_LADYBIRD_ENABLE_JS_ENGINE)
             set(OPENSSL_ROOT_DIR "${probe_root}/.local/openssl-ohos-3.6.5" CACHE PATH "Fixed OHOS OpenSSL prefix")
             set(TOMMATH_ROOT "${probe_root}/.local/libtommath-ohos-1.3.0" CACHE PATH "Fixed OHOS TomMath prefix")
-            set(SIMDJSON_ROOT "${probe_root}/.local/simdjson-ohos-4.6.4" CACHE PATH "Fixed OHOS simdjson prefix")
+            set(SIMDJSON_ROOT "${probe_root}/.local/simdjson-ohos-5.1.1" CACHE PATH "Fixed OHOS simdjson prefix")
             list(PREPEND CMAKE_PREFIX_PATH "${OPENSSL_ROOT_DIR}" "${SIMDJSON_ROOT}")
             list(PREPEND CMAKE_FIND_ROOT_PATH "${OPENSSL_ROOT_DIR}" "${SIMDJSON_ROOT}")
             find_package(OpenSSL 3.6.5 EXACT REQUIRED COMPONENTS Crypto SSL)
-            find_package(simdjson 4.6.4 EXACT CONFIG REQUIRED)
+            find_package(simdjson 5.1.1 EXACT CONFIG REQUIRED)
             add_library(PkgConfig::libtommath STATIC IMPORTED)
             set_target_properties(PkgConfig::libtommath PROPERTIES
                 IMPORTED_LOCATION "${TOMMATH_ROOT}/lib/libtommath.a"

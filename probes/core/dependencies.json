@@ -12,10 +12,10 @@
     ]
   },
   "libpsl": {
-    "version": "0.21.5",
+    "version": "0.23.3",
     "repository": "https://github.com/rockdaboot/libpsl.git",
-    "revision": "ba4c49a205408845834b1648ad23c15ee09f722b",
-    "listRevision": "5db9b65997e3c9230ac4353b01994c2ae9667cb9",
+    "revision": "c486db8d221cbac55f87508d4da4db4497760997",
+    "listRevision": "e1b8015c3b2f0f4f8c18659c2480fc1a22c07b20",
     "licenseFiles": [
       "LICENSE",
       "COPYING",
@@ -53,10 +53,10 @@
     ]
   },
   "simdjson": {
-    "version": "4.6.4",
+    "version": "5.1.1",
     "repository": "https://github.com/simdjson/simdjson.git",
-    "tag": "v4.6.4",
-    "revision": "1bcf71bd85059ab6574ea1159de9298dcc1212c5",
+    "tag": "v5.1.1",
+    "revision": "40a686ab89dc5ee58ec10d0514dd5c99abbc472b",
     "licenseFiles": [
       "LICENSE",
       "LICENSE-MIT"

@@ -20,7 +20,7 @@ def main():
     prefix = root / ".local/gfx-ohos"
     icu = root / ".local/icu-ohos-78.3"
     options = {
-        "zlib": ["-DZLIB_BUILD_EXAMPLES=OFF"],
+        "zlib": ["-DZLIB_BUILD_TESTING=OFF"],
         "brotli": ["-DBROTLI_BUILD_TOOLS=OFF", "-DBROTLI_DISABLE_TESTS=ON"],
         "libpng": ["-DPNG_SHARED=OFF", "-DPNG_STATIC=ON", "-DPNG_TESTS=OFF", "-DPNG_TOOLS=OFF", "-DPNG_EXECUTABLES=OFF"],
         "freetype": ["-DFT_REQUIRE_ZLIB=ON", "-DFT_REQUIRE_PNG=ON", "-DFT_REQUIRE_BROTLI=ON", "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_HARFBUZZ=ON"],

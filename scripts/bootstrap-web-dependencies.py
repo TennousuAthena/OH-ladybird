@@ -49,7 +49,7 @@ def main():
     gfx = ROOT / ".local/gfx-ohos"
     icu = ROOT / ".local/icu-ohos-78.3"
     openssl = ROOT / ".local/openssl-ohos-3.6.5"
-    psl = ROOT / ".local/libpsl-ohos-0.21.5"
+    psl = ROOT / ".local/libpsl-ohos-0.23.3"
     prefixes = [prefix, gfx, icu, openssl, psl]
     llvm = sdk / "native/llvm/bin"
     logs = ROOT / "build/stage1"
@@ -93,7 +93,7 @@ def main():
         spec = lock[name]
         source = ROOT / ".local/src" / name
         if name == "sqlite":
-            archive = logs / "sqlite-autoconf-3530300.tar.gz"
+            archive = logs / "sqlite-autoconf-3540100.tar.gz"
             if not archive.exists():
                 archive.write_bytes(urllib.request.urlopen(spec["sourceUrl"], timeout=30).read())
             if hashlib.sha512(archive.read_bytes()).hexdigest() != spec["sourceSha512"]:
@@ -165,7 +165,7 @@ def main():
                 "--build-suffix=-ladybird", "--enable-pic", "--enable-shared", "--disable-static", "--disable-autodetect",
                 "--disable-programs", "--disable-doc", "--disable-debug", "--disable-gpl", "--disable-nonfree",
                 "--disable-everything", "--disable-network", "--disable-avdevice", "--disable-avfilter", "--disable-swscale",
-                "--disable-postproc", "--enable-avcodec", "--enable-avformat", "--enable-swresample", "--enable-pthreads",
+                "--enable-avcodec", "--enable-avformat", "--enable-swresample", "--enable-pthreads",
                 "--enable-runtime-cpudetect", "--enable-libdav1d", "--enable-zlib", "--pkg-config-flags=--static",
                 "--enable-decoder=vp8,vp9,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw",
                 "--enable-parser=vp8,vp9,av1,flac,mpegaudio", "--enable-demuxer=ogg,mov,flac,wav"]

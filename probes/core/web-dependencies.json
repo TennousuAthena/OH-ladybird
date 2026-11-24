@@ -9,20 +9,20 @@
     ]
   },
   "curl": {
-    "version": "8.21.0",
+    "version": "8.23.0",
     "repository": "https://github.com/curl/curl.git",
-    "tag": "curl-8_21_0",
-    "revision": "68720b4837284335b2d63cb358f8f6ce65f5bc55",
+    "tag": "curl-8_23_0",
+    "revision": "3163ec065643ba20709f190111f42c3e1fe95273",
     "licenseFiles": [
       "COPYING"
     ],
-    "sourceVersion": "8.21.0-DEV"
+    "sourceVersion": "8.23.0-DEV"
   },
   "nghttp2": {
-    "version": "1.69.0",
+    "version": "1.71.0",
     "repository": "https://github.com/nghttp2/nghttp2.git",
-    "tag": "v1.69.0",
-    "revision": "68cb6900fde14c77f0cd7add0e094a862960eb99",
+    "tag": "v1.71.0",
+    "revision": "80dcb8140af050fac91a7e6af4fc6dd013404bd1",
     "licenseFiles": [
       "COPYING"
     ]
@@ -66,19 +66,19 @@
     ]
   },
   "sdl3": {
-    "version": "3.2.28",
+    "version": "3.4.20",
     "repository": "https://github.com/libsdl-org/SDL.git",
-    "tag": "release-3.2.28",
-    "revision": "7f3ae3d57459e59943a4ecfefc8f6277ec6bf540",
+    "tag": "release-3.4.20",
+    "revision": "f00dc919ca35b9756316e86c4777392de442f9b2",
     "licenseFiles": [
       "LICENSE.txt"
     ]
   },
   "ffmpeg": {
-    "version": "7.1.1",
+    "version": "9.0.2",
     "repository": "https://github.com/FFmpeg/FFmpeg.git",
-    "tag": "n7.1.1",
-    "revision": "db69d06eeeab4f46da15030a80d539efb4503ca8",
+    "tag": "n9.0.2",
+    "revision": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
     "licenseFiles": [
       "COPYING.LGPLv2.1",
       "COPYING.LGPLv3",
@@ -86,14 +86,14 @@
     ]
   },
   "sqlite": {
-    "version": "3.53.3",
-    "sourceUrl": "https://sqlite.org/2026/sqlite-autoconf-3530300.tar.gz",
-    "sourceSha512": "355a8db490ec2a68c2801644e56178a26416c355792586a6c1c904de116e26f8602bc344e7172181c9d92c4c9e696319243e16405460fad87b23ee997a3ef9da",
-    "vcpkgPortTree": "022504e4b29ad48d34ccfc241905c12be8d42391",
+    "version": "3.54.1",
+    "sourceUrl": "https://sqlite.org/2026/sqlite-autoconf-3540100.tar.gz",
+    "sourceSha512": "3df4348f54f5cd0554eec6d91e1d08a70535b7b78f497b2c6f24910b5087f6ef70483c9e35fa388bd8f38483cb8d1cb84e98ccdd58b9f525a10e0cf48c8c6742",
+    "vcpkgPortTree": "603ae9e17b08b01ee35b063c4c5862896986942e",
     "sourceFiles": {
-      "sqlite3.c": "87497ab605bedd0dbee27a209c1eeff8c89b229b13f921a7efdbb81a13f779fd",
-      "sqlite3.h": "4ff81af4849acabc76fc8349abb926814395072617ca18e08800abf734ab7612",
-      "sqlite3ext.h": "ac9645e5c9ff0cf176efdd6e75cb5e98f46295d38e02db5c4d208826a39ab4be"
+      "sqlite3.c": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52",
+      "sqlite3.h": "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c",
+      "sqlite3ext.h": "48963abfefb41ac329ef9d706acb5eadba952a99a748285c9ded6b5e0942721b"
     },
     "license": "Public Domain",
     "licenseUrl": "https://www.sqlite.org/copyright.html"

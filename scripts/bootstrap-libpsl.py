@@ -10,8 +10,8 @@ import sys
 import venv
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = "ba4c49a205408845834b1648ad23c15ee09f722b"
-LIST_REVISION = "5db9b65997e3c9230ac4353b01994c2ae9667cb9"
+REVISION = "c486db8d221cbac55f87508d4da4db4497760997"
+LIST_REVISION = "e1b8015c3b2f0f4f8c18659c2480fc1a22c07b20"
 MESON_VERSION = "1.12.1"
 
 
@@ -33,7 +33,7 @@ def main():
     tools = ROOT / ".local/build-tools"
     (ROOT / "build/stage1").mkdir(parents=True, exist_ok=True)
     if not (source / ".git").exists():
-        run("git", "clone", "--depth", "1", "--branch", "0.21.5",
+        run("git", "clone", "--depth", "1", "--branch", "0.23.3",
             "https://github.com/rockdaboot/libpsl.git", str(source), log="libpsl-fetch.log")
     actual = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
     if actual != REVISION:
@@ -70,7 +70,7 @@ def main():
         f"c_link_args = {flags!r}", f"cpp_link_args = {flags!r}",
         "b_lto = false", "b_pie = false", "b_ndebug = 'true'", ""]))
     command = [str(meson), "setup", str(build), str(source), "--cross-file", str(cross),
-               "--prefix", str(ROOT / ".local/libpsl-ohos-0.21.5"), "--buildtype", "release",
+               "--prefix", str(ROOT / ".local/libpsl-ohos-0.23.3"), "--buildtype", "release",
                "--default-library", "static", "-Druntime=libicu", "-Dbuiltin=true",
                "-Dtests=false", "-Ddocs=false"]
     if (build / "meson-private/coredata.dat").exists():
@@ -78,7 +78,7 @@ def main():
     run(*command, log="libpsl-configure.log")
     run(str(meson), "compile", "-C", str(build), "-j", "4", log="libpsl-build.log")
     run(str(meson), "install", "-C", str(build), log="libpsl-install.log")
-    print("Built libpsl 0.21.5 with the locked full public suffix list and ICU 78.3")
+    print("Built libpsl 0.23.3 with the locked full public suffix list and ICU 78.3")
 
 
 if __name__ == "__main__":

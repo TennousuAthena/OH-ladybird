@@ -1,6 +1,6 @@
 {
-  "fast-float": {"repository": "https://github.com/fastfloat/fast_float.git", "version": "8.2.10", "revision": "34164f547b7df3f5d794ff67e9f885c36819ebfc", "license": "Apache-2.0 OR MIT"},
+  "fast-float": {"repository": "https://github.com/fastfloat/fast_float.git", "version": "8.3.3", "revision": "dbeabeeb3e6791cb96994c2a7a084c36e62ccfb2", "license": "Apache-2.0 OR MIT"},
   "fmt": {"repository": "https://github.com/fmtlib/fmt.git", "version": "12.2.0", "revision": "1be298e1bd68957e4cd352e1f676f00e07dcfb57", "license": "MIT"},
-  "simdutf": {"repository": "https://github.com/simdutf/simdutf.git", "version": "9.1.0", "revision": "2d4e249dcfd978b39dd567b156f20a43db97377b", "license": "Apache-2.0 OR MIT"},
+  "simdutf": {"repository": "https://github.com/simdutf/simdutf.git", "version": "9.3.3", "revision": "59589cd3df6823cbfdbd253cde3377e7c3e1fe9b", "license": "Apache-2.0 OR MIT"},
   "mimalloc": {"repository": "https://github.com/microsoft/mimalloc.git", "version": "2.2.7", "revision": "6a53d72d46a1a641d8e5793db37cb2da60e04192", "license": "MIT"}
 }

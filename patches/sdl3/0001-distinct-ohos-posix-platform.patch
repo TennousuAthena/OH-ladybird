@@ -1,9 +1,7 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index a2fcacc..b485d9a 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -373,7 +373,7 @@ dep_option(SDL_HIDAPI              "Enable the HIDAPI subsystem" ON "NOT VISIONO
- dep_option(SDL_HIDAPI_LIBUSB       "Use libusb for low level joystick drivers" ON SDL_HIDAPI_LIBUSB_AVAILABLE OFF)
+@@ -382,7 +382,7 @@
+ dep_option(SDL_HIDAPI_LIBUSB       "Use libusb for low level joystick drivers" ON "SDL_HIDAPI;SDL_HIDAPI_LIBUSB_AVAILABLE" OFF)
  dep_option(SDL_HIDAPI_LIBUSB_SHARED "Dynamically load libusb support" ON "SDL_HIDAPI_LIBUSB;SDL_DEPS_SHARED" OFF)
  dep_option(SDL_HIDAPI_JOYSTICK     "Use HIDAPI for low level joystick drivers" ON SDL_HIDAPI OFF)
 -dep_option(SDL_VIRTUAL_JOYSTICK    "Enable the virtual-joystick driver" ON SDL_HIDAPI OFF)
@@ -11,40 +9,50 @@ index a2fcacc..b485d9a 100644
  set_option(SDL_LIBUDEV             "Enable libudev support" ON)
  set_option(SDL_ASAN                "Use AddressSanitizer to detect memory errors" OFF)
  set_option(SDL_CCACHE              "Use Ccache to speed up build" OFF)
-@@ -1623,12 +1623,14 @@ elseif(UNIX AND NOT APPLE AND NOT RISCOS AND NOT HAIKU)
-   if(UNIX)
-     sdl_glob_sources("${SDL3_SOURCE_DIR}/src/core/unix/*.c")
+@@ -1868,12 +1868,14 @@
+       "${SDL3_SOURCE_DIR}/src/core/unix/*.h"
+     )
  
+-    check_c_source_compiles("
+-        #include <linux/input.h>
+-        #ifndef EVIOCGNAME
+-        #error EVIOCGNAME() ioctl not available
+-        #endif
+-        int main(int argc, char** argv) { return 0; }" HAVE_LINUX_INPUT_H)
 +    if(NOT OHOS)
-     check_c_source_compiles("
-         #include <linux/input.h>
-         #ifndef EVIOCGNAME
-         #error EVIOCGNAME() ioctl not available
-         #endif
-         int main(int argc, char** argv) { return 0; }" HAVE_LINUX_INPUT_H)
++      check_c_source_compiles("
++          #include <linux/input.h>
++          #ifndef EVIOCGNAME
++          #error EVIOCGNAME() ioctl not available
++          #endif
++          int main(int argc, char** argv) { return 0; }" HAVE_LINUX_INPUT_H)
 +    endif()
  
      if(LINUX)
        check_c_source_compiles("
-@@ -1808,10 +1810,12 @@ elseif(UNIX AND NOT APPLE AND NOT RISCOS AND NOT HAIKU)
+@@ -2068,11 +2070,13 @@
      endif()
  
      # Always compiled for Linux, unconditionally:
+-    sdl_sources(
+-      "${SDL3_SOURCE_DIR}/src/core/linux/SDL_evdev_capabilities.c"
+-      "${SDL3_SOURCE_DIR}/src/core/linux/SDL_evdev_capabilities.h"
+-      "${SDL3_SOURCE_DIR}/src/core/linux/SDL_threadprio.c"
+-    )
 +    if(NOT OHOS)
-     sdl_sources(
-       "${SDL3_SOURCE_DIR}/src/core/linux/SDL_evdev_capabilities.c"
-       "${SDL3_SOURCE_DIR}/src/core/linux/SDL_threadprio.c"
-     )
++      sdl_sources(
++        "${SDL3_SOURCE_DIR}/src/core/linux/SDL_evdev_capabilities.c"
++        "${SDL3_SOURCE_DIR}/src/core/linux/SDL_evdev_capabilities.h"
++        "${SDL3_SOURCE_DIR}/src/core/linux/SDL_threadprio.c"
++      )
 +    endif()
  
      # src/core/unix/*.c is included in a generic if(UNIX) section, elsewhere.
    endif()
-diff --git a/cmake/sdlplatform.cmake b/cmake/sdlplatform.cmake
-index 677b187..41f0059 100644
 --- a/cmake/sdlplatform.cmake
 +++ b/cmake/sdlplatform.cmake
-@@ -26,6 +26,8 @@ function(SDL_DetectCMakePlatform)
-     set(sdl_cmake_platform ps2)
+@@ -30,6 +30,8 @@
+     set(sdl_cmake_platform RISCOS)
    elseif(VITA)
      set(sdl_cmake_platform Vita)
 +  elseif(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
@@ -52,8 +60,6 @@ index 677b187..41f0059 100644
    elseif(CMAKE_SYSTEM_NAME MATCHES ".*Linux")
      set(sdl_cmake_platform Linux)
    elseif(CMAKE_SYSTEM_NAME MATCHES "kFreeBSD.*")
-diff --git a/include/SDL3/SDL_platform_defines.h b/include/SDL3/SDL_platform_defines.h
-index 6b240a8..da0a79c 100644
 --- a/include/SDL3/SDL_platform_defines.h
 +++ b/include/SDL3/SDL_platform_defines.h
 @@ -101,6 +101,11 @@
@@ -68,38 +74,26 @@ index 6b240a8..da0a79c 100644
  #if defined(ANDROID) || defined(__ANDROID__)
  
  /**
-diff --git a/src/SDL.c b/src/SDL.c
-index 46a74aa..20a0b8a 100644
 --- a/src/SDL.c
 +++ b/src/SDL.c
-@@ -702,6 +702,9 @@ const char *SDL_GetRevision(void)
+@@ -760,7 +760,9 @@
  // Get the name of the platform
  const char *SDL_GetPlatform(void)
  {
+-#if defined(SDL_PLATFORM_PRIVATE)
 +#if defined(SDL_PLATFORM_OHOS)
 +    return "HarmonyOS";
-+#else
- #if defined(SDL_PLATFORM_PRIVATE)
++#elif defined(SDL_PLATFORM_PRIVATE)
      return SDL_PLATFORM_PRIVATE_NAME;
  #elif defined(SDL_PLATFORM_AIX)
-@@ -765,6 +768,7 @@ const char *SDL_GetPlatform(void)
- #else
-     return "Unknown (see SDL_platform.h)";
- #endif
-+#endif
- }
- 
- bool SDL_IsTablet(void)
-diff --git a/src/thread/pthread/SDL_systhread.c b/src/thread/pthread/SDL_systhread.c
-index ae4a94c..8853b91 100644
+     return "AIX";
 --- a/src/thread/pthread/SDL_systhread.c
 +++ b/src/thread/pthread/SDL_systhread.c
-@@ -169,7 +169,8 @@ void SDL_SYS_SetupThread(const char *name)
-     pthread_sigmask(SIG_BLOCK, &mask, 0);
+@@ -171,7 +171,7 @@
+     pthread_sigmask(SIG_BLOCK, &mask, NULL);
  #endif
  
 -#ifdef PTHREAD_CANCEL_ASYNCHRONOUS
-+// OHOS threads use cooperative exit; the SDK libc has no cancellation API.
 +#if defined(PTHREAD_CANCEL_ASYNCHRONOUS) && !defined(SDL_PLATFORM_OHOS)
      // Allow ourselves to be asynchronously cancelled
      {
