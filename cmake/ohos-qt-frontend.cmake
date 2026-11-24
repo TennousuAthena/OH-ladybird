@@ -26,6 +26,13 @@ target_sources(LibWakeLock PRIVATE "${probe_root}/platform/ohos/OhosDisplaySleep
 target_link_libraries(LibWakeLock PRIVATE Qt6::GuiPrivate native_window_manager)
 add_subdirectory("${LADYBIRD_SOURCE_DIR}/UI/Qt" "UI/Qt")
 target_include_directories(ladybird_impl PUBLIC "${probe_root}/platform/ohos")
+set(memory_observer "${probe_root}/platform/ohos/OhosMemoryPressureObserver.cpp")
+target_sources(ladybird_impl PRIVATE "${memory_observer}")
+set_source_files_properties("${memory_observer}" TARGET_DIRECTORY ladybird_impl PROPERTIES
+    COMPILE_OPTIONS "-fexceptions"
+    COMPILE_DEFINITIONS "NAPI_CPP_EXCEPTIONS;NODE_ADDON_API_ENABLE_TYPE_CHECK_ON_AS"
+    INCLUDE_DIRECTORIES "${probe_root}/.local/ohos-deps/additional-packages/include")
+target_link_libraries(ladybird_impl PRIVATE ace_napi.z)
 target_sources(ladybird_impl PRIVATE "${probe_root}/platform/ohos/OhosSharedImageConsumer.cpp"
     "${probe_root}/platform/ohos/OhosTouchGestureRecognizer.cpp")
 target_link_libraries(ladybird_impl PRIVATE Qt6::OpenGL Qt6::GuiPrivate native_display_manager ohos_native_process)

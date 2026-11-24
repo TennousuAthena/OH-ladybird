@@ -1,0 +1,26 @@
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -38,2 +38,6 @@
+ #include <UI/Qt/SystemAppearance.h>
++#ifdef AK_OS_OHOS
++#    include <OhosMemoryPressureObserver.h>
++#    include <QPixmapCache>
++#endif
+ #if defined(AK_OS_MACOS)
+@@ -1107,2 +1111,14 @@
+-ErrorOr<int> Application::execute() { return hub().execute(); }
++ErrorOr<int> Application::execute()
++{
++#ifdef AK_OS_OHOS
++    OhosMemoryPressureObserver memory_pressure([] {
++        QPixmapCache::clear();
++        WebView::ViewImplementation::for_each_view([](auto& view) {
++            view.debug_request("clear-cache"sv);
++            return IterationDecision::Continue;
++        });
++    });
++#endif
++    return hub().execute();
++}
+ #endif
