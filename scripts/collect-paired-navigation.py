@@ -81,6 +81,9 @@ def main():
             for browser in order:
                 bundle, ability = browsers[browser]
                 rid = uuid.uuid4().hex
+                mirror_result = args.results / f'{args.mirror}-{pair+1}-{browser}.json'
+                if args.suite == 'mirror' and mirror_result.exists():
+                    raise RuntimeError(f'本轮镜像输出目录已有样本 {mirror_result}')
                 if external_suite:
                     entry = subprocess.check_output([sys.executable, str(Path(__file__).with_name('prepare-browserbench-run.py')), '--source', str(args.benchmark_source), '--directory', str(args.pages), '--suite', args.suite], text=True).strip()
                     rid = entry.split('/')[1]
@@ -148,7 +151,7 @@ def main():
                     row['painting'] = args.painting
                     row['active'] = active
                 if args.suite == 'mirror':
-                    result = args.results / f'{args.mirror}-{pair+1}-{browser}.json'
+                    result = mirror_result
                     for attempt in range(90):
                         if result.exists():
                             break
@@ -157,6 +160,8 @@ def main():
                         capture(directory, 'missing-mirror-result')
                         raise RuntimeError('镜像页没有回传本轮 Navigation Timing')
                     data = json.loads(result.read_bytes())
+                    if (data['browser'], data['pair'], data['page']) != (browser, str(pair + 1), args.mirror):
+                        raise RuntimeError('镜像回传的浏览器、轮次或页面与请求不符')
                     row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
                     (output/'summary.json').write_text(json.dumps(rows, indent=2))
                     if not row['valid']:

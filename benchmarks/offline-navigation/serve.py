@@ -3,7 +3,9 @@ import argparse
 import hashlib
 import json
 import mimetypes
+import os
 import re
+import tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -58,8 +60,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         destination = self.server.results / f'{page}-{pair}-{browser}.json'
         try:
-            with destination.open('x', encoding='utf-8') as stream:
+            with tempfile.NamedTemporaryFile(dir=destination.parent, mode='w', encoding='utf-8') as stream:
                 stream.write(payload + '\n')
+                stream.flush()
+                os.link(stream.name, destination)
         except FileExistsError:
             return self.send_error(409)
         self.send_response(201)
