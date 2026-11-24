@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
+#include "SettingsDialogLayout.h"
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -112,8 +113,8 @@ static void show_experimental_features(QWidget* window)
     dialog->setObjectName(QStringLiteral("OHOSExperimentalFeatures"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(QStringLiteral("实验性功能"));
-    dialog->setMinimumWidth(440);
-    auto* layout = new QVBoxLayout(dialog);
+    SettingsDialogLayout settings_layout(dialog);
+    auto* layout = settings_layout.body;
     auto* description = new QLabel(QStringLiteral("WebGL 用于网页中的 3D 图形。支持 WebGL 1 和 WebGL 2，仍在试验中，可能出现显示异常或崩溃。"), dialog);
     description->setWordWrap(true);
     layout->addWidget(description);
@@ -137,17 +138,9 @@ static void show_experimental_features(QWidget* window)
     layout->addWidget(status);
     QObject::connect(checkbox, &QCheckBox::toggled, dialog, [dialog, checkbox, update_status](bool enabled) {
         if (enabled) {
-            QMessageBox confirmation(QMessageBox::Warning, QStringLiteral("开启实验性 WebGL？"),
-                QStringLiteral("开启后，负责绘图的独立进程会获得访问本应用数据和使用网络的权限。处理网页内容的进程仍保持隔离。\n\n此功能可能出现显示异常或崩溃。确认开启，并在重启浏览器后生效？"),
-                QMessageBox::NoButton, dialog);
-            confirmation.setTextFormat(Qt::PlainText);
-            confirmation.setObjectName(QStringLiteral("OHOSExperimentalWebGLConsent"));
-            auto* cancel = confirmation.addButton(QStringLiteral("取消"), QMessageBox::RejectRole);
-            auto* accept = confirmation.addButton(QStringLiteral("确认开启"), QMessageBox::AcceptRole);
-            confirmation.setDefaultButton(cancel);
-            confirmation.setEscapeButton(cancel);
-            confirmation.exec();
-            if (confirmation.clickedButton() != accept) {
+            SettingsConsentDialog confirmation(dialog, QStringLiteral("OHOSExperimentalWebGLConsent"), QStringLiteral("开启实验性 WebGL？"),
+                QStringLiteral("开启后，负责绘图的独立进程会获得访问本应用数据和使用网络的权限。处理网页内容的进程仍保持隔离。\n\n此功能可能出现显示异常或崩溃。确认开启，并在重启浏览器后生效？"));
+            if (confirmation.exec() != QDialog::Accepted) {
                 QSignalBlocker blocker(checkbox);
                 checkbox->setChecked(false);
                 return;
@@ -164,8 +157,7 @@ static void show_experimental_features(QWidget* window)
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
     buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("关闭"));
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
-    layout->addWidget(buttons);
-    dialog->show();
+    settings_layout.show(dialog, window, buttons);
 }
 
 static void install_experimental_features(QWidget* window)

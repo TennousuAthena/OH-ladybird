@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
+#include "SettingsDialogLayout.h"
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -119,8 +120,8 @@ static void show_performance_options(QWidget* window)
     dialog->setObjectName(QStringLiteral("OHOSPerformanceOptions"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(QStringLiteral("性能优化（实验性）"));
-    dialog->setMinimumWidth(440);
-    auto* layout = new QVBoxLayout(dialog);
+    SettingsDialogLayout settings_layout(dialog);
+    auto* layout = settings_layout.body;
     auto* description = new QLabel(QStringLiteral("各项优化独立开关，默认关闭。修改后完全退出并重新打开浏览器生效。若出现显示或播放异常，可关闭对应优化后重启。"), dialog);
     description->setWordWrap(true);
     layout->addWidget(description);
@@ -157,18 +158,14 @@ static void show_performance_options(QWidget* window)
             continue;
         QObject::connect(checkbox, &QCheckBox::toggled, dialog, [dialog, checkbox, key, refresh_status](bool enabled) {
             if (enabled && key == QStringLiteral("pageGpuPainting")) {
-                QMessageBox confirmation(QMessageBox::Warning, QStringLiteral("开启实验性 GPU 绘制？"),
-                    QStringLiteral("让显卡参与普通网页绘制，仍在试验中，可能出现显示异常或崩溃。\n\n开启后，负责绘图的进程会获得访问本应用数据和使用网络的权限；处理网页内容的进程仍保持隔离。确认开启，并在重启后生效？"),
-                    QMessageBox::Yes | QMessageBox::No, dialog);
-                confirmation.setDefaultButton(QMessageBox::No);
-                confirmation.button(QMessageBox::Yes)->setText(QStringLiteral("确认开启"));
-                confirmation.button(QMessageBox::No)->setText(QStringLiteral("取消"));
+                SettingsConsentDialog confirmation(dialog, QStringLiteral("OHOSPageGpuConsent"), QStringLiteral("开启实验性 GPU 绘制？"),
+                    QStringLiteral("让显卡参与普通网页绘制，仍在试验中，可能出现显示异常或崩溃。\n\n开启后，负责绘图的进程会获得访问本应用数据和使用网络的权限；处理网页内容的进程仍保持隔离。确认开启，并在重启后生效？"));
                 if (s_performance_options_check) {
                     QTimer::singleShot(0, &confirmation, [&confirmation] {
-                        confirmation.button(s_gpu_consent_check_cancel ? QMessageBox::No : QMessageBox::Yes)->click();
+                        (s_gpu_consent_check_cancel ? confirmation.cancel : confirmation.accept_button)->click();
                     });
                 }
-                if (confirmation.exec() != QMessageBox::Yes) {
+                if (confirmation.exec() != QDialog::Accepted) {
                     QSignalBlocker blocker(checkbox);
                     checkbox->setChecked(false);
                     s_report["pageGpuConsentCancelled"] = true;
@@ -192,8 +189,7 @@ static void show_performance_options(QWidget* window)
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
     buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("关闭"));
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
-    layout->addWidget(buttons);
-    dialog->show();
+    settings_layout.show(dialog, window, buttons);
 }
 
 static void install_performance_options(QWidget* window)

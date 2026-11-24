@@ -42,10 +42,10 @@ static void begin_webgl_consent_smoke()
                 return;
             QTimer::singleShot(700, [] {
                 for (auto* widget : QApplication::topLevelWidgets()) {
-                    auto* message = qobject_cast<QMessageBox*>(widget);
+                    auto* message = qobject_cast<QDialog*>(widget);
                     if (!message || message->objectName() != QStringLiteral("OHOSExperimentalWebGLConsent"))
                         continue;
-                    for (auto* button : message->buttons()) {
+                    for (auto* button : message->findChildren<QPushButton*>()) {
                         if (button->text() == QStringLiteral("取消")) {
                             s_report["webglConsentCancelButtonObserved"] = true;
                             button->click();
@@ -61,10 +61,10 @@ static void begin_webgl_consent_smoke()
             QTimer::singleShot(4000, checkbox, [checkbox] {
                 QTimer::singleShot(6500, [] {
                     for (auto* widget : QApplication::topLevelWidgets()) {
-                        auto* message = qobject_cast<QMessageBox*>(widget);
+                        auto* message = qobject_cast<QDialog*>(widget);
                         if (!message || message->objectName() != QStringLiteral("OHOSExperimentalWebGLConsent"))
                             continue;
-                        for (auto* button : message->buttons()) {
+                        for (auto* button : message->findChildren<QPushButton*>()) {
                             if (button->text() == QStringLiteral("确认开启")) {
                                 s_report["webglConsentAcceptButtonObserved"] = true;
                                 button->click();
