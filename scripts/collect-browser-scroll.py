@@ -49,7 +49,7 @@ def main():
                 raise RuntimeError('hitrace 采集失败')
         finally:
             if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
-    sync_pattern = re.compile(r'(d+.d+): tracing_mark_write: trace_event_clock_sync: realtime_ts=(d+)')
+    sync_pattern = re.compile(r'([0-9]+[.][0-9]+): tracing_mark_write: trace_event_clock_sync: realtime_ts=([0-9]+)')
     with trace.open() as stream:
         sync = next((match for line in stream if (match := sync_pattern.search(line))), None)
     if sync is None:
