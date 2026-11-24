@@ -51,10 +51,12 @@ def main():
         launch=shell('aa','start','-a','QAbility','-b','moe.kiwi.ladybird','-m','entry','--ps','io.qt.appArgsJson',json.dumps(['--diagnostic-run-id='+rid,url]));(out/'start.txt').write_text(launch)
         for attempt in range(8):
             time.sleep(1);regions=grab('launch-'+str(attempt))
+            dismiss = next((region for region in regions if region['text'] == 'Not now'), None)
+            if dismiss and any('Ladybird quit unexpectedly' in region['text'] for region in regions):
+                click(dismiss)
+                continue
             if any(r['text']=='第一个输入框' for r in regions):break
         else:raise RuntimeError('尚未找到测试页')
-        dismiss=next((r for r in regions if r['text']=='Not now'),None)
-        if dismiss and any('Ladybird quit unexpectedly' in r['text'] for r in regions):click(dismiss);time.sleep(.5)
         first=next(r for r in regions if r['text']=='第一个输入框');second=next(r for r in regions if r['text']=='第二个输入框');save=next(r for r in regions if '记录输入结果' in r['text'])
         click(first,True);time.sleep(1);pinyin('wo');grab('first-candidate');key(2050)
         click(second,True);time.sleep(.6);pinyin('nihao');grab('second-candidate');key(2050);key(2055)
