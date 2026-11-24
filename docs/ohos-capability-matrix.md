@@ -6,18 +6,18 @@
 | --- | --- | --- |
 | PDF 查看 | 打包上游 PDF.js 6.5.438 及传输模块。 | 普通和 GPU 包均从本地 HTTP 打开单页 Hello PDF。点加号后两包文字实测宽度分别从 255 增至 296、从 229 增至 283 物理像素。见 normal-pages-screen 和 gpu-pages-screen。 |
 | 整页光栅化与合成 | 普通配置可走 CPU 位图；实验包的 Skia GLES 走原生 EGL，NativeImage 共享失败会读回位图。WebGL 可用性与整页 GPU 路径须分别判断。 | 同页采集 GPU/CPU 表面数、读回次数与字节、合成提交、真实呈现帧；故障后验证画面及回退。 |
-| 视频硬解 | MediaCapabilities 查询 OH_AVCodec 能力；上游使用 LibMediaCodecs/VideoDecoderServer，尚缺可验证的鸿蒙播放解码后端。 | 同一文件从网页播放至结束，记录解码器名称、输入输出帧、丢帧、CPU、跳转与后台恢复。 |
+| 视频硬解 | 0046 将 FFmpeg 的 h264_ohcodec 与 hevc_ohcodec 接入 MediaServer 的网页视频解码路径，保留软解回退。普通和 GPU 构建入口均启用 OHCodec。 | ARM64 已编译。待用同一签名包静音实播，对比实际解码器、帧数、丢帧和 CPU，覆盖跳转、前后台与 AV1 回退。 |
 | 音频输出 | 已接入 AudioServer 混音到 OHAudio 双声道 48 kHz 浮点播放流。ARM64 链接记录在 build/ohaudio-link2.log，目标库依赖 libohaudio.so。 | 在系统媒体音量为零或已静音时播放已知样本，核对音频服务流状态、写入回调、采样帧、暂停与恢复。 |
 | 网页保持亮屏（LibWakeLock） | 0041 通过 Qt 取得标签所属窗口的鸿蒙 ID。首个持有者读取窗口原值并按需调用 OH_WindowManager_SetWindowKeepScreenOn，最后一个持有者归还本应用设置的状态。ARM64 库链接记录在 build/wakelock-link.log。 | 在安全上下文申请和释放 screen wake lock，覆盖页面隐藏、导航及多标签交叠，核对窗口状态及最后一个持有者释放后的原值。设备充电保活须单独记录，以免掩盖网页行为。 |
 | 游戏手柄（LibGamepad） | 上游 SDLGamepadSource 经 SDL3 取输入。SDK 的 GameControllerKit 提供 OH_GameDevice_GetAllDeviceInfos、设备监视和 OH_GamePad 按钮与轴回调。当前没有物理手柄端到端证据。 | 交叉核对系统设备标识、连接事件、网页 navigator.getGamepads()、按键与双轴变化及拔出事件。虚拟摇杆样本单独标注。 |
 | 输入法 | 0045 修复首次触摸网页输入框时的小艺输入法连接。 | 普通候选实测三次组合，以及删除、切焦和重入，最终两框为“我我”和“你好”。见 ime-0045/events.json，地址栏截图见 ime/。 |
-| 剪贴板 | Qt 与系统剪贴板桥接待核实。 | 应用内外双向复制测试标记；保留用户原剪贴板，无法无损恢复时人工验证。 |
+| 剪贴板 | 网页通过 UI IPC 到 QClipboard，鸿蒙 Qt 插件调用系统 Pasteboard。 | 主机离屏 Qt 已回读临时标记。跨应用真机验证需要保留用户原剪贴板。 |
 | 文件选择与下载 | Qt 下载 UI 与上游文件选择入口存在，鸿蒙系统选取、用户目录保存与权限待验。 | 选择项目测试文件，取消一次、确认一次；核对保存位置、摘要及重复名处理。 |
 | 系统外观 | Qt 调色板变化可触发视图重绘。 | 系统浅、深色与网页 prefers-color-scheme、菜单、设置同步，恢复原值。 |
 | 密度、窗口 | HAD-W32 上系统密度与 Qt DPR 均为 1.9，自由窗口六档实测 1 Qt 逻辑像素对应 1 vp。 | resize-matrix/ 含 360×780 至 1500×950 及横窗 780×360，同一进程内实时切换。分屏、设备旋转和其他设备形态待验。 |
 | 触控与键鼠 | 0039 识别触屏，保留 Qt 原生触控板路径。 | gpu-touch-multi/summary.json 十项为真，包括注入触摸帧、惯性、双指平移和捏合。物理触控板待验。 |
 | 系统证书 | RequestServer/CURL 回调接 NetworkKit 系统验证。 | 本地可控链及可信 HTTPS 对照，自签、过期、域名不符均记录具体失败原因。 |
-| 系统代理 | 请求路径采用 curl，系统代理配置读取和变化通知待接通或证实。 | 有代理和直连两种路径分别用有唯一请求 ID 的服务端回执验证。 |
+| 系统代理 | 0048 将鸿蒙默认代理、排除项和变更通知接入 RequestServer。 | 主机 system-proxy 已通过。真机需分别取得代理转发与直连的唯一请求 ID。 |
 | 字体 | 系统字体代理负责枚举，上游合成器复用字体字节与 TTC 索引。 | 常规、粗体和中英混排截图，字族回退、实际加载文件和错误记录。 |
 | 前后台与内存告警 | Qt 可见性处理与触摸取消已接入，系统内存告警到浏览器缓存的路径待核实。 | 后台切回、恢复滚动位置、各进程 PSS、告警回调、释放量与重新绘制。 |
 | 定位、相机、麦克风 | 上游 PermissionManager 管理站点权限；鸿蒙授权及拒绝映射待验，WebRTC 暂缓。 | 用户拒绝、系统拒绝、接口缺失分别记录 JS 结果及系统权限状态；不授予测试不需要的权限。 |
