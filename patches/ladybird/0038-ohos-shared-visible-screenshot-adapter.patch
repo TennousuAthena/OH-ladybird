@@ -1,62 +1,45 @@
 diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
-index b7c43ce11..bb680e8b1 100644
+index b7c43ce11..311fb70ca 100644
 --- a/Libraries/LibWebView/ViewImplementation.cpp
 +++ b/Libraries/LibWebView/ViewImplementation.cpp
-@@ -5559,8 +5559,11 @@ NonnullRefPtr<Core::Promise<LexicalPath>> ViewImplementation::take_screenshot(Sc
-         if (auto frame = m_backing_stores->displayed_frame(); frame.has_value() && frame->shared_image_buffer)
+@@ -5560,7 +5560,7 @@ NonnullRefPtr<Core::Promise<LexicalPath>> ViewImplementation::take_screenshot(Sc
              visible_bitmap = frame->shared_image_buffer->bitmap_if_present();
  #ifdef AK_OS_OHOS
--        if (Ladybird::OHOS::LadybirdGpuImageSharingActive())
+         if (Ladybird::OHOS::LadybirdGpuImageSharingActive())
 -            visible_bitmap = nullptr;
-+        if (Ladybird::OHOS::LadybirdGpuImageSharingActive()) {
-+            visible_bitmap = ohos_visible_shared_bitmap();
-+            if (!visible_bitmap)
-+                return Core::Promise<LexicalPath>::rejected(Error::from_string_literal("Shared visible screenshot is not available yet"));
-+        }
++            return Core::Promise<LexicalPath>::rejected(Error::from_string_literal("Shared visible screenshot is not available yet"));
  #endif
          if (visible_bitmap)
              return write_screenshot(visible_bitmap.ptr());
-diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
-index ce80da24d..4df7abd45 100644
---- a/Libraries/LibWebView/ViewImplementation.h
-+++ b/Libraries/LibWebView/ViewImplementation.h
-@@ -846,6 +846,9 @@ protected:
-     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem);
- 
-     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) { }
-+#ifdef AK_OS_OHOS
-+    virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const { return nullptr; }
-+#endif
-     // The view's remote layer was made, or made again. The ID is 0 when there is none, and frames arrive in backing
-     // stores instead.
-     virtual void did_create_remote_layer(Compositing::RemoteLayerHostHandle) { }
 diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
-index 1508e0c1e..df48d9851 100644
+index 1508e0c1e..261c3b02a 100644
 --- a/UI/Qt/WebContentView.cpp
 +++ b/UI/Qt/WebContentView.cpp
-@@ -1321,6 +1321,13 @@ RefPtr<Gfx::Bitmap const> WebContentView::cpu_bitmap_to_paint(Paintable const& p
- }
- #endif
- 
-+#ifdef AK_OS_OHOS
-+RefPtr<Gfx::Bitmap> WebContentView::ohos_visible_shared_bitmap() const
-+{
-+    return m_ohos_shared_image.capture_visible_bitmap(*const_cast<WebContentView*>(this));
-+}
-+#endif
-+
- // The page as the view currently shows it, in device pixels.
+@@ -1325,8 +1325,12 @@ RefPtr<Gfx::Bitmap const> WebContentView::cpu_bitmap_to_paint(Paintable const& p
  QImage WebContentView::visible_snapshot() const
  {
-diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
-index 9c9e9c5d8..28304c9f1 100644
---- a/UI/Qt/WebContentView.h
-+++ b/UI/Qt/WebContentView.h
-@@ -153,6 +153,7 @@ public:
- 
  #ifdef AK_OS_OHOS
-     QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
-+    virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const override;
+-    if (m_ohos_shared_image.enabled())
+-        return const_cast<WebContentView*>(this)->grab().toImage();
++    if (m_ohos_shared_image.enabled()) {
++        auto bitmap = m_ohos_shared_image.capture_visible_bitmap(*const_cast<WebContentView*>(this));
++        if (!bitmap)
++            return {};
++        return QImage(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_ARGB32).copy();
++    }
  #endif
+     auto paintable = current_paintable();
+     if (!paintable.has_value())
+@@ -1367,6 +1371,12 @@ bool WebContentView::holds_displayed_frame() const
  
- #if !defined(LADYBIRD_QT_USE_RHI_WIDGET)
+ void WebContentView::take_visible_snapshot(Function<void(QImage)> on_snapshot)
+ {
++#ifdef AK_OS_OHOS
++    if (m_ohos_shared_image.enabled()) {
++        on_snapshot(visible_snapshot());
++        return;
++    }
++#endif
+     if (holds_displayed_frame() || !current_paintable().has_value()) {
+         on_snapshot(visible_snapshot());
+         return;

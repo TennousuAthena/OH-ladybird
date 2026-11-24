@@ -1,0 +1,18 @@
+diff --git a/Libraries/LibWasm/Engine/src/wasi.rs b/Libraries/LibWasm/Engine/src/wasi.rs
+index 61d169c27..5b067c8f1 100644
+--- a/Libraries/LibWasm/Engine/src/wasi.rs
++++ b/Libraries/LibWasm/Engine/src/wasi.rs
+@@ -886,11 +886,11 @@ mod platform {
+     }
+ 
+     // NB: The libc crate does not bind getentropy() for musl, whose C library has it.
+-    #[cfg(target_env = "musl")]
++    #[cfg(any(target_env = "musl", target_env = "ohos"))]
+     unsafe extern "C" {
+         fn getentropy(buffer: *mut libc::c_void, length: libc::size_t) -> libc::c_int;
+     }
+-    #[cfg(not(target_env = "musl"))]
++    #[cfg(not(any(target_env = "musl", target_env = "ohos")))]
+     use libc::getentropy;
+ 
+     pub fn fill_with_random(bytes: &mut [u8]) -> Result<(), Errno> {

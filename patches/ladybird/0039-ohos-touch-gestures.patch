@@ -260,12 +260,11 @@ index 28304c9f1..aa4c513e0 100644
  #endif
  public:
      AK_ALLOC_WITH_KMALLOC;
-@@ -153,6 +156,7 @@ public:
+@@ -153,5 +156,6 @@ public:
  
  #ifdef AK_OS_OHOS
      QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
 +    QVariantMap ohos_touch_stats() const;
-     virtual RefPtr<Gfx::Bitmap> ohos_visible_shared_bitmap() const override;
  #endif
  
 @@ -275,6 +279,31 @@ private:

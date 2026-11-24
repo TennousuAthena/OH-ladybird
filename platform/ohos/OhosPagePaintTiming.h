@@ -5,6 +5,9 @@
 #include <time.h>
 #include <cstdint>
 
+extern "C" u64 ohos_page_paint_timestamp();
+extern "C" void ohos_record_page_paint(u64 start, u64 prepared);
+
 namespace Ladybird::OHOS {
 struct PagePaintTotals {
     uint64_t start { 0 }, count { 0 }, prepare { 0 }, submit { 0 }, maximum { 0 };

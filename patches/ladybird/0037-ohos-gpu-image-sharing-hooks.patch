@@ -126,8 +126,8 @@ index 7aa7ca6bc..1508e0c1e 100644
 @@ -1203,6 +1203,7 @@ void WebContentView::did_accept_presented_backing_store([[maybe_unused]] i32 bit
  {
  #ifdef AK_OS_OHOS
-     m_ohos_repaint.accept_damage(damage_rect, page().compositor_context_id().value(), bitmap_id);
-+    m_ohos_shared_image.accept(page().compositor_context_id().value(), bitmap_id);
+     m_ohos_repaint.accept_damage(damage_rect, backing_stores_page_id(), bitmap_id);
++    m_ohos_shared_image.accept(backing_stores_page_id(), bitmap_id);
  #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
      if (m_has_pending_frame_damage)
          m_pending_frame_damage.unite(damage_rect);

@@ -34,7 +34,7 @@ extern "C" unsigned int ohos_ipc_probe()
     if (receiver_result.is_error())
         return 4;
     auto receiver = receiver_result.release_value();
-    auto buffer_result = Core::AnonymousBuffer::create_with_size(4096, Core::AnonymousBuffer::Sealability::Sealable);
+    auto buffer_result = Core::AnonymousBuffer::create_with_size(4096);
     if (buffer_result.is_error())
         return 5;
     auto buffer = buffer_result.release_value();

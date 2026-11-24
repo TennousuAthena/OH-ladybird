@@ -6,13 +6,10 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/Environment.h>
 #include <LibCore/File.h>
-#include <LibCore/Futex.h>
 #include <LibCore/StandardPaths.h>
 #include <LibTextCodec/Decoder.h>
 #include <LibUnicode/Normalize.h>
 #include <fcntl.h>
-#include <atomic>
-#include <pthread.h>
 #include <stdio.h>
 #include <unicode/uversion.h>
 #include <unistd.h>
@@ -33,7 +30,7 @@ extern "C" unsigned int ohos_core_probe()
     auto decoder = TextCodec::decoder_for("gb18030"sv);
     if (!decoder.has_value())
         return 3;
-    auto decoded = decoder->to_utf8("\xd6\xd0\xce\xc4"sv, TextCodec::IgnoreBOM::Yes, TextCodec::ErrorMode::Fatal);
+    auto decoded = decoder->to_utf8("\xd6\xd0\xce\xc4"sv.bytes(), TextCodec::ErrorMode::Fatal);
     if (decoded.is_error() || decoded.value() != "中文"_string)
         return 4;
     auto files = Core::StandardPaths::user_data_directory();
@@ -45,7 +42,7 @@ extern "C" unsigned int ohos_core_probe()
     auto runtime = Core::StandardPaths::runtime_directory();
     if (runtime.is_error() || !runtime.value().starts_with(temp))
         return 6;
-    auto buffer_or_error = Core::AnonymousBuffer::create_with_size(4096, Core::AnonymousBuffer::Sealability::Sealable);
+    auto buffer_or_error = Core::AnonymousBuffer::create_with_size(4096);
     if (buffer_or_error.is_error())
         return 7;
     auto buffer = buffer_or_error.release_value();
@@ -83,32 +80,6 @@ extern "C" unsigned int ohos_core_probe()
     auto contents = file.value()->read_until_eof();
     if (contents.is_error() || contents.value().bytes() != payload.bytes())
         return 14;
-    struct Waiter {
-        u32 word { 0 };
-        std::atomic<bool> started { false };
-        Core::AtomicWaitResult result { Core::AtomicWaitResult::TimedOut };
-    } waiter;
-    if (Core::atomic_wait(&waiter.word, 1, 4, AK::Duration::from_milliseconds(1)) != Core::AtomicWaitResult::NotEqual)
-        return 15;
-    if (Core::atomic_wait(&waiter.word, 0, 4, AK::Duration::from_milliseconds(1)) != Core::AtomicWaitResult::TimedOut)
-        return 16;
-    pthread_t thread;
-    if (pthread_create(&thread, nullptr, [](void* argument) -> void* {
-            auto& state = *static_cast<Waiter*>(argument);
-            state.started.store(true);
-            state.result = Core::atomic_wait(&state.word, 0, 4, AK::Duration::from_milliseconds(500));
-            return nullptr;
-        }, &waiter) != 0)
-        return 17;
-    size_t woken = 0;
-    for (int attempt = 0; attempt < 250 && woken == 0; ++attempt) {
-        if (waiter.started.load())
-            woken = Core::atomic_notify(&waiter.word, 4, 1);
-        if (woken == 0)
-            usleep(1000);
-    }
-    if (pthread_join(thread, nullptr) != 0 || woken != 1 || waiter.result != Core::AtomicWaitResult::Woken)
-        return 18;
     auto duplicate = dup(buffer.fd());
     if (duplicate < 0)
         return 19;

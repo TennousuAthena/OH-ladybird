@@ -1,7 +1,7 @@
 #include <AK/ScopeGuard.h>
 #include <AK/Utf16String.h>
 #include <LibCore/EventLoop.h>
-#include <LibCrypto/Hash/SHA2.h>
+#include <LibCrypto/Hash/Hash.h>
 #include <LibGC/Root.h>
 #include <LibJS/Runtime/Realm.h>
 #include <LibJS/Runtime/VM.h>
@@ -30,11 +30,11 @@ static unsigned int run_runtime_checks()
     constexpr char openssl_prefix[] = "OpenSSL 3.6.3 ";
     if (strncmp(OpenSSL_version(OPENSSL_VERSION), openssl_prefix, sizeof(openssl_prefix) - 1) != 0)
         return 1;
-    auto digest = Crypto::Hash::SHA256::hash("abc"sv);
+    auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, "abc"sv.bytes());
     constexpr u8 expected[] = { 0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
         0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3,
         0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad };
-    if (memcmp(digest.data, expected, sizeof(expected)) != 0)
+    if (digest.bytes() != ReadonlyBytes(expected, sizeof(expected)))
         return 2;
     unsigned char random_bytes[32] {};
     if (RAND_bytes(random_bytes, sizeof(random_bytes)) != 1)
@@ -56,14 +56,13 @@ static unsigned int run_runtime_checks()
         return 5;
     auto context = context_or_error.release_value();
     ScopeGuard pop_context = [&] { vm->pop_execution_context(); };
-    auto& realm = *context->realm;
+    auto& realm = *context->realm();
     auto evaluate_number = [&](StringView source, double expected_value) {
         auto utf16 = Utf16String::from_utf8(source);
         auto parsed = JS::Script::parse(utf16.utf16_view(), realm, "ohos-basic-test.js"sv);
         if (parsed.is_error())
             return false;
-        auto script = GC::make_root(parsed.release_value());
-        auto result = vm->run(*script);
+        auto result = vm->run(parsed.value());
         return !result.is_error() && result.value().is_number() && result.value().as_double() == expected_value;
     };
 
@@ -88,7 +87,6 @@ static unsigned int run_runtime_checks()
     checkpoint("Promise job queue");
     if (!evaluate_number("globalThis.ohosPromiseValue = 0; Promise.resolve(6).then(x => { globalThis.ohosPromiseValue = x * 7; }); 42"sv, 42))
         return 20;
-    vm->run_queued_promise_jobs();
     if (!evaluate_number("globalThis.ohosPromiseValue"sv, 42))
         return 21;
     checkpoint("GC collection and retained global object");

@@ -318,6 +318,7 @@ if(OH_LADYBIRD_ENABLE_CORE_PROBE)
     endif()
     if(OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER)
         list(APPEND core_libraries "${OH_LADYBIRD_CORE_BUILD}/UI/Qt/libLadybird.so"
+            "${OH_LADYBIRD_CORE_BUILD}/Libraries/LibGamepad/liblagom-gamepad.so"
             "${OH_LADYBIRD_CORE_BUILD}/Libraries/LibWakeLock/liblagom-wakelock.so")
         if(OH_LADYBIRD_ENABLE_WEBGL)
             list(APPEND core_libraries
