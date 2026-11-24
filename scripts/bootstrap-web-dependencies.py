@@ -18,12 +18,12 @@ ORDER = ("sqlite", "libxml2", "zstd", "nghttp2", "nghttp3", "ngtcp2", "curl", "a
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", nargs="+", choices=ORDER)
-    parser.add_argument("--ohcodec-work-dir", type=Path,
-                        help="Build OHCodec-enabled FFmpeg under a separate source, build and install root")
+    parser.add_argument("--ffmpeg-work-dir", "--ohcodec-work-dir", type=Path,
+                        help="Use a separate FFmpeg source, build and install root")
     args = parser.parse_args()
-    work = args.ohcodec_work_dir.resolve() if args.ohcodec_work_dir else None
+    work = args.ffmpeg_work_dir.resolve() if args.ffmpeg_work_dir else None
     if work and args.only not in (None, ["ffmpeg"]):
-        parser.error("--ohcodec-work-dir builds only ffmpeg")
+        parser.error("--ffmpeg-work-dir builds only ffmpeg")
     selected = {"ffmpeg"} if work else set(args.only or ORDER)
     sdk = Path(os.environ["OHOS_SDK_ROOT"])
     if int(json.loads((sdk / "native/oh-uni-package.json").read_text())["apiVersion"]) != 26:
@@ -178,10 +178,9 @@ def main():
                 "--disable-everything", "--disable-network", "--disable-avdevice", "--disable-avfilter", "--disable-swscale",
                 "--enable-avcodec", "--enable-avformat", "--enable-swresample", "--enable-pthreads",
                 "--enable-runtime-cpudetect", "--enable-libdav1d", "--enable-zlib", "--pkg-config-flags=--static",
-                "--enable-decoder=vp8,vp9,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw",
+                "--enable-ohcodec",
+                "--enable-decoder=h264,hevc,h264_oh,hevc_oh,vp8,vp9,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw",
                 "--enable-parser=vp8,vp9,av1,flac,mpegaudio", "--enable-demuxer=ogg,mov,flac,wav"]
-            if work:
-                configure.extend(["--enable-ohcodec", "--enable-decoder=h264,hevc,h264_oh,hevc_oh"])
             for stage, command in [("configure", configure), ("build", ["make", "-j4"]),
                                    ("install", ["make", "install-libs", "install-headers"])]:
                 run(name, stage, command, build)

@@ -299,6 +299,11 @@ int main(int argc, char** argv)
             s_frame_scheduling_override = argument.endsWith("=on") ? 1 : 0;
             continue;
         }
+        if (argument == "--performance-hardware-video=on" || argument == "--performance-hardware-video=off") {
+            if (s_hardware_video_override >= 0) return 2;
+            s_hardware_video_override = argument.endsWith("=on") ? 1 : 0;
+            continue;
+        }
         if (argument == "--performance-window-submit-fault") {
             if (s_window_submit_fault) return 2;
             s_window_submit_fault = true;
@@ -344,6 +349,7 @@ int main(int argc, char** argv)
     if (s_window_submit_fault && (s_performance_mode.isEmpty() || s_frame_scheduling_override != 1)) return 2;
     if (s_performance_measure_ms != 30000 && s_performance_mode.isEmpty()) return 2;
     if (s_performance_options_check && !s_diagnostic_snapshots) return 2;
+    if (s_hardware_video_override >= 0 && (s_reset_performance_test_settings || s_performance_options_check)) return 2;
     if (s_native_compositor_ipc && (s_performance_mode.isEmpty() || s_native_image_probe >= 0
         || s_performance_window_check || s_performance_options_check || s_reset_performance_test_settings)) return 2;
     if (s_reset_performance_test_settings && (!s_diagnostic_snapshots || s_performance_options_check || s_performance_window_check || !s_performance_mode.isEmpty() || s_explicit_initial_url)) return 2;

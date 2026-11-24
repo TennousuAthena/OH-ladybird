@@ -41,6 +41,7 @@ static int s_partial_repaint_override = -1;
 static int s_batched_readback_override = -1;
 static int s_page_gpu_override = -1;
 static int s_frame_scheduling_override = -1;
+static int s_hardware_video_override = -1;
 static int s_gpu_image_sharing_override = -1;
 static int s_gpu_image_sharing_fault = 0;
 static bool s_window_submit_fault = false;
@@ -83,12 +84,14 @@ static bool save_performance_options(QJsonObject const& options)
 static void configure_performance_options()
 {
     struct AVCodec;
+    bool hardware_video_available = false;
     auto* library = dlopen("libavcodec-ladybird.so", RTLD_NOW | RTLD_LOCAL);
     if (library) {
         auto find = reinterpret_cast<AVCodec const* (*)(char const*)>(dlsym(library, "avcodec_find_decoder_by_name"));
+        hardware_video_available = find && find("h264_ohcodec") && find("hevc_ohcodec");
         for (auto& option : performance_options) {
             if (QByteArrayView(option.key) == "hardwareVideoDecode")
-                option.available = find && find("h264_ohcodec") && find("hevc_ohcodec");
+                option.available = hardware_video_available;
         }
         dlclose(library);
     }
@@ -104,6 +107,11 @@ static void configure_performance_options()
     if (s_gpu_image_sharing_override >= 0)
         s_active_performance_options["gpuImageSharing"] = s_gpu_image_sharing_override == 1;
     s_requested_performance_options = s_active_performance_options;
+    if (s_hardware_video_override >= 0) {
+        s_requested_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1;
+        s_active_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1 && hardware_video_available;
+        s_report["hardwareVideoDecodeCommandLineOverride"] = s_hardware_video_override == 1;
+    }
     qputenv("OH_LADYBIRD_HARDWARE_VIDEO_DECODE", s_active_performance_options["hardwareVideoDecode"].toBool() ? "1" : "0");
     // A saved sharing preference never implicitly enables GPU painting or
     // bypasses its consent. Keep the saved value for the user's next restart.
@@ -116,7 +124,7 @@ static void configure_performance_options()
     s_report["performanceOptionsActive"] = s_active_performance_options;
     s_report["performanceOptionsRequested"] = s_requested_performance_options;
     s_report["gpuImageSharingDependencySatisfied"] = s_active_performance_options["pageGpuPainting"].toBool();
-    s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0;
+    s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0 || s_hardware_video_override >= 0;
     s_report["performanceOptionsFilePresent"] = QFile::exists(QString::fromUtf8(performance_options_path));
 }
 
