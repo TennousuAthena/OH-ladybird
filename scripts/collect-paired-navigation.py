@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
     parser.add_argument('--scroll', action='store_true', help='在回传与内存采样后，滚动同一份长页面并记录应用绘制表面')
+    parser.add_argument('--painting', choices=('cpu','immediate','gpu','shared'), help='仅本次启动覆盖窗口提交或页面绘制；从应用报告核实生效值')
     parser.add_argument('--suite', choices=['navigation','mirror','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
     parser.add_argument('--mirror', choices=['go','lua','python'])
     parser.add_argument('--mirror-port', type=int)
@@ -105,7 +106,13 @@ def main():
                 else: raise RuntimeError('上一轮进程仍在运行')
                 command = ['aa', 'start', '-a', ability, '-b', bundle]
                 if browser == 'ladybird':
-                    command += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps(['--diagnostic-run-id='+rid, url])]
+                    launch_args = ['--diagnostic-run-id='+rid]
+                    if args.painting:
+                        launch_args += ['--performance-quiet', '--performance-partial-repaint=on',
+                            '--performance-frame-scheduling=' + ('on' if args.painting == 'immediate' else 'off'),
+                            '--performance-page-gpu=' + ('on' if args.painting in ('gpu','shared') else 'off'),
+                            '--performance-gpu-image-sharing=' + ('on' if args.painting == 'shared' else 'off')]
+                    command += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([*launch_args, url])]
                 else:
                     command += ['-A', 'ohos.want.action.viewData', '-U', url]
                 started = time.monotonic()
@@ -130,6 +137,16 @@ def main():
                     break
                 else:
                     raise RuntimeError('未在匹配窗口中找到测量入口')
+                if browser == 'ladybird' and args.painting:
+                    report_path = directory/'settings-report.json'
+                    hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-loader-report.json',report_path)
+                    report = json.loads(report_path.read_bytes())
+                    expected = dict(frameScheduling=args.painting == 'immediate', pageGpuPainting=args.painting in ('gpu','shared'), gpuImageSharing=args.painting == 'shared', partialRepaint=True)
+                    active = report.get('performanceOptionsActive', {})
+                    if report.get('diagnosticRunId') != rid or any(active.get(key) != value for key,value in expected.items()):
+                        raise RuntimeError('实际绘制选项与请求不匹配')
+                    row['painting'] = args.painting
+                    row['active'] = active
                 if args.suite == 'mirror':
                     result = args.results / f'{args.mirror}-{pair+1}-{browser}.json'
                     for attempt in range(90):
@@ -147,9 +164,17 @@ def main():
                     continue
                 if external_suite:
                     (directory/'run-id.txt').write_text(rid)
-                    deadline = time.monotonic() + 1200
+                    deadline = time.monotonic() + (5400 if args.suite == 'JetStream2.2' else 1800)
+                    next_probe = time.monotonic() + 90
                     while not result.exists() and time.monotonic() < deadline:
                         time.sleep(2)
+                        if browser == 'ladybird' and time.monotonic() >= next_probe:
+                            log = directory/'browser-startup.log'
+                            hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-startup.log',log)
+                            if any('WebContent process crashed!' in line and rid in line for line in log.read_text(errors='replace').splitlines()):
+                                row['error'] = '当前基准页的 WebContent 进程已终止'
+                                break
+                            next_probe = time.monotonic() + 90
                     capture(directory, 'suite-end')
                     row['completed'] = result.exists()
                     if result.exists():
