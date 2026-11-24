@@ -1,5 +1,6 @@
 # All packages below were built with the OHOS toolchain from the pinned lock.
 set(OHOS_WEB_PREFIX "${probe_root}/.local/web-ohos" CACHE PATH "OHOS web dependencies")
+set(OHOS_FFMPEG_PREFIX "${OHOS_WEB_PREFIX}" CACHE PATH "OHOS FFmpeg libraries and headers")
 list(PREPEND CMAKE_FIND_ROOT_PATH "${OHOS_WEB_PREFIX}")
 list(PREPEND CMAKE_PREFIX_PATH "${OHOS_WEB_PREFIX}")
 set(SQLite3_INCLUDE_DIR "${OHOS_WEB_PREFIX}/include")
@@ -30,14 +31,14 @@ foreach(component AVCODEC AVFORMAT AVUTIL LIBSWRESAMPLE)
     else()
         string(TOLOWER "${component}" filename)
     endif()
-    set(library "${OHOS_WEB_PREFIX}/lib/lib${filename}-ladybird.so")
+    set(library "${OHOS_FFMPEG_PREFIX}/lib/lib${filename}-ladybird.so")
     if(NOT EXISTS "${library}")
         message(FATAL_ERROR "Build the pinned OHOS FFmpeg dependencies first: ${library}")
     endif()
     add_library(PkgConfig::${component} SHARED IMPORTED)
     set_target_properties(PkgConfig::${component} PROPERTIES
         IMPORTED_LOCATION "${library}"
-        INTERFACE_INCLUDE_DIRECTORIES "${OHOS_WEB_PREFIX}/include")
+        INTERFACE_INCLUDE_DIRECTORIES "${OHOS_FFMPEG_PREFIX}/include")
 endforeach()
 find_package(PkgConfig REQUIRED)
 set(ENV{PKG_CONFIG_PATH} "")

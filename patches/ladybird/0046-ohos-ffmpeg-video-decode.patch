@@ -1,0 +1,335 @@
+diff --git a/Libraries/LibMedia/DecoderRegistrations.cpp b/Libraries/LibMedia/DecoderRegistrations.cpp
+index b44824c5..e1c66bd5 100644
+--- a/Libraries/LibMedia/DecoderRegistrations.cpp
++++ b/Libraries/LibMedia/DecoderRegistrations.cpp
+@@ -39,6 +39,16 @@ static DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> create_ffmpeg_video_decoder(C
+     return NonnullOwnPtr<VideoDecoder> { TRY(FFmpeg::FFmpegVideoDecoder::try_create(codec_id, codec_initialization_data)) };
+ }
+ 
++#ifdef AK_OS_OHOS
++ReadonlySpan<VideoDecoderRegistration> ohcodec_video_decoders()
++{
++    static Array const decoders {
++        VideoDecoderRegistration { FFmpeg::FFmpegVideoDecoder::ohcodec_capabilities, FFmpeg::FFmpegVideoDecoder::create_ohcodec },
++    };
++    return decoders;
++}
++#endif
++
+ ReadonlySpan<VideoDecoderRegistration> ffmpeg_video_decoders()
+ {
+     static Array const decoders {
+diff --git a/Libraries/LibMedia/DecoderRegistrations.h b/Libraries/LibMedia/DecoderRegistrations.h
+index 3a80dca8..5dc21772 100644
+--- a/Libraries/LibMedia/DecoderRegistrations.h
++++ b/Libraries/LibMedia/DecoderRegistrations.h
+@@ -16,6 +16,9 @@ namespace Media {
+ 
+ // The decoders hosted by the VideoDecoderServer, reached through RemoteVideoDecoder.
+ MEDIA_API ReadonlySpan<VideoDecoderRegistration> remote_video_decoders();
++#ifdef AK_OS_OHOS
++MEDIA_API ReadonlySpan<VideoDecoderRegistration> ohcodec_video_decoders();
++#endif
+ MEDIA_API ReadonlySpan<VideoDecoderRegistration> ffmpeg_video_decoders();
+ MEDIA_API ReadonlySpan<AudioDecoderRegistration> audio_decoders();
+ 
+diff --git a/Libraries/LibMedia/Producers/DecodedVideoProducer.cpp b/Libraries/LibMedia/Producers/DecodedVideoProducer.cpp
+index 481de62f..aee4b766 100644
+--- a/Libraries/LibMedia/Producers/DecodedVideoProducer.cpp
++++ b/Libraries/LibMedia/Producers/DecodedVideoProducer.cpp
+@@ -257,7 +257,19 @@ DecoderErrorOr<void> DecodedVideoProducer::ThreadData::create_decoder_for_frame(
+     if (!selection.has_value())
+         return DecoderError::format(DecoderErrorCategory::NotImplemented, "Could not find a video decoder for codec {}", frame.codec_id());
+ 
+-    m_decoder = TRY(create_video_decoder(selection, frame.codec_id(), *codec_initialization_data));
++    for (;;) {
++        auto decoder = create_video_decoder(selection, frame.codec_id(), *codec_initialization_data);
++        if (!decoder.is_error()) {
++            m_decoder = decoder.release_value();
++            break;
++        }
++        if (decoder.error().category() != DecoderErrorCategory::NotImplemented)
++            return decoder.release_error();
++        selection = select_decoder_for_frame(frame, selection);
++        if (!selection.has_value())
++            return decoder.release_error();
++        dbgln("DecodedVideoProducer: trying the next decoder after open failed: {}", decoder.error().description());
++    }
+     m_decoder_selection = selection;
+     // Only the decode thread waits for storage, so a release on the decode thread itself never needs a wake:
+     // its next attempt to take output comes after this release in program order.
+@@ -585,6 +597,7 @@ bool DecodedVideoProducer::ThreadData::seek_to_replace_decoder_if_it_cannot_deco
+     if (error.category() != DecoderErrorCategory::NotImplemented)
+         return false;
+ 
++    dbgln("DecodedVideoProducer: seeking to retry with the next decoder: {}", error.description());
+     auto locker = take_lock();
+     m_decoder_that_failed_due_to_missing_features = m_decoder_selection;
+     m_decoder.clear();
+diff --git a/Libraries/LibMediaCodecs/Codecs/H264.cpp b/Libraries/LibMediaCodecs/Codecs/H264.cpp
+index 01aac3cd..639e8f2b 100644
+--- a/Libraries/LibMediaCodecs/Codecs/H264.cpp
++++ b/Libraries/LibMediaCodecs/Codecs/H264.cpp
+@@ -333,6 +333,8 @@ Optional<H264::SequenceParameterSet> H264::parse_sequence_parameter_set(Readonly
+         .profile_idc = profile_idc,
+         .chroma_format_idc = static_cast<u8>(chroma_format_idc),
+         .bit_depth_luma = static_cast<u8>(bit_depth_luma_minus8 + 8),
++        .coded_width = static_cast<u64>(width_in_macroblocks) * 16,
++        .coded_height = static_cast<u64>(height_in_map_units) * (is_frame_only ? 16 : 32),
+         .cicp = video_usability_information.cicp,
+     };
+     if (stated_count.has_value()) {
+diff --git a/Libraries/LibMediaCodecs/Codecs/H264.h b/Libraries/LibMediaCodecs/Codecs/H264.h
+index 15ae76d7..f88962ac 100644
+--- a/Libraries/LibMediaCodecs/Codecs/H264.h
++++ b/Libraries/LibMediaCodecs/Codecs/H264.h
+@@ -68,6 +68,8 @@ public:
+         u8 profile_idc { 0 };
+         u8 chroma_format_idc { 1 };
+         u8 bit_depth_luma { 8 };
++        u64 coded_width { 0 };
++        u64 coded_height { 0 };
+         CodingIndependentCodePoints cicp;
+     };
+ 
+diff --git a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp
+index f43d0026..ff0759cf 100644
+--- a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp
++++ b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp
+@@ -27,6 +27,58 @@ Optional<DecoderCapabilities> FFmpegVideoDecoder::capabilities(FFmpegFunctions c
+ }
+ 
+ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create(FFmpegFunctions const& functions, CodecID codec_id, ReadonlyBytes codec_initialization_data)
++{
++    return open_decoder(functions, codec_id, codec_initialization_data, nullptr, 0, 0);
++}
++
++#ifdef AK_OS_OHOS
++static char const* ohcodec_name(CodecID id)
++{
++    if (id == CodecID::H264)
++        return "h264_ohcodec";
++    if (id == CodecID::H265)
++        return "hevc_ohcodec";
++    return nullptr;
++}
++
++Optional<DecoderCapabilities> FFmpegVideoDecoder::ohcodec_capabilities(ParsedCodec const& codec)
++{
++    auto name = ohcodec_name(codec.codec_id());
++    if (!name || !FFmpegFunctions::bundled().avcodec_find_decoder_by_name(name))
++        return {};
++    return DecoderCapabilities { .smooth = true, .power_efficient = false };
++}
++
++DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> FFmpegVideoDecoder::create_ohcodec(CodecID id, ReadonlyBytes configuration)
++{
++    u64 width = 0;
++    u64 height = 0;
++    if (id == CodecID::H264) {
++        auto sets = Codecs::H264::parse_parameter_sets_from_configuration_record(configuration);
++        if (sets.has_value() && sets->sequence.size() == 1) {
++            auto sps = Codecs::H264::parse_sequence_parameter_set(sets->sequence.first());
++            if (sps.has_value() && sps->bit_depth_luma == 8 && sps->chroma_format_idc == 1) {
++                width = sps->coded_width;
++                height = sps->coded_height;
++            }
++        }
++    } else if (id == CodecID::H265) {
++        auto sets = Codecs::H265::parse_parameter_sets_from_configuration_record(configuration);
++        if (sets.has_value() && sets->sequence.size() == 1) {
++            auto sps = Codecs::H265::parse_sequence_parameter_set(sets->sequence.first());
++            if (sps.has_value() && sps->bit_depth_luma == 8 && sps->chroma_format_idc == 1) {
++                width = sps->pic_width_in_luma_samples;
++                height = sps->pic_height_in_luma_samples;
++            }
++        }
++    }
++    if (!width || !height || video_frame_exceeds_limits(width, height))
++        return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "OHCodec requires a single 8-bit 4:2:0 SPS with usable dimensions"sv);
++    return NonnullOwnPtr<VideoDecoder> { TRY(open_decoder(FFmpegFunctions::bundled(), id, configuration, ohcodec_name(id), width, height)) };
++}
++#endif
++
++DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::open_decoder(FFmpegFunctions const& functions, CodecID codec_id, ReadonlyBytes codec_initialization_data, char const* name, int width, int height)
+ {
+     AVCodecContext* codec_context = nullptr;
+     AVPacket* packet = nullptr;
+@@ -39,7 +91,7 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
+         }
+     };
+ 
+-    auto const* codec = functions.avcodec_find_decoder(functions.ffmpeg_codec_id(codec_id));
++    auto const* codec = name ? functions.avcodec_find_decoder_by_name(name) : functions.avcodec_find_decoder(functions.ffmpeg_codec_id(codec_id));
+     if (!codec)
+         return DecoderError::format(DecoderErrorCategory::NotImplemented, "Could not find FFmpeg decoder for codec {}", codec_id);
+ 
+@@ -50,8 +102,16 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
+     TRY(set_codec_initialization_data(functions, *codec_context, codec_id, codec_initialization_data));
+     VERIFY(functions.av_opt_set_int(codec_context, "threads", min(Core::System::hardware_concurrency(), 4u), 0) == 0);
+     codec_context->max_pixels = MAX_VIDEO_FRAME_AREA;
++    if (name) {
++        codec_context->width = width;
++        codec_context->height = height;
++        codec_context->pkt_timebase = { 1, AV_TIME_BASE };
++    }
+ 
+-    if (functions.avcodec_open2(codec_context, codec, nullptr) < 0)
++    auto result = functions.avcodec_open2(codec_context, codec, nullptr);
++    if (result < 0 && name)
++        return DecoderError::format(DecoderErrorCategory::NotImplemented, "Opening {} failed ({})", name, result);
++    if (result < 0)
+         return DecoderError::format(DecoderErrorCategory::Unknown, "Unknown error occurred when opening FFmpeg codec {}", codec_id);
+ 
+     packet = functions.av_packet_alloc();
+@@ -66,8 +126,14 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
+     if (frame_pool_result.is_error())
+         return DecoderError::format(DecoderErrorCategory::Memory, "Failed to create a video frame pool: {}", frame_pool_result.release_error());
+ 
++    auto decoder = DECODER_TRY_ALLOC(try_make<FFmpegVideoDecoder>(functions, codec_id, codec_initialization_data, codec_context, packet, frame, frame_pool_result.release_value()));
+     memory_guard.disarm();
+-    return DECODER_TRY_ALLOC(try_make<FFmpegVideoDecoder>(functions, codec_id, codec_initialization_data, codec_context, packet, frame, frame_pool_result.release_value()));
++    decoder->m_using_ohcodec = name != nullptr;
++#ifdef AK_OS_OHOS
++    if (first_is_one_of(codec_id, CodecID::H264, CodecID::H265))
++        dbgln("FFmpegVideoDecoder: opened {}", codec->name);
++#endif
++    return decoder;
+ }
+ 
+ Optional<DecoderCapabilities> FFmpegVideoDecoder::capabilities(ParsedCodec const& codec)
+@@ -101,7 +167,14 @@ FFmpegVideoDecoder::~FFmpegVideoDecoder()
+ DecoderErrorOr<void> FFmpegVideoDecoder::receive_coded_data(CodedFrame const& coded_frame, DecodeIntent intent)
+ {
+     auto key = TRY(m_frames_awaiting_output.add(coded_frame, intent));
+-    return send_coded_frame(m_functions, *m_codec_context, *m_packet, coded_frame, key);
++    if (m_using_ohcodec)
++        m_packet->flags = coded_frame.is_keyframe() ? AV_PKT_FLAG_KEY : 0;
++    auto result = send_coded_frame(m_functions, *m_codec_context, *m_packet, coded_frame, key);
++    if (m_using_ohcodec && result.is_error() && first_is_one_of(result.error().category(), DecoderErrorCategory::Corrupted, DecoderErrorCategory::Invalid, DecoderErrorCategory::EndOfStream)) {
++        m_ohcodec_failed = true;
++        return {};
++    }
++    return result;
+ }
+ 
+ void FFmpegVideoDecoder::signal_end_of_stream()
+@@ -112,16 +185,26 @@ void FFmpegVideoDecoder::signal_end_of_stream()
+     m_packet->dts = 0;
+ 
+     auto result = m_functions.avcodec_send_packet(m_codec_context, m_packet);
++    if (m_using_ohcodec && result < 0 && result != AVERROR_EOF) {
++        m_ohcodec_failed = true;
++        return;
++    }
+     VERIFY(result == 0 || result == AVERROR_EOF);
+ }
+ 
+ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(ColorMetadata const& container_color_metadata, [[maybe_unused]] Optional<AK::Duration> target)
+ {
+     while (!m_pending_frame.has_value()) {
++        if (m_ohcodec_failed)
++            return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "OHCodec rejected input or drain"sv);
+         auto result = m_functions.avcodec_receive_frame(m_codec_context, m_frame);
++        if (m_using_ohcodec && result < 0 && result != AVERROR(EAGAIN) && result != AVERROR_EOF)
++            return DecoderError::format(DecoderErrorCategory::NotImplemented, "OHCodec receive failed ({})", result);
+ 
+         switch (result) {
+         case 0: {
++            if (m_using_ohcodec && !first_is_one_of(m_frame->format, AV_PIX_FMT_NV12, AV_PIX_FMT_NV21, AV_PIX_FMT_YUV420P))
++                return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "OHCodec returned an unsupported buffer layout"sv);
+             auto frame = m_frames_awaiting_output.take(m_frame->pts);
+             if (!frame.has_value()) {
+                 dbgln("FFmpegVideoDecoder: Dropping a frame whose timing was forgotten");
+@@ -150,6 +233,8 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
+     auto pixel_format = static_cast<AVPixelFormat>(m_frame->format);
+     auto bit_depth = [&]() -> Optional<u8> {
+         switch (pixel_format) {
++        case AV_PIX_FMT_NV12:
++        case AV_PIX_FMT_NV21:
+         case AV_PIX_FMT_YUV420P:
+         case AV_PIX_FMT_YUV422P:
+         case AV_PIX_FMT_YUV444P:
+@@ -180,6 +265,8 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
+ 
+     auto subsampling = [&] {
+         switch (pixel_format) {
++        case AV_PIX_FMT_NV12:
++        case AV_PIX_FMT_NV21:
+         case AV_PIX_FMT_YUV420P:
+         case AV_PIX_FMT_YUV420P10:
+         case AV_PIX_FMT_YUV420P12:
+@@ -235,6 +322,19 @@ DecoderErrorOr<void> FFmpegVideoDecoder::copy_pending_frame_into(Gfx::YUVData& y
+     auto has_chroma = !first_is_one_of(pixel_format, AV_PIX_FMT_GRAY8, AV_PIX_FMT_GRAY10, AV_PIX_FMT_GRAY12);
+ 
+     for (u32 plane = 0; plane < 3; plane++) {
++        if (plane > 0 && first_is_one_of(pixel_format, AV_PIX_FMT_NV12, AV_PIX_FMT_NV21)) {
++            auto width = uv_plane_size.width();
++            auto stride = m_frame->linesize[1];
++            if (!m_frame->data[1] || stride <= 0 || static_cast<size_t>(stride) < width * 2)
++                return DecoderError::corrupted("Invalid interleaved chroma plane"sv);
++            size_t offset = pixel_format == AV_PIX_FMT_NV12 ? plane - 1 : 2 - plane;
++            for (size_t row = 0; row < uv_plane_size.height(); ++row) {
++                auto* source = m_frame->data[1] + row * stride;
++                for (size_t column = 0; column < width; ++column)
++                    buffers[plane][row * width + column] = source[column * 2 + offset];
++            }
++            continue;
++        }
+         if (plane > 0 && !has_chroma) {
+             // The chroma planes of a picture without chroma are filled with the level that adds no color.
+             auto neutral_chroma = 1u << (yuv_data.bit_depth() - 1);
+diff --git a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h
+index a66a7266..007967d1 100644
+--- a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h
++++ b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h
+@@ -24,6 +24,10 @@ public:
+ 
+     static Optional<DecoderCapabilities> capabilities(FFmpegFunctions const&, ParsedCodec const&);
+     static Optional<DecoderCapabilities> capabilities(ParsedCodec const&);
++#ifdef AK_OS_OHOS
++    static Optional<DecoderCapabilities> ohcodec_capabilities(ParsedCodec const&);
++    static DecoderErrorOr<NonnullOwnPtr<VideoDecoder>> create_ohcodec(CodecID, ReadonlyBytes);
++#endif
+     static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data);
+     static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data);
+     FFmpegVideoDecoder(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data, AVCodecContext* codec_context, AVPacket* packet, AVFrame* frame, NonnullRefPtr<VideoFramePool> frame_pool);
+@@ -40,6 +44,9 @@ public:
+     virtual void flush() override;
+ 
+ private:
++    static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> open_decoder(FFmpegFunctions const&, CodecID, ReadonlyBytes, char const* name, int width, int height);
++    bool m_using_ohcodec { false };
++    bool m_ohcodec_failed { false };
+     DecoderErrorOr<void> copy_pending_frame_into(Gfx::YUVData&);
+ 
+     FFmpegFunctions const& m_functions;
+diff --git a/Services/MediaServer/main.cpp b/Services/MediaServer/main.cpp
+index fed3027c..7248d3e8 100644
+--- a/Services/MediaServer/main.cpp
++++ b/Services/MediaServer/main.cpp
+@@ -37,6 +37,10 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
+ 
+     StringView stats_log_directory;
+     Core::ArgsParser args_parser;
++#ifdef AK_OS_OHOS
++    bool enable_ohcodec = false;
++    args_parser.add_option(enable_ohcodec, "Try OpenHarmony hardware video decoding", "ohcodec", 0);
++#endif
+     args_parser.add_option(stats_log_directory, "Directory for process statistics (JSON lines)", "stats-log-dir", 0, "path");
+     args_parser.add_option(crash_report_fd, "Descriptor for anonymous crash diagnostics", "crash-report-fd", 0, "fd");
+     args_parser.add_option(mach_server_name, "Mach server name", "mach-server-name", 0, "mach_server_name");
+@@ -66,7 +70,12 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
+     Media::FFmpeg::SystemFFmpeg::load();
+ #endif
+ 
+-    Media::install_video_decoders({ Media::remote_video_decoders(), Media::ffmpeg_video_decoders() });
++#ifdef AK_OS_OHOS
++    if (enable_ohcodec)
++        Media::install_video_decoders({ Media::ohcodec_video_decoders(), Media::remote_video_decoders(), Media::ffmpeg_video_decoders() });
++    else
++#endif
++        Media::install_video_decoders({ Media::remote_video_decoders(), Media::ffmpeg_video_decoders() });
+     Media::install_audio_decoders({ Media::audio_decoders() });
+ 
+     if (!disable_sandbox)

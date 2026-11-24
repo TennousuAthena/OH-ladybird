@@ -16,6 +16,8 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <poll.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -143,6 +145,11 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
         dbgln("OHLadybird.PageGpu fallback=cpu reason=Compositor-restart savedSettingUnchanged=true");
     }
     JsonArray arguments;
+    if (type == ProcessType::MediaServer) {
+        auto* enabled = getenv("OH_LADYBIRD_HARDWARE_VIDEO_DECODE");
+        if (enabled && std::strcmp(enabled, "1") == 0)
+            TRY(arguments.append("--ohcodec"sv));
+    }
     for (auto const& argument : options.arguments) {
         if (argument.length() > 16 * 1024 || argument.contains('\0') || argument == "--disable-sandbox"sv
             || argument.starts_with("--disable-sandbox="sv))

@@ -18,13 +18,18 @@ ORDER = ("sqlite", "libxml2", "zstd", "nghttp2", "nghttp3", "ngtcp2", "curl", "a
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", nargs="+", choices=ORDER)
+    parser.add_argument("--ohcodec-work-dir", type=Path,
+                        help="Build OHCodec-enabled FFmpeg under a separate source, build and install root")
     args = parser.parse_args()
-    selected = set(args.only or ORDER)
+    work = args.ohcodec_work_dir.resolve() if args.ohcodec_work_dir else None
+    if work and args.only not in (None, ["ffmpeg"]):
+        parser.error("--ohcodec-work-dir builds only ffmpeg")
+    selected = {"ffmpeg"} if work else set(args.only or ORDER)
     sdk = Path(os.environ["OHOS_SDK_ROOT"])
     if int(json.loads((sdk / "native/oh-uni-package.json").read_text())["apiVersion"]) != 26:
         raise SystemExit("This baseline requires OHOS SDK API 26")
     lock = json.loads((ROOT / "probes/core/web-dependencies.json").read_text())
-    hsts = lock.get("hstsPreload")
+    hsts = None if work else lock.get("hstsPreload")
     if hsts:
         data_path = ROOT / ".local/cache/ladybird/HSTSPreload/transport_security_state_static.json"
         if not data_path.exists():
@@ -45,14 +50,14 @@ def main():
             license_path.write_bytes(license_data)
         if hashlib.sha256(license_path.read_bytes()).hexdigest() != hsts["licenseSha256"]:
             raise SystemExit("Pinned Chromium license changed; preserve and inspect")
-    prefix = ROOT / ".local/web-ohos"
+    prefix = work / "prefix" if work else ROOT / ".local/web-ohos"
     gfx = ROOT / ".local/gfx-ohos"
     icu = ROOT / ".local/icu-ohos-78.3"
     openssl = ROOT / ".local/openssl-ohos-3.6.5"
     psl = ROOT / ".local/libpsl-ohos-0.23.3"
     prefixes = [prefix, gfx, icu, openssl, psl]
     llvm = sdk / "native/llvm/bin"
-    logs = ROOT / "build/stage1"
+    logs = work / "logs" if work else ROOT / "build/stage1"
     logs.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     for flag in ("CPPFLAGS", "CFLAGS", "CXXFLAGS", "LDFLAGS"):
@@ -92,6 +97,12 @@ def main():
             continue
         spec = lock[name]
         source = ROOT / ".local/src" / name
+        if work:
+            cached_source = source
+            source = work / "source"
+            if not source.exists() and cached_source.exists():
+                subprocess.run(["git", "clone", "--no-hardlinks", "--no-checkout", str(cached_source), str(source)], check=True)
+                subprocess.run(["git", "-C", str(source), "checkout", "--detach", spec["revision"]], check=True)
         if name == "sqlite":
             archive = logs / "sqlite-autoconf-3540100.tar.gz"
             if not archive.exists():
@@ -149,7 +160,7 @@ def main():
                 raise SystemExit("Pinned ANGLE compile headers are missing")
             print(f"Prepared {name} {spec['version']} official compile headers", flush=True)
             continue
-        build = ROOT / ".local/build" / f"{name}-ohos"
+        build = work / "build" if work else ROOT / ".local/build" / f"{name}-ohos"
         if name in ("curl", "ngtcp2"):
             build = build.with_name(f"{name}-{openssl.name}")
         if name == "ffmpeg":
@@ -169,6 +180,8 @@ def main():
                 "--enable-runtime-cpudetect", "--enable-libdav1d", "--enable-zlib", "--pkg-config-flags=--static",
                 "--enable-decoder=vp8,vp9,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw",
                 "--enable-parser=vp8,vp9,av1,flac,mpegaudio", "--enable-demuxer=ogg,mov,flac,wav"]
+            if work:
+                configure.extend(["--enable-ohcodec", "--enable-decoder=h264,hevc,h264_oh,hevc_oh"])
             for stage, command in [("configure", configure), ("build", ["make", "-j4"]),
                                    ("install", ["make", "install-libs", "install-headers"])]:
                 run(name, stage, command, build)

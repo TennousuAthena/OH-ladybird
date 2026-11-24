@@ -19,7 +19,7 @@ struct PerformanceOption {
     char const* label;
     bool available;
 };
-static constexpr PerformanceOption performance_options[] {
+static PerformanceOption performance_options[] {
     { "partialRepaint", "局部刷新", true },
 #ifdef OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX
     { "batchedWebGLReadback", "WebGL 画面搬运优化（需已开启 WebGL）", true },
@@ -82,6 +82,16 @@ static bool save_performance_options(QJsonObject const& options)
 
 static void configure_performance_options()
 {
+    struct AVCodec;
+    auto* library = dlopen("libavcodec-ladybird.so", RTLD_NOW | RTLD_LOCAL);
+    if (library) {
+        auto find = reinterpret_cast<AVCodec const* (*)(char const*)>(dlsym(library, "avcodec_find_decoder_by_name"));
+        for (auto& option : performance_options) {
+            if (QByteArrayView(option.key) == "hardwareVideoDecode")
+                option.available = find && find("h264_ohcodec") && find("hevc_ohcodec");
+        }
+        dlclose(library);
+    }
     s_active_performance_options = saved_performance_options();
     if (s_partial_repaint_override >= 0)
         s_active_performance_options["partialRepaint"] = s_partial_repaint_override == 1;
@@ -94,6 +104,7 @@ static void configure_performance_options()
     if (s_gpu_image_sharing_override >= 0)
         s_active_performance_options["gpuImageSharing"] = s_gpu_image_sharing_override == 1;
     s_requested_performance_options = s_active_performance_options;
+    qputenv("OH_LADYBIRD_HARDWARE_VIDEO_DECODE", s_active_performance_options["hardwareVideoDecode"].toBool() ? "1" : "0");
     // A saved sharing preference never implicitly enables GPU painting or
     // bypasses its consent. Keep the saved value for the user's next restart.
     if (!s_active_performance_options["pageGpuPainting"].toBool())
