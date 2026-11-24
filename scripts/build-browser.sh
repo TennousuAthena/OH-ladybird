@@ -65,7 +65,9 @@ fi
 # The native resource catalog is generated during configure. Refresh the
 # original Qt copy target first so edited about-page assets and their signed
 # catalog describe the same bytes in both normal and isolated processes.
+pdfjs_dir="$(python3 "$probe_root/scripts/bootstrap-pdfjs.py" "${LADYBIRD_SOURCE_DIR:-$probe_root/.local/src/ladybird}")"
 cmake -S "$probe_root/probes/core" -B "$native_build" -G Ninja \
+    -DPDFJS_DIR="$pdfjs_dir" \
     -DLADYBIRD_SOURCE_DIR="${LADYBIRD_SOURCE_DIR:-$probe_root/.local/src/ladybird}" \
     -DCMAKE_TOOLCHAIN_FILE="$probe_root/cmake/ohos-arm64.cmake" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \

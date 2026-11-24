@@ -4,6 +4,7 @@ set(OHOS_QT_PREFIX "${probe_root}/.local/qt-ohos-6.12.0" CACHE PATH "Pinned Qt O
 set(QT_HOST_PATH "${probe_root}/.local/qt-host-6.12.0" CACHE PATH "Matching Qt host tools")
 list(PREPEND CMAKE_PREFIX_PATH "${OHOS_QT_PREFIX}")
 list(PREPEND CMAKE_FIND_ROOT_PATH "${OHOS_QT_PREFIX}")
+find_package(PDFJS REQUIRED)
 include("${LADYBIRD_SOURCE_DIR}/UI/cmake/ResourceFiles.cmake")
 include(licenses)
 

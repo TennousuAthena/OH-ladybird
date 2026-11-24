@@ -4,6 +4,7 @@
 
 | 能力 | 已知路径或缺口 | 新版真机证据要求 |
 | --- | --- | --- |
+| PDF 查看 | 浏览器构建引入上游 PDF.js 6.5.438，按上游端口校验 SHA512 并应用查看器补丁。已从候选 HAP 检出查看器、worker 和 Ladybird 传输模块。 | 从本机 HTTP 服务打开冻结源码的 Tests/LibWeb/Layout/input/pdf-viewer.pdf，记录 HTTP 响应、查看器页数和可见页面内容，再验证缩放。真机待测。 |
 | 整页光栅化与合成 | 普通配置可走 CPU 位图；实验包的 Skia GLES 走原生 EGL，NativeImage 共享失败会读回位图。WebGL 可用性与整页 GPU 路径须分别判断。 | 同页采集 GPU/CPU 表面数、读回次数与字节、合成提交、真实呈现帧；故障后验证画面及回退。 |
 | 视频硬解 | MediaCapabilities 查询 OH_AVCodec 能力；上游使用 LibMediaCodecs/VideoDecoderServer，尚缺可验证的鸿蒙播放解码后端。 | 同一文件从网页播放至结束，记录解码器名称、输入输出帧、丢帧、CPU、跳转与后台恢复。 |
 | 音频输出 | 已接入 AudioServer 混音到 OHAudio 双声道 48 kHz 浮点播放流。ARM64 链接记录在 build/ohaudio-link2.log，目标库依赖 libohaudio.so。 | 在系统媒体音量为零或已静音时播放已知样本，核对音频服务流状态、写入回调、采样帧、暂停与恢复。 |
