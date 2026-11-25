@@ -60,7 +60,7 @@ def guarded_input(dispatch, device, command, *, target=None, defer=False, power=
             settled=refresh_snapshot(power())
             first,second=receipt['pulses']
             require(before[1]==immediate[1]==settled[1] and before[0]<immediate[0]<settled[0] and
-                    abs((settled[0]-immediate[0])-(second-first))<=4,'Last Refresh 与两次发布不符')
+                    abs((settled[0]-immediate[0])-(second-first))<=12,'Last Refresh 与两次发布不符')
             request('checkpoint', device=device)
     except BaseException as error:
         try:

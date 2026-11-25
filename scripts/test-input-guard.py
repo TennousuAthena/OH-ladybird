@@ -1,7 +1,9 @@
 import json
+import os
 from pathlib import Path
 import unittest
-from input_guard import Ledger
+from unittest.mock import patch
+from input_guard import Ledger, guarded_input
 
 
 POWER = 'C02902/powermgr/PowerSvc'
@@ -19,6 +21,62 @@ def click(ledger):
         ledger.event(offset,'986','3427','C02805/multimodalinput/InputKeyFlow',f'[P:{action}:{serial}|586]SendMsg:10701, pointerAc:{pointer}, PI:10000')
         if pressed: pulse(ledger,offset)
     ledger.end(225)
+
+
+class RefreshAgreementTests(unittest.TestCase):
+    archive = Path(__file__).resolve().parents[1]/'build/speedometer-audited-37.ik45w2sz'
+
+    def compare(self, snapshots, pulses):
+        actions = []
+        def reply(action, **fields):
+            actions.append(action)
+            return {'pulses':pulses} if action=='settle' else {}
+        with patch.dict(os.environ,OH_LADYBIRD_INPUT_GUARD='host-replay'), patch('input_guard.request',side_effect=reply):
+            guarded_input(lambda: None,'fixture',['uitest','uiInput','click','417','546'],target='36359',power=iter(snapshots).__next__)
+        self.assertEqual(actions,['begin','end','settle','checkpoint'])
+
+    def test_absolute_difference(self):
+        for difference in (-50,-13,-12,7,12,13,50):
+            with self.subTest(difference=difference):
+                refresh = (102458792,102810724,102810724+995+difference)
+                raw = [f'Last Refresh: {value}\nLast Screen Off: 70470075' for value in refresh]
+                if abs(difference)<=12:
+                    self.compare(raw,[1795619190734,1795619191729])
+                else:
+                    with self.assertRaisesRegex(InterruptedError,'Last Refresh'):
+                        self.compare(raw,[1795619190734,1795619191729])
+
+    def test_invalid_broadcasts_rejected_before_comparison(self):
+        for gap,tid,third in [(1100,'5953',False),(995,'5954',False),(995,'5953',True)]:
+            with self.subTest(gap=gap,tid=tid,third=third):
+                ledger = Ledger()
+                click(ledger)
+                with self.assertRaisesRegex(InterruptedError,'USER_ACTIVITY'):
+                    ledger.event(100+gap,'1842',tid,POWER,MSG)
+                    if third: pulse(ledger,100+gap+995)
+
+    @unittest.skipUnless(archive.is_dir(),'本机无 #39 点击原件')
+    def test_original_power_receipts_and_system_events(self):
+        arm = self.archive/'archive/runs/system/Speedometer3.1/1/final/capture/Speedometer3.1/1-ladybird/command-receipts'
+        files = ('c06727b49dab4e1da7ede4b1c56faef0','23cf0eb5935b4570bb787e75f9e26176','cb64a3947ebe43e3b021e60bd5c8ef0c')
+        raw = [json.loads((arm/(name+'.json')).read_bytes())['stdout'] for name in files]
+        records = [json.loads(line) for line in (self.archive/'input-guard/events.jsonl').read_bytes().splitlines()]
+        registered, = [row for row in records if row['kind']=='registered']
+        settled, = [row for row in records if row['kind']=='settled']
+        ledger = Ledger()
+        ledger.begin(registered['command'],registered['target'],registered['deviceStartMs'])
+        for row in records:
+            if row['kind']=='system':
+                stamp,pid,tid,_,tag,message = row['line'].split(maxsplit=5)
+                stamp = int(stamp.replace('.',''))
+                ledger.event(stamp,pid,tid,tag[:-1],message)
+                ledger.check_first_pulses(stamp)
+            elif row['kind']=='command' and row['packet']['action']=='end':
+                ledger.end(settled['inputs'][0]['end'])
+        matched, = ledger.settle(settled['watermark'])
+        pulses = [event[2] for event in matched['pulses']]
+        self.assertEqual(pulses,[1795619190734,1795619191729])
+        self.compare(raw,pulses)
 
 
 class InputGuardTests(unittest.TestCase):

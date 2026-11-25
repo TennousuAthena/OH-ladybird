@@ -14,6 +14,12 @@ HAD 单因素对照路径为 build/had21-power.Rd4Qg1gj。18 个阴性条件各�
 
 主机可运行 python3 scripts/test-input-guard.py 和 python3 scripts/test-input-guard-runner.py，后者使用模拟 HDC，不连接设备。
 
+## 点击电源回读与广播的差值（#39）
+
+观测间隔包括 992、1000、1001、1002、999、995 ms。历史单因素原件见 `build/had21-power.Rd4Qg1gj/factors.jsonl` 和同目录的静音键回执。本次已登记点击的稳定后 Last Refresh 增量为 1002 ms，两次 PowerSvc 广播间隔为 995 ms，差 7 ms。两类间隔的观测跨度为 1002 − 992 = 10 ms，加 2 ms 余量，交叉核对的绝对差上限取 12 ms。迟发广播本身仍须在 990–1002 ms 内，且与首次广播同 PID/TID，每个登记输入只允许一次迟发。
+
+本次原件根目录为 `build/speedometer-audited-37.ik45w2sz/`。广播和历史中止原因见 `input-guard/events.jsonl`。三次电源回读见 `archive/runs/system/Speedometer3.1/1/final/capture/Speedometer3.1/1-ladybird/command-receipts/`，按点击前、点击后、稳定后依次为 `c06727b49dab4e1da7ede4b1c56faef0.json`、`23cf0eb5935b4570bb787e75f9e26176.json`、`cb64a3947ebe43e3b021e60bd5c8ef0c.json`。Last Refresh 依次为 102458792、102810724、102811726，Last Screen Off 三次均为 70470075。主机回放只验证守卫，原轮保留中止状态。
+
 ## 点击与固定滑动的首条广播（#34）
 
 第 34 批对已登记 click 和固定坐标的 swipe 使用相同的首次广播归属判据。设备时间上，指定坐标的注入按下和目标 PID 的 MMI 按下投递都必须在首次广播前 0–15 ms 内，两者仍须相差至多 5 ms。收到首次广播后最多用 500 ms 主机单调时间等待缺失的按下行，日志安静也会超时。按下、抬起、首次广播必须落在实际登记区间。后续仍须核对同一发送者的 990–1002 ms 迟发广播、完整抬起投递和至少 1500 ms 稳定期。
