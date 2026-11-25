@@ -13,8 +13,9 @@ here = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
 parser.add_argument('--llvm', type=Path, help='使用冻结 ELF 重建符号表')
 parser.add_argument('--chains', action='store_true')
+parser.add_argument('--mode', choices=('fp', 'dwarf'), default='fp')
 args = parser.parse_args()
-archive = zipfile.ZipFile(here / 'fp.zip')
+archive = zipfile.ZipFile(here / (args.mode + '.zip'))
 
 
 def receipt(name):
@@ -48,7 +49,8 @@ while pos < end:
             maps[module].append((base, base + span, offset))
     if kind == 9:
         _, ip, owner, thread, stamp, _, _, _, period, count = struct.unpack_from('<QQII6Q', body)
-        assert owner == pid and stamp not in records and len(body) == 72 + count * 8
+        assert owner == pid and stamp not in records
+        assert body[72 + count * 8:] == (bytes(16) if args.mode == 'dwarf' else b'')
         records[stamp] = (thread, ip, period, struct.unpack_from(f'<{count}Q', body, 72))
 
 identity = json.loads((here.parent / 'hiperf-64/identity.json').read_bytes())
@@ -60,8 +62,8 @@ for block in dump.split('record sample:')[1:]:
     thread, ip, period, chain = records[stamp]
     if thread != tid or not limits[0] <= stamp < limits[1]:
         continue
-    assert 'sample_type: 0x103e7' in block
-    assert chain == tuple(int(value, 16) for value in re.findall(r'^    (0x[0-9a-f]+)$', block, re.M))
+    assert ('sample_type: 0x133e7' if args.mode == 'dwarf' else 'sample_type: 0x103e7') in block
+    assert chain == tuple(int(value, 16) for value in re.findall(r'^    (0x[0-9a-f]+)(?: <[^>]+>)?$', block, re.M))
     frames = []
     pcs = []
     for addr, label, path in re.findall(r'^  \d+:(0x\w+) : (.+)@(.+):\d+$', block, re.M):
@@ -89,7 +91,7 @@ for block in dump.split('record sample:')[1:]:
 
 assert sorted(stamp for stamp, _, _ in rows) == sorted(
     stamp for stamp, (thread, *_) in records.items() if thread == tid and limits[0] <= stamp < limits[1])
-catalog_path = here / 'symbols.json'
+catalog_path = here / ('dwarf-symbols.json' if args.mode == 'dwarf' else 'symbols.json')
 if args.llvm:
     catalog = {}
     for module, addresses in sorted(missing.items()):
@@ -118,10 +120,11 @@ for stamp, period, frames in rows:
     leaf = names[0].split('(')[0]
     if leaf not in ('memcpy', 'qt_memfill32'):
         continue
-    caller = names[1].split('(')[0]
-    operation = next((name.split('(')[0] for name in names if any(key in name for key in
+    caller = names[1].split('(')[0] if len(names) > 1 else 'unknown'
+    operation = next((name.split('(')[0] for name in names if any(name.startswith(key) for key in
                       ('QOhosPlatformBackingStore::flushImmediate', 'WebContentView::paintEvent',
-                       'QRasterBackingStore::beginPaint', 'BrowserWindow::paintEvent'))), 'unknown')
+                       'QRasterBackingStore::beginPaint', 'Ladybird::BrowserWindow::paintEvent',
+                       'Ladybird::WebContentView::paintEvent'))), 'unknown')
     key = (leaf, caller, operation, len(frames))
     counts[key] += 1
     weights[key] += period
