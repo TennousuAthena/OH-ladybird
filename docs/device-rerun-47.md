@@ -1,13 +1,22 @@
-# HAD-W32 真机续跑：持机者四步手册
+# HAD-W32 真机续跑手册
 
-**用户交机前只需完成四步**
+**用户交机前的五步**
 
 1. 解锁设备。
 2. 接上交流电源。
 3. 打开系统设置的「显示和亮度」，开启自动亮度。
-4. 确认附近耳机已关机或已断开连接，再把设备交给持机者。
+4. 确认附近耳机已关机或已断开连接。
+5. 在「设置 → 开发者选项 → 无线调试」确认开关已打开，且设备与主机在同一网络。也可以接 USB。已连接目标通过身份核对即可免输地址；仍不可达时，把此页显示的当前 IP:端口发给持机者。
+
+**连接状态（2026-11-26，香港时间）。** 最后一份有效轮询于 00:22:32 完成。从 00:57:30 至 06:57:31 连续 13 轮返回 E001005（旧轮询 9 轮，五服务轮询 4 轮）。此时电源、亮度、焦点和空闲时长均未知。连续三轮 E001005（首尾约 60 分钟）提示检查连接。用户已解锁、接电并完成第五步后仍不可达，优先核对无线调试地址或端口是否已变；此前也可能因设备休眠、关机或网络中断而失联。用户只需把当前无线调试地址发给持机者。
+
+轮询优先使用用户指定的 `192.168.2.121:40679`。每 30 分钟至多查一次已连接目标列表，列表不能发现尚未连接的新端口。仅当恰有一个目标、型号为 HAD-W32，且单机标识与可信归档一致时才允许自动换址；缺标识、目标不唯一或身份不符就继续等。换址应在回执留存新目标，并重新取得两轮完整准入回读。
+
+**持机者接手新地址。** 轮询使用本机「关于本机」历史归档中序列号的 SHA-256 核对身份。用户无需提供序列号。新端口尚未出现在 HDC 已连接目标列表时，持机者仅对用户发来的当前地址建立连接，或使用已接好的 USB。随后等原定轮询核实唯一目标、型号和单机摘要，并重新取得两轮完整合格回读。无人值守时不会扫描网段或尝试陌生地址。[最后可达读数、失败原件与身份来源](evidence/holder69-host.md)
 
 **#64 持机者准入。** 唯一持机轮询每 30 分钟按原定时刻读 BatteryService、PowerManagerService、DisplayPowerManagerService、WindowManagerService 和 AudioPolicyService（`-d`）。最后一项保存策略原表，提取唯一最高优先输出。连续两轮都须是 AC（两读至少相隔 5 分钟）、AWAKE、ScreenOffTime=-1ms、非锁屏焦点、自动亮度 ON，并用单调时钟证明 Last Refresh 至少 10 分钟不变、Last Screen Off 同值。实际取两轮完整原件，间隔约 30 分钟。任一读失败或不合格从下轮重新累计。
+
+持机者可直接查看主机 `build/acceptance-24-holder/resume40/power64/status.json`。`phaseCode=E001005` 的连续轮数和首轮 Unix 时间分别在 `e001005Count` 和 `e001005First`，`phase` 同时显示香港时间。已取得五服务读数但尚未达到准入条件时显示 `NOT_ADMITTED`。只有 `--poll-only` 重新核验原件并返回 `ready=true` 才能开始第 1 步。
 
 两轮都逐窗比对归档的用户窗 605–610（名称、显示器、PID、ID、模式和矩形），焦点必须是 605。允许留存归档的 `browser10 / PID 22533 / WinId 682`。它在第一步核标后单独关闭。新增陌生应用窗、换 PID 或焦点不符均继续等待。SPEAKER 和 BLUETOOTH_A2DP 分支沿用本手册的专项限制。
 
@@ -36,10 +45,11 @@ python3 scripts/holder_admission.py --poll-only
 
 唯一持机者通过持机会话锁与现行轮询互斥，负责核窗和收尾，全程不操作蓝牙。按本次连接获取地址、端口、窗口身份和包身份。交接和主机核包预留 5–10 分钟。[上次交还待办](delivery-d8ecca134.md)
 
-在主机 Bash 设置本次无线目标 DEVICE。以下取包命令绑定 #58 正式双包；完整路径和 SHA-256 已逐项与 `build/release58.WJ3dbzYU/pair/verified-pair.json`、HAP 实物及 SDK 验签回执核对。
+在主机 Bash 从已放行的回执取本轮目标 DEVICE。以下取包命令绑定 #58 正式双包；完整路径和 SHA-256 已逐项与 `build/release58.WJ3dbzYU/pair/verified-pair.json`、HAP 实物及 SDK 验签回执核对。
 
 ~~~bash
-test -n "$DEVICE" || exit 1
+admission=$(python3 scripts/holder_admission.py --poll-only) || exit 1
+DEVICE=$(python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ready"] is True; print(r["sample"]["device"])' <<<"$admission") || exit 1
 export DEVICE ROOT="$(pwd -P)" SDK=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony
 export REAL_HDC="$SDK/toolchains/hdc" PAIR="$ROOT/build/release58.WJ3dbzYU/pair"
 HAP_FILE=hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap
