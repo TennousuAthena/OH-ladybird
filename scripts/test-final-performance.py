@@ -175,7 +175,9 @@ class HostReplay(unittest.TestCase):
                 if query == 'param get const.product.model':
                     raw = 'HAD-W32'
                 elif query == 'param get persist.sys.font_scale_for_user0':
-                    raw = '1.15'
+                    raw = 'Get parameter "persist.sys.font_scale_for_user0" fail! errNum is:1002!'
+                elif 'AbilityManagerService' in query:
+                    raw = '{"0#ohos.system.fontSizeScale": "1.150000"}'
                 elif query.startswith('bm dump -n '):
                     bundle = query.split()[-1]
                     raw = bundle + ':\n' + json.dumps(dict(name=bundle, versionName='1.2', updateTime=len(previous)))

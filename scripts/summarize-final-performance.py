@@ -138,7 +138,8 @@ def sample(root, case, entry, final_sha):
     require(conditions['power'] == 'AC' and type(conditions['brightness']) is int and conditions['brightness'] >= 0 and
             len(conditions['screenRect']) == 4 and all(type(v) is int for v in conditions['screenRect']) and
             min(conditions['screenRect'][2:]) > 0, '供电、亮度或窗口条件无效')
-    number(conditions['fontScale'])
+    if conditions['fontScale'] != 'system-default':
+        number(conditions['fontScale'])
     number(conditions['refreshHz'])
     if side == 'system':
         info = read(root / entry['bundleInfo'])

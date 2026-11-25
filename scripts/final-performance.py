@@ -128,10 +128,17 @@ def snapshot(args, directory, bundle):
     info = json.loads(raw[raw.index('{'):])
     require(info['name'] == bundle and info['versionName'] and info['updateTime'] > 0, '包身份不完整')
     write_record(directory/'bundle.json', info)
-    font = float(obtain('font.txt', 'param', 'get', 'persist.sys.font_scale_for_user0'))
+    font_raw = obtain('font.txt', 'param', 'get', 'persist.sys.font_scale_for_user0')
+    if font_raw == 'Get parameter "persist.sys.font_scale_for_user0" fail! errNum is:1002!':
+        config = obtain('ability-configuration.txt', 'hidumper', '-s', 'AbilityManagerService', '-a', '-a -c')
+        scales = set(re.findall(r'"0#ohos\.system\.fontSizeScale"\s*:\s*"([^"]+)"', config))
+        require(len(scales) <= 1 and 'ohos.system.' in config, 'AbilityManager 系统配置缺失或字号不唯一')
+        font = float(scales.pop()) if scales else 'system-default'
+    else:
+        font = float(font_raw)
     display = obtain('display.txt', 'hidumper', '-s', 'DisplayManagerService', '-a', '-a')
     rates = set(re.findall(r'^RefreshRate:\s*(\d+(?:\.\d+)?)\s*$', display, re.M))
-    require(len(rates) == 1 and font > 0, '字号或显示刷新率读数不唯一')
+    require(len(rates) == 1 and (font == 'system-default' or font > 0), '字号或显示刷新率读数不唯一')
     return dict(versionName=info['versionName'], updateTime=info['updateTime'], fontScale=font, refreshHz=float(rates.pop()))
 
 
