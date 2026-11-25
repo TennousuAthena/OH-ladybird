@@ -22,7 +22,8 @@ target.addEventListener('click',event=>{
  target.textContent='Input received';
  fetch(location.pathname,{method:'POST',body:JSON.stringify({path:location.pathname,
  type:event.type,trusted:event.isTrusted,target:event.target.id,detail:event.detail,
- clientX:event.clientX,clientY:event.clientY,epochMs:Date.now()})});
+ clientX:event.clientX,clientY:event.clientY,epochMs:Date.now(),viewport:[innerWidth,innerHeight],
+ pixelRatio:devicePixelRatio})});
 },{once:true});</script>'''
 
 
@@ -157,8 +158,19 @@ def main():
                             (dest / 'pre-input-windows.txt').write_text(windows)
                             result.update(expectedRect=args.floating_rect, focusWindow=int(focus[1]),
                                           windowMode=int(row.group(0).split()[5]))
-                            if result['windowMode'] != 102 or result['screenRect'] != args.floating_rect:
+                            if result['windowMode'] != 102 or [width,height] != args.floating_rect[2:]:
                                 result.update(passed=False, error='焦点主窗口模式或矩形与预检不一致')
+                                save(out / 'summary.json', results)
+                                raise InterruptedError(result['error'])
+                            result['windowName'] = row.group(0).split()[0]
+                            display_id = row.group(0).split()[1]
+                            desktops = [line.split('[')[1].split(']')[0].split() for line in windows.splitlines()
+                                        if line.startswith('SCBWallpaper') and line.split()[1] == display_id]
+                            desktop = list(map(int, desktops[0])) if len(desktops) == 1 else []
+                            result['desktopRect'] = desktop
+                            if (len(desktop) != 4 or left < desktop[0] or top < desktop[1]
+                                    or left+width > desktop[0]+desktop[2] or top+height > desktop[1]+desktop[3]):
+                                result.update(passed=False, error='焦点窗口越出桌面或桌面边界缺失')
                                 save(out / 'summary.json', results)
                                 raise InterruptedError(result['error'])
                         point = [left+width//2, top+height//2]
@@ -172,6 +184,14 @@ def main():
         record_conditions('after')
         tree = shell('hidumper', '-s', 'RenderService', '-a', 'RSTree')
         (dest / 'tree.txt').write_text(tree)
+        if args.floating_rect and 'windowName' in result:
+            after_windows = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
+            (dest / 'post-input-windows.txt').write_text(after_windows)
+            visible = 'VisibleRegion 1: [' + ', '.join(map(str, result['screenRect'])) + ']'
+            owner_rows = [line for line in tree.splitlines() if 'Name [' + result['windowName'] + ']' in line
+                          and 'SURFACE_NODE[' in line and int(line.split('SURFACE_NODE[')[1].split(']')[0]) >> 32 == int(pid)]
+            result['fullyVisible'] = (bool(owner_rows) and all(visible in line and 'Visible: 1,' in line for line in owner_rows)
+                                      and ('Focus window: ' + str(result['focusWindow'])) in after_windows.splitlines())
         names = bundle.rsplit('.', 1)[-1] + '0|' + ('Surface' if ability == 'QAbility' else 'RosenWeb')
         nodes = {int(node) for node in re.findall(r'SURFACE_NODE\[(\d+)\], hasRenderNode: 1, [^\n]*?Name \[(?:'+names+r')\], hasConsumer: 1', tree) if int(node) >> 32 == int(pid)}
         try:
@@ -204,6 +224,8 @@ def main():
             if lower-1 <= event <= upper+1 and before <= result['inputs'][0]['hostNs'] <= received:
                 result.update(domClickMs=event, firstInteractiveBoundsMs=[lower,upper])
         result['passed'] = 'firstFrame' in result and 'domClickMs' in result
+        if args.floating_rect and not result.get('fullyVisible'):
+            result.update(passed=False, error='未核实焦点外窗完整可见')
 
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

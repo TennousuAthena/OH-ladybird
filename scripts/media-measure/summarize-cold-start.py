@@ -16,6 +16,22 @@ def summarize(rows):
     if any('brightnessBefore' in row for row in rows):
         levels = {row.get(key) for row in rows for key in ('brightnessBefore', 'brightnessAfter')}
         rectangles = {tuple(row.get('screenRect', [])) for row in rows}
+        if any('expectedRect' in row for row in rows):
+            signatures = set()
+            for row in rows:
+                rect = row['screenRect']
+                desktop = row.get('desktopRect', [])
+                dom = row.get('http', {}).get('receipt', {}).get('dom', {})
+                viewport, ratio = dom.get('viewport'), dom.get('pixelRatio')
+                if (len(desktop) != 4 or len(rect) != 4 or row.get('fullyVisible') is not True or row.get('windowMode') != 102
+                        or not isinstance(viewport, list) or len(viewport) != 2 or not all(type(n) is int and n > 0 for n in viewport)
+                        or not isinstance(ratio, (float, int)) or not math.isfinite(ratio) or ratio <= 0
+                        or any(rect[i] < desktop[i] or rect[i]+rect[i+2] > desktop[i]+desktop[i+2] for i in (0,1))):
+                    raise ValueError('自由窗口缺少完整可见区域、密度或内容视口证据')
+                signatures.add((tuple(desktop), tuple(rect[2:]), tuple(viewport), round(ratio, 6)))
+            if len(signatures) != 1:
+                raise ValueError('自由窗口显示尺寸、密度或内容视口不一致')
+            rectangles = {rect[2:] for rect in rectangles}
         if None in levels or len(levels) != 1 or () in rectangles or len(rectangles) != 1:
             raise ValueError('冷启动样本的亮度或外窗几何存在差异或缺失')
     samples = {bundle: {'firstPresentedFrameMs': [], 'firstHandledClickMs': []} for bundle in bundles}
