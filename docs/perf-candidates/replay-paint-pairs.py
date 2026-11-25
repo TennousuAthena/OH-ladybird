@@ -38,6 +38,10 @@ def compare_pixels(path_a, path_b, rect):
     size_a, first = image_crop(path_a, rect)
     size_b, second = image_crop(path_b, rect)
     require(size_a == size_b, 'different screenshot dimensions')
+    return pixel_delta(first, second)
+
+
+def pixel_delta(first, second):
     difference = ImageChops.difference(first, second)
     red, green, blue, alpha = difference.split()
     maximum = ImageChops.lighter(ImageChops.lighter(red, green), ImageChops.lighter(blue, alpha))
@@ -111,28 +115,44 @@ def read_arm(root, arm, identity):
     return metrics, geometry, png
 
 
-def batch(root):
+def batch(root, *, retry=False):
     require(__debug__, 'run without -O: the existing trace replayer uses assertions')
     plan = read(root / 'plan.json')
     manifest = read(root / 'manifest.json')
     fixture = read(root / 'scroll-fixture.json')
     served = (root / 'www/scroll-comparison.html').read_bytes()
     require(hashlib.sha256(served).hexdigest() == fixture['served'], 'served fixture digest')
-    require(set(manifest) == {'A', 'B'} and len(plan) == 20, 'two variants and twenty planned arms required')
+    require(set(manifest) == {'A', 'B'} and 0 < len(plan) <= 20 and len(plan) % 2 == 0
+            and (retry or len(plan) == 20), 'invalid arm count or variants')
     require(manifest['A']['sha256'] == BASELINE and manifest['B']['sha256'] != BASELINE
             and re.fullmatch('[0-9a-f]{64}', manifest['B']['sha256']), 'HAP identities')
     names = [arm['name'] for arm in plan]
-    require(len(set(names)) == 20 and all(Path(n).name == n and n not in ('.','..','') for n in names), 'arm paths')
+    require(len(set(names)) == len(plan) and all(Path(n).name == n and n not in ('.','..','') for n in names), 'arm paths')
     pairs, seen, orders = [], set(), []
     last_end = 0
-    for index in range(0, 20, 2):
+    for index in range(0, len(plan), 2):
         arms = plan[index:index+2]
         order = ''.join(arm['variant'] for arm in arms)
-        expected_order = 'AB' if index % 4 == 0 else 'BA'
-        require(order == expected_order and all(arm['order'] == order and arm['pair'] == index // 2 + 1
+        number = arms[0]['pair']
+        require(type(number) is int and 1 <= number <= 10 and (retry or number == index // 2 + 1)
+                and all(row['pair'] != number for row in pairs), 'invalid pair number')
+        expected_order = 'AB' if number % 2 else 'BA'
+        require(order == expected_order and all(arm['order'] == order and arm['pair'] == number
                                                for arm in arms), 'plan pair number or order mismatch')
         orders.append(order)
-        row = dict(pair=index // 2 + 1, order=order, arms=[a['name'] for a in arms])
+        row = dict(pair=number, order=order, arms=[a['name'] for a in arms], source=str(root.resolve()))
+        row['originals'] = []
+        for arm in arms:
+            directory = root / arm['name'] / 'scroll'
+            evidence = dict(variant=arm['variant'], directory=str(directory.resolve()))
+            for filename, key, field in [('result.json','begin','beginWallMs'),('endpoint-after.json',None,'endWallMs')]:
+                if (directory / filename).is_file():
+                    data = read(directory / filename)
+                    evidence[field] = (data.get(key,{}) if key else data).get('wallMs')
+                    evidence['runId'] = data.get('runId')
+            if (directory / 'failure.txt').is_file():
+                evidence['failure'] = (directory / 'failure.txt').read_text().strip()
+            row['originals'].append(evidence)
         pairs.append(row)
         try:
             captures = {}
@@ -152,9 +172,15 @@ def batch(root):
             row['bodyPixels'] = compare_pixels(png_a, png_b, geometry_a['body'])
         except (OSError, KeyError, ValueError, TypeError, IndexError, AssertionError) as error:
             row['error'] = str(error) or type(error).__name__
+    if retry:
+        return pairs
     require(orders.count('AB') == orders.count('BA') == 5, 'five AB and five BA required')
+    return pair_report(fixture['served'], pairs)
+
+
+def pair_report(fixture_hash, pairs):
     complete = all('error' not in row for row in pairs)
-    report = dict(fixtureSha256=fixture['served'], pairs=pairs, complete=complete,
+    report = dict(fixtureSha256=fixture_hash, pairs=pairs, complete=complete,
                   validPairs=sum('error' not in row for row in pairs))
     if complete:
         report['allBodyPixelsIdentical'] = all(row['bodyPixels']['changed'] == 0 for row in pairs)
@@ -163,12 +189,61 @@ def batch(root):
     return report
 
 
+def replay_index(index):
+    sources = read(index)
+    original = (index.parent / sources['original']).resolve()
+    first = batch(original)
+    selected = {row['pair']:row for row in first['pairs']}
+    attempts = list(first['pairs'])
+    roots = {original}
+    for value in sources['retries']:
+        retry = (index.parent / value).resolve()
+        require(retry not in roots, 'duplicate retry root')
+        roots.add(retry)
+        require(read(retry/'scroll-fixture.json')['served'] == first['fixtureSha256'] and
+                read(retry/'manifest.json') == read(original/'manifest.json'), 'retry identity or fixture differs')
+        for row in batch(retry, retry=True):
+            require('error' in selected[row['pair']], 'attempt to replace a valid complete pair')
+            selected[row['pair']] = row
+            attempts.append(row)
+    timed = []
+    seen = set()
+    for row in attempts:
+        for proof in row['originals']:
+            rid = proof.get('runId')
+            if rid:
+                require(rid not in seen, 'reused arm runId across attempts')
+                seen.add(rid)
+            if proof.get('beginWallMs') is not None and proof.get('endWallMs') is not None:
+                timed.append(dict(pair=row['pair'], **proof))
+    timed.sort(key=lambda arm: arm['beginWallMs'])
+    for left,right in zip(timed,timed[1:]):
+        require(left['endWallMs'] < right['beginWallMs'], 'overlapping arm times across attempts')
+    positions = {arm['runId']:i for i,arm in enumerate(timed)}
+    for number in selected:
+        end = None
+        for attempt in (row for row in attempts if row['pair'] == number):
+            arms = attempt['originals']
+            if all(a.get('runId') in positions for a in arms):
+                require(positions[arms[1]['runId']] == positions[arms[0]['runId']] + 1,
+                        'pair arms not consecutive in actual capture time')
+            starts = [arm['beginWallMs'] for arm in arms if arm.get('beginWallMs') is not None]
+            ends = [arm['endWallMs'] for arm in arms if arm.get('endWallMs') is not None]
+            if starts and end is not None:
+                require(min(starts) > end, 'retry predates its original attempt')
+            if ends:
+                end = max(ends)
+    report = pair_report(first['fixtureSha256'], list(selected.values()))
+    report.update(attempts=attempts, chronologicalArms=timed)
+    return report
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     args = parser.parse_args()
     try:
-        report = batch(args.run)
+        report = replay_index(args.run) if args.run.is_file() else batch(args.run)
     except (ValueError, KeyError, TypeError, OSError) as error:
         report = dict(complete=False, error=str(error))
     print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
