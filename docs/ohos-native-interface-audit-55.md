@@ -42,3 +42,18 @@ llvm-objdump -d --start-address=0x35e1c0 --stop-address=0x35e1c8 libQt6Gui.so
 llvm-objdump -d --start-address=0x374038 --stop-address=0x374040 libQt6Gui.so
 llvm-readelf -Wr libLadybird.so liblagom-wakelock.so | rg 'resolveInterface|NativeDisplayManager|SetWindowKeepScreenOn'
 ~~~
+
+## 第 56 批密度修复状态
+
+产品提交 `f552c81` 将两个密度调用点共用的辅助函数改为从 `QScreen::handle()` 动态识别插件的 `QOhosScreen`。取得有效显示 ID 后读取该屏幕的 densityPixels，除以调用控件的 devicePixelRatioF()。成功与回退均有 LBDensity 日志；计算结果恰为 1 时可用 reason 区分来源。
+
+主机按冻结普通、GPU 两份 Release 编译命令分别重编 WindowToolbar.cpp 和 FindInPageWidget.cpp，在独立目录替换静态库内对应对象并重链 libLadybird.so。两版 AArch64 ELF 均导入 QScreen::handle、插件接口 RTTI、显示信息读取/释放和 OH_LOG_Print，旧 QScreen::resolveInterface 导入已消失。包内 QtGui 导出的两个屏幕类型 RTTI 与插件导入使用同一 Qt_6_PRIVATE_API 版本。
+
+| 主机预编配置 | libLadybird.so SHA-256 |
+| --- | --- |
+| 普通 | `81050a6d6221c568c362060f9de6f5e266d91299246e50465e3d47bb372e1078` |
+| GPU | `52f78aa07869566e0e5e34f8af3db9935d66f359b0385228e1d2891cd0727bf1` |
+
+编译、链接命令、头文件依赖和 ELF 回执在 `build/density-56.s65wj216/` 各配置目录。这次预编产物为前端动态库。包含修复的签名 HAP 及模拟器成功值仍待验收。
+
+后续分别安装含修复的两版时，按对应 HAP 哈希、UI 进程 PID 和时间归档。先显示窗口工具栏，再打开页内查找栏；分别在相应时间段筛 `hilog -T LBDensity`。成功行应含 `reason=ok`、displayId、densityPixels、dpr、logicalPixelsPerVp。以同屏显示服务的 ID 和密度、启动报告的 devicePixelRatio 核对输入，再复算 densityPixels / dpr。若日志是回退原因，仅记录该原因、status 和回退值 1。两控件共用日志标签，单行本身不能区分调用者。
