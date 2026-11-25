@@ -65,7 +65,17 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
 0047 使用解释器。已复核上述 HAP 哈希、验签回执及签名 profile；该 debug profile 的 allowed-acls 为空，不含 ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY。该结果仅回答签名授权问题，进程内的系统安全模式及实际分配结果须另取真机回执。精简记录在 build/accept-closeout-11/0047-jit-signing.json。
 
-11 月 25 日白天的 MotionMark 1.2 原始回传保存于 build/accept-closeout-11/0047-motion/results。前两对亮度均为 68，第三对从 68 变为 36，系统报告自动亮度为 ON。应按每轮条件核对八项分数、网页总分、外窗几何与音量恢复；这批数据不参与固定亮度五对比较。
+2026 年 11 月 25 日，0047 和系统浏览器的 MotionMark 1.2 均完成五轮。逐轮以 run-id 匹配网页回传，十份均有总分。第三对两次启动时的亮度不同，整批排除出固定条件性能基线。以下分数仅供诊断。
+
+| 对次 | Ladybird | 系统浏览器 | 两端启动亮度（Ladybird／系统） |
+| --- | ---: | ---: | --- |
+| 1 | 1.93 | 1372.60 | 68／68 |
+| 2 | 1.53 | 1435.22 | 68／68 |
+| 3 | 1.77 | 1469.04 | 68／36 |
+| 4 | 1.85 | 1561.94 | 36／36 |
+| 5 | 2.19 | 1377.67 | 36／36 |
+
+十份启动快照均记录交流供电、接电熄屏时间为永不、自动亮度开启。13:52 的单独回读才记录到电池供电、熄屏超时 15 分钟，无法据此认定第三对因断电而变暗。采集器已归还音量并移除转发。逐轮条件、网页回传及恢复回执分别见 `MotionMark1.2/*/conditions.txt`、`results/` 和 `recovery.json`，均在 `build/accept-closeout-11/0047-motion/` 下。后续电源回读在 `build/accept-closeout-11/brightness-control/`。
 
 ## 本地导航页滚动与内存（五对）
 
