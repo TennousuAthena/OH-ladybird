@@ -220,6 +220,8 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 timeline = Timeline(directory, args.device)
                 input_index = 0
                 url = f'http://127.0.0.1:{args.port}/benchmark-launcher.html?run={rid}&suite={args.suite}'
+                if external_suite:
+                    url = f'http://127.0.0.1:{args.port}/{rid}/benchmark-launcher.html?suite={args.suite}'
                 if args.suite == 'mirror':
                     url += f'&mirror={args.mirror}&port={args.mirror_port}&pair={pair+1}&browser={browser}'
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
@@ -275,7 +277,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     trigger = next((r for r in gate if '开始本轮测量' in r['text'].replace(' ', '')), None)
                     if not trigger:
                         if attempt == 4 and browser == 'ladybird' and args.suite != 'navigation' and any(
-                                f'127.0.0.1:{args.port}/benchmark-launcher' in r['text'] for r in gate):
+                                url.split('?', 1)[0].removeprefix('http://') in r['text'] for r in gate):
                             focus_rect(prefix)
                             shell('uitest', 'uiInput', 'keyEvent', '2072', '2017')
                             focus_rect(prefix)
@@ -295,6 +297,11 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                             raise RuntimeError('连续复制开关回读不符')
                     left, top, right, bottom = trigger['bounds']
                     shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
+                    if external_suite:
+                        ready = args.pages / rid / 'start-state.json'
+                        staged = ready.with_suffix('.tmp')
+                        staged.write_text(json.dumps(dict(runId=rid, suite=args.suite, ready=True)))
+                        staged.replace(ready)
                     break
                 else:
                     raise RuntimeError('未在匹配窗口中找到测量入口')

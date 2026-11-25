@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import os
 import shutil
 import uuid
@@ -15,6 +16,8 @@ suite = (args.source / args.suite).resolve(strict=True)
 run_id = uuid.uuid4().hex
 destination = args.directory.resolve() / run_id / args.suite
 destination.mkdir(parents=True)
+shutil.copyfile(Path(__file__).with_name('browserbench-launcher.html'), destination.parent / 'benchmark-launcher.html')
+(destination.parent / 'start-state.json').write_text(json.dumps(dict(runId=run_id, suite=args.suite, ready=False)))
 entry = (suite / 'index.html').read_text()
 if entry.count('</body>') != 1:
     raise ValueError('无法识别锁定版本的基准入口')

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本地浏览器对照</title>
+<style>body{margin:6rem;font:24px system-ui}button{font:inherit;padding:1rem 2rem}</style>
+<button>开始本轮测量</button><p role="status"></p>
+<script type="module">
+const button = document.querySelector('button');
+const status = document.querySelector('[role=status]');
+const runId = location.pathname.split('/')[1];
+const suite = new URLSearchParams(location.search).get('suite');
+button.onclick = async () => {
+    button.disabled = true;
+    status.textContent = '正在核对本次输入';
+    const deadline = performance.now() + 30000;
+    while (performance.now() < deadline) {
+        const response = await fetch('start-state.json', {cache: 'no-store'});
+        if (!response.ok) break;
+        const state = await response.json();
+        if (state.runId !== runId || state.suite !== suite) break;
+        if (state.ready === true) {
+            location.replace(suite + '/index.html');
+            return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    status.textContent = '输入核对未完成，本轮已停止';
+};
+</script></html>
