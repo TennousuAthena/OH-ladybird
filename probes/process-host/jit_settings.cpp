@@ -34,6 +34,41 @@ static void write_fixture(char const* name, QByteArray bytes)
     assert(file.write(bytes) == bytes.size());
 }
 
+static void check_scroll_settings()
+{
+    QWidget window;
+    show_performance_options(&window);
+    auto* refresh = window.findChild<QCheckBox*>("OHOSPerformanceOption_highRefreshWindow");
+    auto* early = window.findChild<QCheckBox*>("OHOSPerformanceOption_earlyVsync");
+    assert(refresh && early && !refresh->isChecked() && !early->isChecked());
+    auto check = [](bool hint, bool ahead) {
+        assert(qgetenv("OH_LADYBIRD_HIGH_REFRESH_WINDOW") == (hint ? "1" : "0"));
+        assert(qgetenv("OH_LADYBIRD_EARLY_VSYNC") == (ahead ? "1" : "0"));
+        assert(s_report["earlyVsyncRequested"].toBool() == ahead);
+    };
+    check(false, false);
+    early->click();
+    check(false, false);
+    configure_performance_options();
+    check(false, true);
+    auto saved = contents(performance_options_path);
+    s_early_vsync_override = 0;
+    s_high_refresh_window_override = 1;
+    configure_performance_options();
+    check(true, false);
+    assert(contents(performance_options_path) == saved);
+    s_early_vsync_override = s_high_refresh_window_override = -1;
+    refresh->click();
+    configure_performance_options();
+    check(true, true);
+    early->click();
+    configure_performance_options();
+    check(true, false);
+    refresh->click();
+    configure_performance_options();
+    check(false, false);
+}
+
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
@@ -49,6 +84,7 @@ int main(int argc, char** argv)
     assert(directory.isValid() && QDir::setCurrent(directory.path()));
     configure_performance_options();
     assert(qgetenv("OH_LADYBIRD_JS_JIT_REQUESTED") == "0" && !QFile::exists(performance_options_path));
+    check_scroll_settings();
     QByteArray legacy = "{  \"schemaVersion\":1, \"options\":{\"futureOption\":true}, \"futureKey\":17 }\r\n";
     QByteArray experimental = "{ \"webglEnabled\":true, \"webglConsentVersion\":2 }\n";
     write_fixture(performance_options_path, legacy);

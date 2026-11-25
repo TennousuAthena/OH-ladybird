@@ -30,6 +30,7 @@ static PerformanceOption performance_options[] {
 #endif
     { "frameScheduling", "减少窗口提交等待", true },
     { "highRefreshWindow", "软件窗口优先请求 120 Hz（需使用 VSync 提交）", true },
+    { "earlyVsync", "绘制开始时提前请求 VSync（需使用软件窗口 VSync 提交）", true },
 #ifdef OHOS_SKIA_GLES
     { "pageGpuPainting", "普通网页 GPU 绘制", true },
     { "gpuImageSharing", "GPU 图像共享（需普通网页 GPU 绘制）", true },
@@ -49,6 +50,7 @@ static int s_batched_readback_override = -1;
 static int s_page_gpu_override = -1;
 static int s_frame_scheduling_override = -1;
 static int s_high_refresh_window_override = -1;
+static int s_early_vsync_override = -1;
 static int s_hardware_video_override = -1;
 static int s_gpu_image_sharing_override = -1;
 static int s_gpu_image_sharing_fault = 0;
@@ -77,6 +79,10 @@ static QJsonObject saved_performance_options()
         auto key = QString::fromUtf8(option.key);
         if (key == QStringLiteral("highRefreshWindow") && !saved.contains(key)) {
             result[key] = option.available && default_high_refresh_window;
+            continue;
+        }
+        if (key == QStringLiteral("earlyVsync") && !saved.contains(key)) {
+            result[key] = option.available && default_early_vsync;
             continue;
         }
         result[key] = option.available && saved[key].isBool() && saved[key].toBool()
@@ -137,6 +143,8 @@ static void configure_performance_options()
         s_active_performance_options["frameScheduling"] = s_frame_scheduling_override == 1;
     if (s_gpu_image_sharing_override >= 0)
         s_active_performance_options["gpuImageSharing"] = s_gpu_image_sharing_override == 1;
+    if (s_early_vsync_override >= 0)
+        s_active_performance_options["earlyVsync"] = s_early_vsync_override == 1;
     s_requested_performance_options = s_active_performance_options;
     s_active_performance_options.remove("javascriptJit");
     qputenv("OH_LADYBIRD_WEB_GC_TWO_THREADS", s_requested_performance_options["webGcTwoThreads"].toBool() ? "1" : "0");
@@ -152,8 +160,9 @@ static void configure_performance_options()
         s_report["hardwareVideoDecodeCommandLineOverride"] = s_hardware_video_override == 1;
     }
     qputenv("OH_LADYBIRD_HIGH_REFRESH_WINDOW", s_active_performance_options["highRefreshWindow"].toBool() ? "1" : "0");
-    if (!s_report.contains("earlyVsyncRequested"))
-        qputenv("OH_LADYBIRD_EARLY_VSYNC", default_early_vsync ? "1" : "0");
+    auto early_vsync = s_active_performance_options["earlyVsync"].toBool();
+    qputenv("OH_LADYBIRD_EARLY_VSYNC", early_vsync ? "1" : "0");
+    s_report["earlyVsyncRequested"] = early_vsync;
     if (!s_report.contains("strideCopyRequested"))
         qputenv("OH_LADYBIRD_STRIDE_COPY", default_stride_copy ? "1" : "0");
     qputenv("OH_LADYBIRD_HARDWARE_VIDEO_DECODE", s_active_performance_options["hardwareVideoDecode"].toBool() ? "1" : "0");
@@ -168,7 +177,7 @@ static void configure_performance_options()
     s_report["performanceOptionsActive"] = s_active_performance_options;
     s_report["performanceOptionsRequested"] = s_requested_performance_options;
     s_report["gpuImageSharingDependencySatisfied"] = s_active_performance_options["pageGpuPainting"].toBool();
-    s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0 || s_hardware_video_override >= 0 || s_high_refresh_window_override >= 0;
+    s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0 || s_hardware_video_override >= 0 || s_high_refresh_window_override >= 0 || s_early_vsync_override >= 0;
     s_report["performanceOptionsFilePresent"] = QFile::exists(QString::fromUtf8(performance_options_path));
 }
 
