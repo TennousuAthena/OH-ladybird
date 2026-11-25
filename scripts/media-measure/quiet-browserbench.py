@@ -7,6 +7,7 @@ import os
 import runpy
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import threading
@@ -23,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SDK = Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony')
 TREES = {'JetStream2.2': '632d159c8832b3c7c2996fe100ca9de243ef5d89', 'MotionMark1.2': '22541e7199ba3d0df0846b68bbbac28f66cfe2a7'}
+MOTION_TESTS = ['Multiply', 'Canvas Arcs', 'Leaves', 'Paths', 'Canvas Lines', 'Images', 'Design', 'Suits']
 
 
 def preflight(source, suites):
@@ -54,8 +56,19 @@ def validate(directory, results, suite, pairs, browser_filter=None):
             values = [item['metrics']['Score']['current'][0] for item in tests.values()]
             if not values or not all(type(value) in (int,float) and math.isfinite(value) and value > 0 for value in values):
                 raise ValueError('缺少 JetStream 子项成绩')
-        elif not isinstance(details, list) or len(details) != 3 or not all(isinstance(s, str) and s.strip() for s in details):
-            raise ValueError('缺少 MotionMark 分项表')
+        else:
+            if not isinstance(details, list) or len(details) != 3 or not all(isinstance(s, str) for s in details):
+                raise ValueError('缺少 MotionMark 分项表')
+            names, scores, errors = [[line.strip() for line in column.splitlines() if line.strip()] for column in details]
+            if names != ['Test Name', *MOTION_TESTS] or len(scores) != 9 or scores[0] != 'Score' or len(errors) != 8:
+                raise ValueError('MotionMark 八个子项不完整')
+            values = [float(value) for value in scores[1:]]
+            if any(not math.isfinite(value) or value <= 0 for value in values):
+                raise ValueError('MotionMark 子项分数无效')
+            lower = statistics.geometric_mean(max(value - .005, sys.float_info.min) for value in values)
+            upper = statistics.geometric_mean(value + .005 for value in values)
+            if not lower - .005001 <= score <= upper + .005001:
+                raise ValueError('MotionMark 总分与八项几何平均数不符')
     if pairs >= 5 and browser_filter is None:
         summarize = runpy.run_path(str(HERE.parent / 'summarize-paired-benchmark.py'))['summarize']
         write_record(directory / 'paired.json', summarize(rows))

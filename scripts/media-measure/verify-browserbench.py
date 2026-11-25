@@ -85,7 +85,8 @@ class Fixture:
                     assert '开始本轮测量' in gate.read().decode()
                 with urlopen(f'{origin}/{rid}/{suite}/index.html', timeout=4) as page:
                     assert b'browserbench-result.js' in page.read()
-                details = {'JetStream2.0':{'tests':{'test':{'metrics':{'Score':{'current':[2.5]}}}}}} if suite == 'JetStream2.2' else ['test','2.5','frame data']
+                details = ({'JetStream2.0':{'tests':{'test':{'metrics':{'Score':{'current':[2.5]}}}}}} if suite == 'JetStream2.2'
+                           else ['\n'.join(['Test Name', *entry['MOTION_TESTS']]), '\n'.join(['Score', *['2.50']*8]), '\n'.join(['±0.00%']*8)])
                 payload = dict(runId=rid, suite=suite, valid=True, score=2.5, details=details, viewport=[1560,1040])
                 if self.fault == 'invalid' and suite == 'JetStream2.2':
                     payload['suite'] = 'MotionMark1.2'
