@@ -20,6 +20,28 @@ def visible_suite_crash(regions, port, run_id, suite):
     return None
 
 
+def read_conditions(shell, destination, expected):
+    power = shell('hidumper', '-s', 'PowerManagerService', '-a', '-a')
+    battery = shell('hidumper', '-s', 'BatteryService', '-a', '-i')
+    display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
+    destination.write_text(power + battery + display)
+    if not (re.search(r'^Current State: AWAKE(?: |$)', power, re.M)
+            and re.search(r'^ScreenOffTime: Timeout=-1ms *$', power, re.M)
+            and re.search(r'^pluggedType: 1 *$', battery, re.M)):
+        raise RuntimeError(f'设备未保持交流供电并持续唤醒，见 {destination}')
+    fields = {}
+    for key, pattern, dump in [('brightness', r'^DeviceBrightness=([0-9]+)', display),
+                               ('lastScreenOff', r'^Last Screen Off: ([0-9]+)', power),
+                               ('temperatureTenthsC', r'^temperature: ([0-9]+)', battery)]:
+        match = re.search(pattern, dump, re.M)
+        if not match:
+            raise RuntimeError(f'系统未返回 {key}，见 {destination}')
+        fields[key] = int(match[1])
+        if expected and key != 'temperatureTenthsC' and fields[key] != expected[key]:
+            raise RuntimeError(f'{key} 从 {expected[key]} 变为 {fields[key]}，见 {destination}')
+    return fields
+
+
 def archive_renderer_exit(directory, shell, hdc):
     errors = []
 
@@ -124,6 +146,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
         return regions
 
     rows = []
+    initial_conditions = None
     if manage_port:
         if port in hdc('fport', 'ls').split():
             raise RuntimeError('端口已有转发')
@@ -154,14 +177,10 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     url += f'&mirror={args.mirror}&port={args.mirror_port}&pair={pair+1}&browser={browser}'
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
                 rows.append(row)
-                power = shell('hidumper', '-s', 'PowerManagerService', '-a', '-a')
-                battery = shell('hidumper', '-s', 'BatteryService', '-a', '-i')
-                display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
-                (directory / 'conditions.txt').write_text(power + battery + display)
-                if 'Current State: AWAKE' not in power or 'Timeout=-1ms' not in power or 'pluggedType: 1' not in battery:
-                    raise RuntimeError('供电或保活状态已变化')
-                row['brightness'] = int(re.search(r'DeviceBrightness=([0-9]+)', display)[1])
-                row['temperatureTenthsC'] = int(re.search(r'temperature: ([0-9]+)', battery)[1])
+                conditions = read_conditions(shell, directory / 'conditions.txt', initial_conditions)
+                if initial_conditions is None:
+                    initial_conditions = conditions
+                row.update(conditions)
                 shell('aa', 'force-stop', bundle)
                 for attempt in range(40):
                     if not shell('pidof', bundle).strip(): break
@@ -231,6 +250,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     if (data['browser'], data['pair'], data['page']) != (browser, str(pair + 1), args.mirror):
                         raise RuntimeError('镜像回传的浏览器、轮次或页面与请求不符')
                     row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
+                    read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
                     (output/'summary.json').write_text(json.dumps(rows, indent=2))
                     if not row['valid']:
                         return 1
@@ -276,6 +296,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     capture(directory, 'suite-end')
                     if after_result:
                         after_result(bundle, directory)
+                    read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
                     row['completed'] = result.exists()
                     if result.exists():
                         data = json.loads(result.read_bytes())
@@ -310,6 +331,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     if scroll.returncode:
                         raise RuntimeError('滚动采样未得到有效的应用表面时间戳')
                     row['scroll'] = json.loads((directory/'scroll/summary.json').read_bytes())
+                read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
                 (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
                 print(row, flush=True)
     finally:
