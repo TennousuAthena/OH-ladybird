@@ -5,8 +5,8 @@ from pathlib import Path
 import tarfile
 
 
-def verify(full):
-    here = Path(__file__).resolve().parent
+def verify(here, full):
+    here = here.resolve()
     index = json.loads((here / 'index.json').read_bytes())
     files = index['files']
     with tarfile.open(here / 'raw.tar.gz') as archive:
@@ -32,4 +32,6 @@ def verify(full):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--full', action='store_true', help='同时核对本机完整 perf、trace 和 dump')
-    verify(parser.parse_args().full)
+    parser.add_argument('--directory', type=Path, default=Path(__file__).resolve().parent)
+    args = parser.parse_args()
+    verify(args.directory, args.full)

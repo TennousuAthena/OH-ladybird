@@ -1,0 +1,3890 @@
+{
+  "attempts": [
+    "build/emulator-default-64/run-051814",
+    "build/emulator-default-64/run-052114",
+    "build/emulator-default-64/run-052441"
+  ],
+  "cases": [
+    {
+      "edition": "gpu",
+      "suite": "NewsSite-Next",
+      "runId": "185c39a35f7c4f9ba75b35dbd58f55f4",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=185c39a35f7c4f9ba75b35dbd58f55f4",
+        "http://127.0.0.1:57041/185c39a35f7c4f9ba75b35dbd58f55f4/Speedometer3.1/index.html?suite=NewsSite-Next&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/185c39a35f7c4f9ba75b35dbd58f55f4.json",
+      "directory": "build/emulator-default-64/run-051814/gpu/NewsSite-Next",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "6751": "Compositor",
+        "6800": "WebContent",
+        "6844": "WebContent",
+        "6866": "WebContent",
+        "6078": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "185c39a35f7c4f9ba75b35dbd58f55f4",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "154.332921",
+        "syncRealtimeMs": 1795641649957,
+        "windowBeginNs": 145230921000,
+        "windowEndNs": 149779921000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "6751": 68,
+          "6800": 0,
+          "6844": 0,
+          "6866": 215
+        },
+        "windowSamplesByRole": {
+          "Compositor": 66,
+          "WebContent": 213
+        },
+        "windowSamplesByTid": {
+          "6751": 66,
+          "6866": 150,
+          "6900": 37,
+          "6889": 9,
+          "6888": 3,
+          "6890": 7,
+          "7080": 2,
+          "7078": 2,
+          "7079": 1,
+          "6963": 1,
+          "6921": 1
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "6078": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "React-Stockcharts-SVG",
+      "runId": "2b1b70c63ed647b7a68a107adbae55c6",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=2b1b70c63ed647b7a68a107adbae55c6",
+        "http://127.0.0.1:57041/2b1b70c63ed647b7a68a107adbae55c6/Speedometer3.1/index.html?suite=React-Stockcharts-SVG&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/2b1b70c63ed647b7a68a107adbae55c6.json",
+      "directory": "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "6133": "Compositor",
+        "6192": "WebContent",
+        "6230": "WebContent",
+        "6254": "WebContent",
+        "5377": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "2b1b70c63ed647b7a68a107adbae55c6",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "135.953343",
+        "syncRealtimeMs": 1795641631577,
+        "windowBeginNs": 126904343000,
+        "windowEndNs": 129834343000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "6133": 104,
+          "6192": 0,
+          "6230": 0,
+          "5377": 41
+        },
+        "windowSamplesByRole": {
+          "Compositor": 100,
+          "Browser": 38
+        },
+        "windowSamplesByTid": {
+          "6133": 100,
+          "6115": 36,
+          "6217": 1,
+          "6214": 1
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "6254": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "TodoMVC-jQuery",
+      "runId": "9af10339346b498ea74780d39440f21a",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=9af10339346b498ea74780d39440f21a",
+        "http://127.0.0.1:57041/9af10339346b498ea74780d39440f21a/Speedometer3.1/index.html?suite=TodoMVC-jQuery&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/9af10339346b498ea74780d39440f21a.json",
+      "directory": "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "7384": "Compositor",
+        "7440": "WebContent",
+        "7476": "WebContent",
+        "7503": "WebContent",
+        "6685": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "9af10339346b498ea74780d39440f21a",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "171.594794",
+        "syncRealtimeMs": 1795641667218,
+        "windowBeginNs": 162498794000,
+        "windowEndNs": 167442794000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "7384": 75,
+          "7440": 0,
+          "7476": 0,
+          "6685": 50
+        },
+        "windowSamplesByRole": {
+          "Compositor": 71,
+          "Browser": 48
+        },
+        "windowSamplesByTid": {
+          "7384": 71,
+          "7365": 44,
+          "7468": 1,
+          "7465": 1,
+          "7467": 1,
+          "7466": 1
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "7503": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "scroll",
+      "runId": "b8a70ca70da74856a7107a1c35a4a271",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=b8a70ca70da74856a7107a1c35a4a271",
+        "http://127.0.0.1:57041/scroll-comparison.html?run=b8a70ca70da74856a7107a1c35a4a271"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/b8a70ca70da74856a7107a1c35a4a271.json",
+      "directory": "build/emulator-default-64/run-051814/gpu/scroll",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "5467": "Compositor",
+        "5527": "WebContent",
+        "5569": "WebContent",
+        "5591": "WebContent",
+        "5368": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "b8a70ca70da74856a7107a1c35a4a271",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "118.717620",
+        "syncRealtimeMs": 1795641614341,
+        "windowBeginNs": 110332620000,
+        "windowEndNs": 113330620000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "5467": 88,
+          "5527": 0,
+          "5569": 0,
+          "5591": 7
+        },
+        "windowSamplesByRole": {
+          "Compositor": 70,
+          "WebContent": 6
+        },
+        "windowSamplesByTid": {
+          "5467": 70,
+          "5591": 6
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "5368": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "NewsSite-Next",
+      "runId": "fdc384e4bfa04ab7b6dbcb6c90c70155",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=fdc384e4bfa04ab7b6dbcb6c90c70155",
+        "http://127.0.0.1:57041/fdc384e4bfa04ab7b6dbcb6c90c70155/Speedometer3.1/index.html?suite=NewsSite-Next&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/fdc384e4bfa04ab7b6dbcb6c90c70155.json",
+      "directory": "build/emulator-default-64/run-051814/normal/NewsSite-Next",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "4188": "Compositor",
+        "4249": "WebContent",
+        "4286": "WebContent",
+        "4311": "WebContent",
+        "3671": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "fdc384e4bfa04ab7b6dbcb6c90c70155",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "79.894802",
+        "syncRealtimeMs": 1795641575518,
+        "windowBeginNs": 70859802000,
+        "windowEndNs": 75083802000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "4188": 75,
+          "4249": 0,
+          "4286": 0,
+          "4311": 191
+        },
+        "windowSamplesByRole": {
+          "Compositor": 70,
+          "WebContent": 190
+        },
+        "windowSamplesByTid": {
+          "4188": 70,
+          "4311": 138,
+          "4338": 33,
+          "4328": 6,
+          "4326": 4,
+          "4327": 7,
+          "4438": 1,
+          "4358": 1
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "3671": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "React-Stockcharts-SVG",
+      "runId": "02265c2e268e4783927fde4b4f8f52a5",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=02265c2e268e4783927fde4b4f8f52a5",
+        "http://127.0.0.1:57041/02265c2e268e4783927fde4b4f8f52a5/Speedometer3.1/index.html?suite=React-Stockcharts-SVG&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/02265c2e268e4783927fde4b4f8f52a5.json",
+      "directory": "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "3751": "Compositor",
+        "3811": "WebContent",
+        "3847": "WebContent",
+        "3868": "WebContent",
+        "3162": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "02265c2e268e4783927fde4b4f8f52a5",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "62.635306",
+        "syncRealtimeMs": 1795641558259,
+        "windowBeginNs": 53536306000,
+        "windowEndNs": 56710306000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "3751": 107,
+          "3811": 0,
+          "3847": 0,
+          "3162": 46
+        },
+        "windowSamplesByRole": {
+          "Compositor": 104,
+          "Browser": 42
+        },
+        "windowSamplesByTid": {
+          "3751": 104,
+          "3717": 39,
+          "3837": 1,
+          "3836": 1,
+          "3835": 1
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "3868": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "TodoMVC-jQuery",
+      "runId": "994ddb18c34b4fb7976e271666544554",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=994ddb18c34b4fb7976e271666544554",
+        "http://127.0.0.1:57041/994ddb18c34b4fb7976e271666544554/Speedometer3.1/index.html?suite=TodoMVC-jQuery&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/994ddb18c34b4fb7976e271666544554.json",
+      "directory": "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "4636": "Compositor",
+        "4695": "WebContent",
+        "4734": "WebContent",
+        "4751": "WebContent",
+        "4137": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "994ddb18c34b4fb7976e271666544554",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "96.842644",
+        "syncRealtimeMs": 1795641592466,
+        "windowBeginNs": 87787644000,
+        "windowEndNs": 92825644000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "4636": 79,
+          "4695": 0,
+          "4734": 0,
+          "4751": 244
+        },
+        "windowSamplesByRole": {
+          "Compositor": 75,
+          "WebContent": 241
+        },
+        "windowSamplesByTid": {
+          "4636": 75,
+          "4751": 206,
+          "4909": 6,
+          "4911": 7,
+          "4910": 7,
+          "4794": 5,
+          "4885": 6,
+          "4773": 2,
+          "4774": 1,
+          "4772": 1
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "4137": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "scroll",
+      "runId": "5690e92fbc86427e8d1a7e20a56ab811",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=5690e92fbc86427e8d1a7e20a56ab811",
+        "http://127.0.0.1:57041/scroll-comparison.html?run=5690e92fbc86427e8d1a7e20a56ab811"
+      ],
+      "page": "build/emulator-default-64/run-051814/results/5690e92fbc86427e8d1a7e20a56ab811.json",
+      "directory": "build/emulator-default-64/run-051814/normal/scroll",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "3151": "Compositor",
+        "3238": "WebContent",
+        "3273": "WebContent",
+        "3302": "WebContent",
+        "3023": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "5690e92fbc86427e8d1a7e20a56ab811",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "45.097154",
+        "syncRealtimeMs": 1795641540721,
+        "windowBeginNs": 36607154000,
+        "windowEndNs": 39611154000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "3151": 80,
+          "3238": 0,
+          "3273": 0,
+          "3023": 113
+        },
+        "windowSamplesByRole": {
+          "Compositor": 66,
+          "Browser": 93
+        },
+        "windowSamplesByTid": {
+          "3151": 66,
+          "3138": 93
+        }
+      },
+      "batch": "run-051814",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "3302": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "NewsSite-Next",
+      "runId": "46078a56f74c41dd8c2976e3634c121c",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=46078a56f74c41dd8c2976e3634c121c",
+        "http://127.0.0.1:61074/46078a56f74c41dd8c2976e3634c121c/Speedometer3.1/index.html?suite=NewsSite-Next&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/46078a56f74c41dd8c2976e3634c121c.json",
+      "directory": "build/emulator-default-64/run-052114/gpu/NewsSite-Next",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "6525": "Compositor",
+        "6586": "WebContent",
+        "6625": "WebContent",
+        "6643": "WebContent",
+        "5930": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "46078a56f74c41dd8c2976e3634c121c",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "178.001851",
+        "syncRealtimeMs": 1795641854202,
+        "windowBeginNs": 168847851000,
+        "windowEndNs": 172755851000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "6525": 88,
+          "6586": 0,
+          "6643": 206,
+          "5930": 61
+        },
+        "windowSamplesByRole": {
+          "Compositor": 85,
+          "WebContent": 203,
+          "Browser": 56
+        },
+        "windowSamplesByTid": {
+          "6525": 85,
+          "6643": 142,
+          "6675": 36,
+          "6663": 8,
+          "6662": 8,
+          "6661": 3,
+          "6789": 2,
+          "6703": 1,
+          "6790": 1,
+          "6788": 1,
+          "6706": 1,
+          "6505": 52,
+          "6621": 1,
+          "6619": 1,
+          "6620": 1,
+          "6622": 1
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [],
+      "failedAttachments": {
+        "6625": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "React-Stockcharts-SVG",
+      "runId": "e2589d4f0a1c4ecbac04fa8c2dc6ae21",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=e2589d4f0a1c4ecbac04fa8c2dc6ae21",
+        "http://127.0.0.1:61074/e2589d4f0a1c4ecbac04fa8c2dc6ae21/Speedometer3.1/index.html?suite=React-Stockcharts-SVG&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/e2589d4f0a1c4ecbac04fa8c2dc6ae21.json",
+      "directory": "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "5990": "Compositor",
+        "6037": "WebContent",
+        "6072": "WebContent",
+        "6101": "WebContent",
+        "5360": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "e2589d4f0a1c4ecbac04fa8c2dc6ae21",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "158.995928",
+        "syncRealtimeMs": 1795641835196,
+        "windowBeginNs": 149772928000,
+        "windowEndNs": 153335928000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "5990": 101,
+          "6037": 0,
+          "6072": 0,
+          "6101": 284
+        },
+        "windowSamplesByRole": {
+          "Compositor": 99,
+          "WebContent": 280
+        },
+        "windowSamplesByTid": {
+          "5990": 99,
+          "6101": 206,
+          "6135": 13,
+          "6125": 11,
+          "6124": 13,
+          "6268": 9,
+          "6267": 11,
+          "6269": 10,
+          "6123": 3,
+          "6164": 1,
+          "6163": 1,
+          "6184": 2
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "5360": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "TodoMVC-jQuery",
+      "runId": "099be350a35140ddb396fb3afad1bfcf",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=099be350a35140ddb396fb3afad1bfcf",
+        "http://127.0.0.1:61074/099be350a35140ddb396fb3afad1bfcf/Speedometer3.1/index.html?suite=TodoMVC-jQuery&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/099be350a35140ddb396fb3afad1bfcf.json",
+      "directory": "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "7056": "Compositor",
+        "7110": "WebContent",
+        "7149": "WebContent",
+        "7164": "WebContent",
+        "6465": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "099be350a35140ddb396fb3afad1bfcf",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "198.017132",
+        "syncRealtimeMs": 1795641874218,
+        "windowBeginNs": 188811132000,
+        "windowEndNs": 196803132000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "7056": 92,
+          "7110": 0,
+          "7149": 0,
+          "7164": 264
+        },
+        "windowSamplesByRole": {
+          "Compositor": 90,
+          "WebContent": 264
+        },
+        "windowSamplesByTid": {
+          "7056": 90,
+          "7164": 238,
+          "7324": 3,
+          "7181": 1,
+          "7323": 3,
+          "7260": 4,
+          "7322": 6,
+          "7201": 5,
+          "7182": 2,
+          "7183": 2
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "6465": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "gpu",
+      "suite": "scroll",
+      "runId": "c14130065af1427e891977dac55f077c",
+      "hapSha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "args": [
+        "--diagnostic-run-id=c14130065af1427e891977dac55f077c",
+        "http://127.0.0.1:61074/scroll-comparison.html?run=c14130065af1427e891977dac55f077c"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/c14130065af1427e891977dac55f077c.json",
+      "directory": "build/emulator-default-64/run-052114/gpu/scroll",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "5438": "Compositor",
+        "5494": "WebContent",
+        "5529": "WebContent",
+        "5560": "WebContent",
+        "5310": "Browser"
+      },
+      "timing": {
+        "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+        "runId": "c14130065af1427e891977dac55f077c",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "139.061019",
+        "syncRealtimeMs": 1795641815261,
+        "windowBeginNs": 130694019000,
+        "windowEndNs": 133776019000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "5438": 80,
+          "5494": 0,
+          "5529": 0,
+          "5310": 108
+        },
+        "windowSamplesByRole": {
+          "Compositor": 63,
+          "Browser": 89
+        },
+        "windowSamplesByTid": {
+          "5438": 63,
+          "5415": 89
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "5560": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "NewsSite-Next",
+      "runId": "c67c3e0e775649beb4203f2ff3774c50",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=c67c3e0e775649beb4203f2ff3774c50",
+        "http://127.0.0.1:61074/c67c3e0e775649beb4203f2ff3774c50/Speedometer3.1/index.html?suite=NewsSite-Next&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/c67c3e0e775649beb4203f2ff3774c50.json",
+      "directory": "build/emulator-default-64/run-052114/normal/NewsSite-Next",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "4197": "Compositor",
+        "4246": "WebContent",
+        "4285": "WebContent",
+        "4306": "WebContent",
+        "3676": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "c67c3e0e775649beb4203f2ff3774c50",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "93.450151",
+        "syncRealtimeMs": 1795641769650,
+        "windowBeginNs": 84142151000,
+        "windowEndNs": 88920151000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "4197": 87,
+          "4246": 0,
+          "4285": 0,
+          "3676": 51
+        },
+        "windowSamplesByRole": {
+          "Compositor": 84,
+          "Browser": 48
+        },
+        "windowSamplesByTid": {
+          "4197": 84,
+          "4182": 46,
+          "4278": 1,
+          "4276": 1
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "4306": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "React-Stockcharts-SVG",
+      "runId": "7d25e284ef13408683152f036667ca7f",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=7d25e284ef13408683152f036667ca7f",
+        "http://127.0.0.1:61074/7d25e284ef13408683152f036667ca7f/Speedometer3.1/index.html?suite=React-Stockcharts-SVG&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/7d25e284ef13408683152f036667ca7f.json",
+      "directory": "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "3728": "Compositor",
+        "3778": "WebContent",
+        "3819": "WebContent",
+        "3840": "WebContent",
+        "3094": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "7d25e284ef13408683152f036667ca7f",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "74.552193",
+        "syncRealtimeMs": 1795641750753,
+        "windowBeginNs": 65317193000,
+        "windowEndNs": 69172193000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "3728": 123,
+          "3778": 0,
+          "3819": 0,
+          "3840": 316
+        },
+        "windowSamplesByRole": {
+          "Compositor": 118,
+          "WebContent": 310
+        },
+        "windowSamplesByTid": {
+          "3728": 118,
+          "3840": 229,
+          "3866": 13,
+          "3865": 18,
+          "3878": 15,
+          "3864": 4,
+          "3901": 2,
+          "3987": 10,
+          "3903": 1,
+          "3986": 8,
+          "3988": 8,
+          "3928": 2
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "3094": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "TodoMVC-jQuery",
+      "runId": "6d3d8a27cda6428cbd947549f54bc7d5",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=6d3d8a27cda6428cbd947549f54bc7d5",
+        "http://127.0.0.1:61074/6d3d8a27cda6428cbd947549f54bc7d5/Speedometer3.1/index.html?suite=TodoMVC-jQuery&iterationCount=8"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/6d3d8a27cda6428cbd947549f54bc7d5.json",
+      "directory": "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "4687": "Compositor",
+        "4740": "WebContent",
+        "4777": "WebContent",
+        "4802": "WebContent",
+        "4146": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "6d3d8a27cda6428cbd947549f54bc7d5",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "113.421003",
+        "syncRealtimeMs": 1795641789621,
+        "windowBeginNs": 104212003000,
+        "windowEndNs": 110553003000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "4687": 98,
+          "4740": 0,
+          "4777": 0,
+          "4146": 71
+        },
+        "windowSamplesByRole": {
+          "Compositor": 95,
+          "Browser": 67
+        },
+        "windowSamplesByTid": {
+          "4687": 95,
+          "4665": 61,
+          "4764": 2,
+          "4765": 2,
+          "4763": 1,
+          "4766": 1
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "WebContent"
+      ],
+      "failedAttachments": {
+        "4802": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    },
+    {
+      "edition": "normal",
+      "suite": "scroll",
+      "runId": "232f2e3b86194939bbedc03d1a0e4939",
+      "hapSha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "args": [
+        "--diagnostic-run-id=232f2e3b86194939bbedc03d1a0e4939",
+        "http://127.0.0.1:61074/scroll-comparison.html?run=232f2e3b86194939bbedc03d1a0e4939"
+      ],
+      "page": "build/emulator-default-64/run-052114/results/232f2e3b86194939bbedc03d1a0e4939.json",
+      "directory": "build/emulator-default-64/run-052114/normal/scroll",
+      "periodicSnapshotsEnabled": false,
+      "selected": {
+        "3158": "Compositor",
+        "3210": "WebContent",
+        "3249": "WebContent",
+        "3278": "WebContent",
+        "3053": "Browser"
+      },
+      "timing": {
+        "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+        "runId": "232f2e3b86194939bbedc03d1a0e4939",
+        "periodicSnapshotsEnabled": false,
+        "clock": "monotonic",
+        "syncTraceSeconds": "54.586918",
+        "syncRealtimeMs": 1795641730787,
+        "windowBeginNs": 45434918000,
+        "windowEndNs": 48568918000,
+        "traceCoversWindow": true,
+        "fullSamplesByPid": {
+          "3158": 95,
+          "3210": 0,
+          "3249": 0,
+          "3278": 11
+        },
+        "windowSamplesByRole": {
+          "Compositor": 77,
+          "WebContent": 10
+        },
+        "windowSamplesByTid": {
+          "3158": 77,
+          "3278": 9,
+          "3293": 1
+        }
+      },
+      "batch": "run-052114",
+      "missingWindowRoles": [
+        "Browser"
+      ],
+      "failedAttachments": {
+        "3053": "errno:%d, errstr:%s: Operation not permitted\nFail to call mmap \n: Operation not permitted\ncreate mmap fail\nsubcommand 'record' failed"
+      }
+    }
+  ],
+  "files": {
+    "build/emulator-default-64/run-051814/release.json": {
+      "bytes": 11617,
+      "sha256": "1ace66596ad723e94dcba884adb40756083e3d22cba7e7eb196ec030f20729a2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/before.json": {
+      "bytes": 10885,
+      "sha256": "fa4fcc7e9d5217cf37da0073c4e5dba0270cc5420c46cb222131361fd75c6524",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/after.json": {
+      "bytes": 10885,
+      "sha256": "fa4fcc7e9d5217cf37da0073c4e5dba0270cc5420c46cb222131361fd75c6524",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/routes-after.txt": {
+      "bytes": 7,
+      "sha256": "e3790ff16f72b93804edf069d7fd88bce04a6ab1eb22c7afd405394e359cfb3f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/identity.txt": {
+      "bytes": 14,
+      "sha256": "ca411fe68e34fcbfce6b8a906ce2e127a9c7ed488b424d6ceabc57f6ab508919",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/hiperf-help.txt": {
+      "bytes": 8096,
+      "sha256": "1cb63b5106edf192e22c60212314402f94e98abcb0b17f2f7ba8b77ca3a09b0f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/report-help.txt": {
+      "bytes": 1911,
+      "sha256": "2af69e5e0838ce05fbba03791d6ae569f195441f7738f4414836d5cef271824e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/hitrace-help.txt": {
+      "bytes": 2808,
+      "sha256": "dedcd7e5e4d29154df7bc17c534d30e0f6186f821707380dea60ca91ef0ddb72",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/http.log": {
+      "bytes": 80071,
+      "sha256": "491fca35c7b35ccc366c71a7771eee2077d13fececc281891a04be12bd36b088",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/source-audit.json": {
+      "bytes": 154769,
+      "sha256": "9b819adb792e7fa19a98f3734d12e65a79a086f1e601aa1fe220de7efbe1fe5a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/scroll-fixture.json": {
+      "bytes": 253,
+      "sha256": "495842ff7d5bd520e31f5694dd0c1dc418b4ce7444622f039152e1ccf36574be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/scroll-comparison.html": {
+      "bytes": 4136,
+      "sha256": "e5ed6b5a5d429e09d8b45df64085f5ea1efba5827fede9deca046c2dd5ceeb4a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/release.json": {
+      "bytes": 11617,
+      "sha256": "6edd7b6561bbf6029c350e459db87a10b507d9a791c90fc2213e9a7ee92cc4ac",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/before.json": {
+      "bytes": 10885,
+      "sha256": "fa4fcc7e9d5217cf37da0073c4e5dba0270cc5420c46cb222131361fd75c6524",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/after.json": {
+      "bytes": 10885,
+      "sha256": "fa4fcc7e9d5217cf37da0073c4e5dba0270cc5420c46cb222131361fd75c6524",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/routes-after.txt": {
+      "bytes": 7,
+      "sha256": "e3790ff16f72b93804edf069d7fd88bce04a6ab1eb22c7afd405394e359cfb3f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/identity.txt": {
+      "bytes": 14,
+      "sha256": "ca411fe68e34fcbfce6b8a906ce2e127a9c7ed488b424d6ceabc57f6ab508919",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/hiperf-help.txt": {
+      "bytes": 8096,
+      "sha256": "1cb63b5106edf192e22c60212314402f94e98abcb0b17f2f7ba8b77ca3a09b0f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/report-help.txt": {
+      "bytes": 1911,
+      "sha256": "2af69e5e0838ce05fbba03791d6ae569f195441f7738f4414836d5cef271824e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/hitrace-help.txt": {
+      "bytes": 2808,
+      "sha256": "59adefd72ed65bd6d7d1c8dfe7822a8d285b8f782223f11a43793bcffc75ad72",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/http.log": {
+      "bytes": 80065,
+      "sha256": "d3dcd609c3bde992328bc6b3bb20f936cbcbeb2b3fcdf97e8ddf4c124c6fadf2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/source-audit.json": {
+      "bytes": 154769,
+      "sha256": "9b819adb792e7fa19a98f3734d12e65a79a086f1e601aa1fe220de7efbe1fe5a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/scroll-fixture.json": {
+      "bytes": 253,
+      "sha256": "495842ff7d5bd520e31f5694dd0c1dc418b4ce7444622f039152e1ccf36574be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/scroll-comparison.html": {
+      "bytes": 4136,
+      "sha256": "e5ed6b5a5d429e09d8b45df64085f5ea1efba5827fede9deca046c2dd5ceeb4a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052441/before.json": {
+      "bytes": 10885,
+      "sha256": "fa4fcc7e9d5217cf37da0073c4e5dba0270cc5420c46cb222131361fd75c6524",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052441/after.json": {
+      "bytes": 10885,
+      "sha256": "fa4fcc7e9d5217cf37da0073c4e5dba0270cc5420c46cb222131361fd75c6524",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052441/release.json": {
+      "bytes": 11617,
+      "sha256": "33b7d65d17d5803b42970cf31c8be32dcea1913947cb10f4ba7d9e97dacb4044",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052441/emulator.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archived": true
+    },
+    "build/release58.WJ3dbzYU/pair/verified-pair.json": {
+      "bytes": 1598,
+      "sha256": "d399b8a0fa676679a3ed391079a29f62781887563fa08c711bbc19875025272b",
+      "archived": true
+    },
+    "probes/browser/scroll-comparison.html": {
+      "bytes": 3677,
+      "sha256": "4c17ff19ca71d3d0bd8fac7b9e6bd2b1c533975e7ee117e6779840531ae56b80",
+      "archived": true
+    },
+    "probes/browser/PerformanceDiagnostics.h": {
+      "bytes": 27157,
+      "sha256": "3b0143e828883ce4c5dc7aabba36c72d58719772940d883ca6f5fb71e805c06a",
+      "archived": true
+    },
+    "build/emulator-default-64/capture.py": {
+      "bytes": 12934,
+      "sha256": "bdbefc508c6c5b1a890ff5cca9f290256c7038bf85bfeeb565a3c71e5d5f5288",
+      "archived": true
+    },
+    "build/emulator-default-64/owner.py": {
+      "bytes": 1512,
+      "sha256": "76b4197d16d772da1e47c7a8c5eb6b3c20677550d9ab7d781e73811626c02b04",
+      "archived": true
+    },
+    "build/emulator-default-64/filter.py": {
+      "bytes": 2918,
+      "sha256": "01d26bc6fa2cd9e9b11130d82aeeac0813f8b47dd1f35bc4b5a0355074077d33",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/185c39a35f7c4f9ba75b35dbd58f55f4.json": {
+      "bytes": 4302,
+      "sha256": "a12e5e98c0d523bdbbff961c0dab8dd4d3369ad97ef9aa8b150fca3b1632a88b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/identity.json": {
+      "bytes": 385,
+      "sha256": "bb83eb01cc06dae1f24311e1476d74a98887448070529d3ac124db6bec2fcb24",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/install.txt": {
+      "bytes": 257,
+      "sha256": "99467f0b117ff17ca5e298ff6742d6dcd5d4cd0ad7787a308357e45a90afdb9e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/185c39a35f7c4f9ba75b35dbd58f55f4/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/185c39a35f7c4f9ba75b35dbd58f55f4/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/hiperf-6078.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/attached.json": {
+      "bytes": 120,
+      "sha256": "0d33fd39a23cb75207e36607f836aafd871f7adc1550cc50b87017a612715fdf",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/sample-window.json": {
+      "bytes": 720,
+      "sha256": "00325f3823af34169256b3909dfcf1b1df6f6a9dab412c20cd5dc4c279aa2edd",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/roles.json": {
+      "bytes": 274,
+      "sha256": "641b0738e125825938649059cef34402076cf6464a2237ddb2d7f1854839705a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/hiperf-6866.txt": {
+      "bytes": 316,
+      "sha256": "b40529703f6ed0d61aec0929ed80c3f04ee70192624aedd9474a69ee7ac0dd41",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/result.json": {
+      "bytes": 7892,
+      "sha256": "9d0d5bc48b4c4e487de01e179251c0aa756ee7a3840fd30832d75d6ed82dbb76",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/report-6844.txt": {
+      "bytes": 417,
+      "sha256": "d8fde542203b0981e7afd3b3b53ca21ef5be21a9e4015e7ecebb1c57cc5ef0ea",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/samples.trace": {
+      "bytes": 24907671,
+      "sha256": "26bc43a1dfd26477fbd6272178f5954dab1638bd0ae95746815c930cfaca5ae4",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/samples-6844.perf": {
+      "bytes": 175238,
+      "sha256": "4789a3902ce10c27aa1d5db23f15449becad4e15be10f08adcf4682aebb9f3c8",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/dump-6844.txt": {
+      "bytes": 63691,
+      "sha256": "5adf3e6a0fc4a1780ebec35a28fcdc293044bc10e4f7b0deeb3fca4df8d5f7fb",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/samples-6751.perf": {
+      "bytes": 208640,
+      "sha256": "d3cdced3e158208b9c04afdfbed11701418aa75ff1fe6f4af50de8640e881d2a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/hiperf-6800.txt": {
+      "bytes": 314,
+      "sha256": "94eb170de552e46d6918c9dbd420209a7978020a597b808c9e6751565987cafc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/startup.log": {
+      "bytes": 15439,
+      "sha256": "0772da368d708ff7472781175a217afd2d29d5f2c8f4b888aba8e458b7665237",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/hiperf-6751.txt": {
+      "bytes": 315,
+      "sha256": "dee42c1d87a3195b5614724a7bd2137289282c683ba588fa9dcc98ee06a42a99",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/report-6751.txt": {
+      "bytes": 7269,
+      "sha256": "66c1a756a09b957adb905956f4f413a158899ff797b0c7a89a49bfb9499b0235",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/start.json": {
+      "bytes": 50,
+      "sha256": "180a42263f8cd7aa5da0d457619ea6150c3072b4648894437e2a47fd0e488151",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/report-6800.txt": {
+      "bytes": 417,
+      "sha256": "2585e63285330d342325e6e6e3e9f134a0b7572bb7519b06f527e4966182ab7f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/dump-6866.txt": {
+      "bytes": 237200,
+      "sha256": "ba4fda21c214d0792366834560c78f73022a2f9cbbaa9e742e3566262ff90961",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/samples-6800.perf": {
+      "bytes": 172303,
+      "sha256": "7a53eacdc08f9b6121dbf1a944d35bd10ff3ef89d84b8bbbd84350cdc163932a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "80492feb304b938be34bf60ef543b221f80b6686fadb85004a6d059dc4e9ab75",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/loader.json": {
+      "bytes": 2897,
+      "sha256": "7e26b79dae9569088cd5e74928b8a0ec6cd0ae2bc808be96c8ac244971bb5075",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/window-samples.tsv": {
+      "bytes": 60586,
+      "sha256": "372a758174fa0889205d6f421dfd3cc5c37387c1f9c9b59cc010be48bb51d36a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "0772da368d708ff7472781175a217afd2d29d5f2c8f4b888aba8e458b7665237",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/hiperf-6844.txt": {
+      "bytes": 314,
+      "sha256": "c839d4ba7c228d2c6e395c1d78791be3c8ceab872e8ca9d9f19a867335ca84be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/ps.txt": {
+      "bytes": 8774,
+      "sha256": "5c789b9bb8964b420528ac3f4e93e7f5bafde7afff5d9676f3d02ff60873cdc7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/report-6866.txt": {
+      "bytes": 50191,
+      "sha256": "17350aea70e422bd6d91e0de1067ba750122cb3a5985cd1cfd15cb0e4f18e8aa",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/dump-6800.txt": {
+      "bytes": 60832,
+      "sha256": "d292a8a1ea91907674c46f440b9155b0c0580d8ed962701366168bd2aa182aa5",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/samples-6866.perf": {
+      "bytes": 360222,
+      "sha256": "0197a6bac2c80f8391bac58250e0f1314a81d64f5c132040dd95d8d6c579be77",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/case.json": {
+      "bytes": 494,
+      "sha256": "4236f59330f79f8ea9b3167152ebc2e58958ae974c1ba93bcf09264eb3d5b6ee",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/NewsSite-Next/dump-6751.txt": {
+      "bytes": 100744,
+      "sha256": "4112b7f9cfd63596b25d301068762874aa2912686bc71713575c0e30f111ad95",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/results/2b1b70c63ed647b7a68a107adbae55c6.json": {
+      "bytes": 4205,
+      "sha256": "99f30a883270a84e96e63c8c99d020cd7366062a1c5fbc03516dd3e837feb0e5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/2b1b70c63ed647b7a68a107adbae55c6/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/2b1b70c63ed647b7a68a107adbae55c6/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/attached.json": {
+      "bytes": 120,
+      "sha256": "4ac0969d523d8ba4a7966542449b07c1bae02e68049439ca3fbb44e09195ae00",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/hiperf-5377.txt": {
+      "bytes": 315,
+      "sha256": "d1ffb49cb50eb4a27296c58af757797c0fd3a70708b410493cb8593fb0d7e5fe",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/sample-window.json": {
+      "bytes": 611,
+      "sha256": "08475887c4a219ad6e21d7598d8a6e4408b82c1ddd55e566b5a6d2058c1e498b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/roles.json": {
+      "bytes": 274,
+      "sha256": "fab7a4390b5a136e1faf8a9d0a20e98c9d1b8b24a4a69bb8a303aa94461d3e6b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/hiperf-6133.txt": {
+      "bytes": 316,
+      "sha256": "979914b7fbf4c19587cb9e434d17cdcd92103ed5d1b79cf5515f832583c2d276",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/samples-5377.perf": {
+      "bytes": 518093,
+      "sha256": "c3547be0b949cb12b00b2d50fde450af5ad9040ee2b24df356a5009d6a6d8aa0",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/hiperf-6254.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/result.json": {
+      "bytes": 7795,
+      "sha256": "e73e37bd40a45245a1de105e29aecb2d1088ea2e253dc0bc1e6df93df7090618",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/samples-6192.perf": {
+      "bytes": 172303,
+      "sha256": "2e07e7a15a162c4e803ef7486a7bfa3d64d514996f5b36a1cbc93cf319cd2fb9",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/samples.trace": {
+      "bytes": 34520766,
+      "sha256": "7fe1a01f0c68e19f6c6d3f5eb117415acf07a8a4f8298a1438464513263bc099",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/hiperf-6230.txt": {
+      "bytes": 314,
+      "sha256": "dd5b0ac27835586c73749f36ec9cbce86fc0b234bcc5d47a528a556607a72a8e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/hiperf-6192.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/startup.log": {
+      "bytes": 15439,
+      "sha256": "18e8e81d8087cb5e0a9412cd9935065c32047b65a42d89ff5911a456c014672b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/dump-5377.txt": {
+      "bytes": 198693,
+      "sha256": "f732baf42cb26b1b3d194561ed9f742669a7b4d0329e0fe150b07b325f4ed55d",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/samples-6230.perf": {
+      "bytes": 177558,
+      "sha256": "127f422e8f0f1e7adfa476e187110d7fe3d153dce3b3d1ed6a91d2fb16f4ecea",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/start.json": {
+      "bytes": 50,
+      "sha256": "d124da5dde34447d7c25a00e3fede87dd594d8fac4e7b883dd4a3943a49f274d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/dump-6133.txt": {
+      "bytes": 110207,
+      "sha256": "08d6f03bcd7aceb9e2166da5b666da153c9503a2a6ddf5066d32df8f68e66d25",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/report-6192.txt": {
+      "bytes": 417,
+      "sha256": "7d1f4a3416bdec649c0d1c9dcd13cd9dca70e561133d2b25b4e8e60e52646aa4",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "cf42019cc44468400eb05888bb6560702a92c447cdcb97ae9965e437498c7160",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/loader.json": {
+      "bytes": 2905,
+      "sha256": "177ae12051b364822ead9f2ebcf8af59483b018d08a7b834505d56c45a097c8e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/window-samples.tsv": {
+      "bytes": 26199,
+      "sha256": "2ad46c0900686c0eee13f2001d73d17fbc5692b4c21a0e15ca0c2b1431ac91b8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/report-6230.txt": {
+      "bytes": 417,
+      "sha256": "d4405ca617d9ab632ce7b994ecc69725b070ed1dcc4bdf3322139c28a92188d8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "18e8e81d8087cb5e0a9412cd9935065c32047b65a42d89ff5911a456c014672b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/dump-6230.txt": {
+      "bytes": 64938,
+      "sha256": "addc9cdebc01ebdc132a68fae102ddcf451cb26b6b660f1a56b1318fc0f20f3a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/ps.txt": {
+      "bytes": 8920,
+      "sha256": "dbfbc1378ffab505dcbcaeabc14b24049c5890dea0e51775c149efc6e9cb4801",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/samples-6133.perf": {
+      "bytes": 205680,
+      "sha256": "354e41f42c7bdd0c7e310e00ed7aa6c80076c4f4426618f2e11df7bc199568d0",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/dump-6192.txt": {
+      "bytes": 60832,
+      "sha256": "af1a17a7bca532c519029540a6afa544fa789bb83f1e42b2ce5fd546965c8f75",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/report-6133.txt": {
+      "bytes": 8105,
+      "sha256": "220c06e91a51c15aa9e080b77b93063a7b78b22155a4e2e5cbddce414e800324",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/case.json": {
+      "bytes": 518,
+      "sha256": "41548308e61d4308c747f083333f78045cb84779d83a545f50b47dc854302842",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/React-Stockcharts-SVG/report-5377.txt": {
+      "bytes": 3619,
+      "sha256": "80a9c7c4d9613c8246b9d1c5cf994da6c7fee8761e3b0912a4c6b7f794008ee1",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/9af10339346b498ea74780d39440f21a.json": {
+      "bytes": 4323,
+      "sha256": "9c0c4e7df2edf3a52fe0fa1097e0872e0d97f7dcb956f03d03c2be2eb65f47d8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/9af10339346b498ea74780d39440f21a/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/9af10339346b498ea74780d39440f21a/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/attached.json": {
+      "bytes": 120,
+      "sha256": "cf915861b84582e2cb3dd9c64df7d84121df65382d9af9d3f5241a2d18eaef59",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/sample-window.json": {
+      "bytes": 638,
+      "sha256": "f2e66945cddcf4ab4a31afe903ff8245019fc8910e89f3cc8ba62fb8cfc6dc5d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/dump-7440.txt": {
+      "bytes": 60832,
+      "sha256": "e9433f4bb8b27bbce93ef94876936bf752a5d40305a5ea6b9279ef30392e0e81",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/roles.json": {
+      "bytes": 274,
+      "sha256": "3cb72339e963c87e1ca299c2111c45873c1d45e5dc9249b2a60d9943f35a7eba",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/result.json": {
+      "bytes": 7913,
+      "sha256": "61af03637dd8e4c74b2d3f8e97ddcab0c628b6c77dcaac62b25f4f6f216d7642",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/report-7384.txt": {
+      "bytes": 6073,
+      "sha256": "28fe4c0474f71ab274292cf004210180149895d40ed4c8f89121582859ac2505",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/samples-7384.perf": {
+      "bytes": 205330,
+      "sha256": "371193d775511ad15bb5655d78fc28197feace5af361813f982690a33eeacc63",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/hiperf-6685.txt": {
+      "bytes": 315,
+      "sha256": "967db809bf14a21f15845908f9be18dd3e85ffcc18c81bb319c30ddaf50a70c7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/samples.trace": {
+      "bytes": 14498586,
+      "sha256": "0bf08c95ab79d2bd364e218cef354a0f3892f9e80c7ccc7d787399792e40f15b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/hiperf-7503.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/hiperf-7476.txt": {
+      "bytes": 314,
+      "sha256": "720f26ed3bd42cb5cbd2ee88519c9bf59e71bee85a2420f9ff6f8757e76bb32c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/dump-7384.txt": {
+      "bytes": 100916,
+      "sha256": "af63f5075893a7310be97f67b286b3387b540d8dff3ca0640aedeee1cb33c62f",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/report-7440.txt": {
+      "bytes": 417,
+      "sha256": "2012de3de0d2d0599264f5adcf25d7ab05459fba8c9fc0510416eb2ddf4edbdc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/startup.log": {
+      "bytes": 15439,
+      "sha256": "d4746fcf317e3f7c465b1df63fbcf065e08e158450e5e25504cdb37e5864dcf3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/samples-7476.perf": {
+      "bytes": 175478,
+      "sha256": "f17cda6f20962d4c8dcc75ae8b99f41f3e0b5377f175aef5fdca5e6b6b6f588a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/start.json": {
+      "bytes": 50,
+      "sha256": "ba6aaf5451771cc4785611da99bfe316c81bd03aa2efe220ba3a939cd8e844bd",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/samples-7440.perf": {
+      "bytes": 172303,
+      "sha256": "51267a4833813d5248ba8ca0f5ec216956a8f4ab4af1fc4f14b72961137296d5",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/hiperf-7440.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "c09d40fef77a8043480e6e00792d022dc95198b344a4cb03e0097d6ed38f8d95",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/loader.json": {
+      "bytes": 2898,
+      "sha256": "a662d558a2e790171dbc86f1f8ab1d163577642b47f7859a60fc63a478a0d7e3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/window-samples.tsv": {
+      "bytes": 22711,
+      "sha256": "526eef26b10e0d9fe8d83747b11d2662db7a0d9e6e4d0fa3ac2bfdfeabfef3fd",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/dump-6685.txt": {
+      "bytes": 205302,
+      "sha256": "55fe514bf7dfc9bcf15a7bcfaacad4908c9a2cbcc19252e2628e3373bf4c9b4e",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "d4746fcf317e3f7c465b1df63fbcf065e08e158450e5e25504cdb37e5864dcf3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/report-7476.txt": {
+      "bytes": 417,
+      "sha256": "37c68bfe7c6f3b7f9a3851cd108ecb1eabbf5f6cbe7f5b18131454d5f0dd2e3a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/dump-7476.txt": {
+      "bytes": 63820,
+      "sha256": "c5516ce99ce89238a2bb24cb539616df1642afb44e49f36ab91d412e14e5a9ad",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/hiperf-7384.txt": {
+      "bytes": 315,
+      "sha256": "4d1f1e717ea70fefe9fd5d02d066b10a6e9216205fc6843444499c03550e12a9",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/ps.txt": {
+      "bytes": 8778,
+      "sha256": "5f9b4d06f8bff573759139dfe4bb3cd1b6c26e48601743d9f36a48edb959f9b0",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/report-6685.txt": {
+      "bytes": 5693,
+      "sha256": "4ace1eb89ec6b2c76d7386e720443cd050768504bd77b8c0768978e14192c9b4",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/samples-6685.perf": {
+      "bytes": 524137,
+      "sha256": "7e6f1527d2ac6a9c368591df7b9a8510ee18e3c8d7185fbe95673071e3175a56",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/TodoMVC-jQuery/case.json": {
+      "bytes": 497,
+      "sha256": "876038cd1a37a3a1c302ab825897434e5de048f20d15013e0587a001e0ea5a42",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/b8a70ca70da74856a7107a1c35a4a271.json": {
+      "bytes": 531,
+      "sha256": "4673e54f22f90e16b0ef34c242e3c897e48255eb992df49db63f199d5b4815ee",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/b8a70ca70da74856a7107a1c35a4a271-rect.json": {
+      "bytes": 214,
+      "sha256": "8bfd16146f04f688daf25a31c8220d78b176ac246be4aff0173cd7b61f240b34",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/report-5569.txt": {
+      "bytes": 417,
+      "sha256": "3cb6abacac7bec5be70565072d76627ce49dc5935ee66166f09c4a12ffb5854c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/attached.json": {
+      "bytes": 120,
+      "sha256": "e307f9a9de3acdee06746bd89ca44b0e61d7c780bb56a1b7491e1e15c5432e81",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/sample-window.json": {
+      "bytes": 578,
+      "sha256": "50a3efb1706b92adfc9bd0f980ea817eefd0bdbfac0269c04e3ef6d83639a5bf",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/dump-5527.txt": {
+      "bytes": 60832,
+      "sha256": "c86e00c6ff9880904f40239a4567d7891d6322bc6a3c096c41120386592cc3b7",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/roles.json": {
+      "bytes": 248,
+      "sha256": "e0d38484b9a154652c4bd3a46bf41cb20be01b3705682df58be4df7999ad45da",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/samples-5527.perf": {
+      "bytes": 172303,
+      "sha256": "1c9e9e66a6beb465b45776423bed710c6305c29456d0ee35e3131160a89299fd",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/report-5591.txt": {
+      "bytes": 2307,
+      "sha256": "896ae6fb20ba601a1864d4f10df5f3c1812b13c3d808ac326aa59488c5ae723a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/result.json": {
+      "bytes": 648,
+      "sha256": "7b1b6b185d9787f8d66c25cb2850aeca1d198da08654a5a777d97ab79fec671a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/samples.trace": {
+      "bytes": 21482302,
+      "sha256": "69d1f9ac5b49f7fa687506ec4bc791ebca4d6ab2850710d0762762f25fa345db",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/hiperf-5467.txt": {
+      "bytes": 315,
+      "sha256": "e1cb0d4ee37b926cd53e9dff0d653f8f000e7a20f9b1ef4bc98b3a395f0d8cd3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/dump-5591.txt": {
+      "bytes": 72114,
+      "sha256": "8283a1b8e377949d1fc81c2243dd66b2ddfa730fd2c01173b014339bce605d2d",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/report-5527.txt": {
+      "bytes": 417,
+      "sha256": "5f23d7e8885786ba3eb31fb19248642b9fde65a26e404a5c714f4f89dd59706a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/startup.log": {
+      "bytes": 6424,
+      "sha256": "49b2eb843401c2004d35f0a65ce9be6960a4a789ad5a5483ce214819b50ac4d0",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/dump-5569.txt": {
+      "bytes": 63691,
+      "sha256": "91066c11ceee1e6b8edfb7437ff46e837405aea0bd2d9341ae8e5f688b962ecb",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/samples-5467.perf": {
+      "bytes": 184626,
+      "sha256": "1d7047c4cfe52634e8e7e28b849264f6d78ba711285dc3e9ab9bfc70553909b0",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/hiperf-5527.txt": {
+      "bytes": 314,
+      "sha256": "b141e72a83d6e69afd7dd11e067d99e14b3bf63b0c1470160870e3aaed4a77d2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/start.json": {
+      "bytes": 49,
+      "sha256": "ac80ec8988c3768fab8374319bb62e34b52137e54b25ad1959fde7ffc35937a9",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/ready1.jpeg": {
+      "bytes": 281191,
+      "sha256": "27adad8674f708d708016d75ea1c10fe39846ab83e78fc11cc623ca3c8cc876a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/button.json": {
+      "bytes": 265,
+      "sha256": "8129e93392f1fec0a0e2c120df37afb3e34a09c3ab66fd139bb24dc131646984",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/ready0.jpeg": {
+      "bytes": 193656,
+      "sha256": "a6c8509f0fd2af48f22b7f0f4a9a65f0a2739f510267ebaeafb092240994312b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "477ac68e0d4d95d99895ce978810fb9ec4bcd79d73fa135ff0bfd76ca35e7a84",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/loader.json": {
+      "bytes": 2470,
+      "sha256": "8bcffc87579a1fa06081d0b26897da09afffa901578ada5e00ed04fca1590053",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/window-samples.tsv": {
+      "bytes": 16787,
+      "sha256": "93199815ee4f7568a1e727cbc98d3f9bf136abb5ba6a1d796d03234d4e7ea116",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/report-5467.txt": {
+      "bytes": 6194,
+      "sha256": "d65a999cef60d757c3a73e69e650406904e6fd91afd1217c8ac44ea49ca45ad9",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/pre-attach.log": {
+      "bytes": 13984,
+      "sha256": "16e3d1ff4552b54eb1b0f8b1ad298d47e7ff15428fd8973a9240c67f88d35c62",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/samples-5569.perf": {
+      "bytes": 175238,
+      "sha256": "3f7f263e40d4033285c21e00998214c150c7fd588916643eec0f935f70f062f1",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/ps.txt": {
+      "bytes": 9008,
+      "sha256": "4f4eccacaee23a0fe993ad3ae3d61f2bbe0b88c8c1f73f8d8ff0772032cfa2bd",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/dump-5467.txt": {
+      "bytes": 96776,
+      "sha256": "bd23a3493c2aaee5741f87c943c7e135e9c85cc965b2f7f2325648cc2281d798",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/hiperf-5368.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/ready1.json": {
+      "bytes": 1821,
+      "sha256": "b3ca323120e5d655fef4a6cc13742057aa0da4692fbf80ac4935230a1aea1fc8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/hiperf-5591.txt": {
+      "bytes": 314,
+      "sha256": "5de62d55f48218b8f093ad6d3d0738392caaa90ba640a9906380a3b8a4338e95",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/ready0.json": {
+      "bytes": 1161,
+      "sha256": "800a2b316f50441bfd8a3ca0facc556670269a25509c4b324295b12df903adb2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/case.json": {
+      "bytes": 415,
+      "sha256": "b17c8909a2dc254148740ea33ba2803b5b3054ad787853b5966a3ebd1b6d9896",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/hiperf-5569.txt": {
+      "bytes": 314,
+      "sha256": "c839d4ba7c228d2c6e395c1d78791be3c8ceab872e8ca9d9f19a867335ca84be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/gpu/scroll/samples-5591.perf": {
+      "bytes": 185463,
+      "sha256": "159bcfafb8b837f0dd4127548f51c81055e0933cd87964c048a5e5306d0c70fa",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/results/fdc384e4bfa04ab7b6dbcb6c90c70155.json": {
+      "bytes": 4284,
+      "sha256": "f493889cf5f7b3ab279d70df7e1549529d1678e933c7cfc49e51901f58563bea",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/identity.json": {
+      "bytes": 351,
+      "sha256": "d6ba989c1c5f284c8e3a0dd3f2b08ad6320359b617952b9cc8b77dd8b9d3e646",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/install.txt": {
+      "bytes": 240,
+      "sha256": "43153141e0a938036287f10c6604214766ab6391918ae369a2dd68cf36455360",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/fdc384e4bfa04ab7b6dbcb6c90c70155/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/fdc384e4bfa04ab7b6dbcb6c90c70155/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/attached.json": {
+      "bytes": 120,
+      "sha256": "8b41383c77387bc79b2c2dada6d6daa0f564465c3e2bdb33acf5fc9b90b1b5a6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/sample-window.json": {
+      "bytes": 672,
+      "sha256": "fae2f800c25e861413b74f89400a2ac0904b74cbf003eb2a0ea4a83431c85f98",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/dump-4188.txt": {
+      "bytes": 101865,
+      "sha256": "aa4b28eacb85a4605e5d6c96c6266feb0317509257e4d87967df970bfa1ee66b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/roles.json": {
+      "bytes": 274,
+      "sha256": "ea59013cc65b6a0b30fc47b37d78ac7a719166c976f8d4e716b8b8b76b3880ea",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/hiperf-3671.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/report-4311.txt": {
+      "bytes": 42098,
+      "sha256": "6ca5ed9b0adf08a6920156c292ffba253dcdebb3e557714dd594d41270f0af65",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/report-4249.txt": {
+      "bytes": 417,
+      "sha256": "63e38fe0769aa8d8ed29d897e23e301eddbf2b65d8c501c4bfadb3817574f8a0",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/hiperf-4286.txt": {
+      "bytes": 314,
+      "sha256": "85d7a60e2eaede88730f0b24e81f45f91e6a9950afb0adfa5405e3b72bfa7210",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/samples-4249.perf": {
+      "bytes": 172303,
+      "sha256": "2e5a135f274722d83ae59dd505e194dbc74310388b8831e270bd5e2be9126f80",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/result.json": {
+      "bytes": 7874,
+      "sha256": "fbb2217ccfeff4ec0ba7cbdaf70c429cf0b12123f4f1b73e4403582e14a2aebb",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/samples-4286.perf": {
+      "bytes": 177943,
+      "sha256": "c1162e56506f70db3fbe7ed9ad321543a313a8dfbad4d1e0852f013ee1a2f35b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/samples.trace": {
+      "bytes": 19080168,
+      "sha256": "7ecaa132ffed474cffe8de4828e54d5786b7e2ac015066ec1723f61e92aacd56",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/samples-4188.perf": {
+      "bytes": 206292,
+      "sha256": "d4bf8d4dc4e10c4b972c2c42c8bc9efb83c02275a9cb4fc91a200aaefab2a1df",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/samples-4311.perf": {
+      "bytes": 345983,
+      "sha256": "66d273f1c617f6adc11ac8e424bbedd57625e2f0fa63e3172873bdc805782c91",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/dump-4249.txt": {
+      "bytes": 60780,
+      "sha256": "1e9b7aba7bcc9712dd5286f6a4ea5f84f66f93cf067bf7c2b1b0283b463408ca",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/dump-4311.txt": {
+      "bytes": 220876,
+      "sha256": "78db45d9dec11ba0cbdd9dc591b696ed21f5560ea3e6b88dc949bb9df8c2a4f5",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/report-4188.txt": {
+      "bytes": 6885,
+      "sha256": "81539f93dd29ab0822e5624dde84a90c5e63b979129ab7c15f3d24d54bfeeaef",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/startup.log": {
+      "bytes": 15439,
+      "sha256": "c32a0fe63834c4c224bd6bc85f5f61d74c19524215332de7fb92d7acaea70764",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/hiperf-4188.txt": {
+      "bytes": 315,
+      "sha256": "9d33c4514e926db6b7e150d66d1bd5a8ccc6ffcd573d4a56c8ee870f0cd991cc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/start.json": {
+      "bytes": 49,
+      "sha256": "a9acc6e97afa61b74140e089d565dd709ba0ba40997540731cf3a28a16660586",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/dump-4286.txt": {
+      "bytes": 65064,
+      "sha256": "b83a6cec10c4250d087be726b9d5298e70109b73922ac0bdebd2f28a86ffdd7e",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "725a7bf64809316f5d2edd49868856fc965a74f4fb97fc0352bdba768a792e7b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/loader.json": {
+      "bytes": 2782,
+      "sha256": "a6ae5aa2ce88ef53c8a0f97b4b68e6e1ef2e946aa26fa3842a6d61ade7e409b2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/window-samples.tsv": {
+      "bytes": 56238,
+      "sha256": "9001f99d0e2b35213a49293e39dbdec4eeaf904fe6206cb2d20944b5b536d443",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "c32a0fe63834c4c224bd6bc85f5f61d74c19524215332de7fb92d7acaea70764",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/ps.txt": {
+      "bytes": 8478,
+      "sha256": "06b7f0a2d5797724be778718eb6401566e70060496de3e3c23ff177d077233e0",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/report-4286.txt": {
+      "bytes": 417,
+      "sha256": "b5951a584152680344a6e014e50572c1eb49c9f81db6bf9ac80d275c18f2e776",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/hiperf-4249.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/hiperf-4311.txt": {
+      "bytes": 316,
+      "sha256": "02b6f989183fa1ee3fc470084c50473563e71aac930f7a2f148d558487e4527f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/NewsSite-Next/case.json": {
+      "bytes": 494,
+      "sha256": "3a12a61aec81e727a424258513fbe94e8dd8c4e8134ba1910ef1a5d5569d8d5c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/02265c2e268e4783927fde4b4f8f52a5.json": {
+      "bytes": 4263,
+      "sha256": "afc9549e88aa657be011ca3863beb7693566edf1ceddac7fb66e4e3d4ac40ed6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/02265c2e268e4783927fde4b4f8f52a5/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/02265c2e268e4783927fde4b4f8f52a5/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/attached.json": {
+      "bytes": 120,
+      "sha256": "4d0d6e7f9fc2c9587fd0095e1688241d05dd9d0fed6a714158e80ab14933faaf",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/sample-window.json": {
+      "bytes": 623,
+      "sha256": "6a4aa8615b672dbbad534fa0fee97c81b9f9d481b061f5133cb86994eb497f45",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/dump-3751.txt": {
+      "bytes": 110710,
+      "sha256": "8498a157bd85c96783e247ea2cf16836c154c5544ec4efda15e04342c7cbe3ea",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/samples-3811.perf": {
+      "bytes": 172303,
+      "sha256": "0e797df5509be9029cf45a9703e47bdfe17af3d5f742fa0252c56bb827937e1d",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/hiperf-3868.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/roles.json": {
+      "bytes": 274,
+      "sha256": "e804aea6f7c72b567843b8cd09ac0bc1e9ce9fa6cffd4a1fd5f7033f1687880f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/hiperf-3847.txt": {
+      "bytes": 314,
+      "sha256": "25cb46a0e32f77d440c3dd6f10341f6c63abf49d5f0900aeb79846befe40cb00",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/result.json": {
+      "bytes": 7853,
+      "sha256": "51faea27f254954e345a8b9c38100ffa85ba253f5b3802bc5e19289006ed2bdb",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/dump-3811.txt": {
+      "bytes": 60712,
+      "sha256": "57a06ac6a5ff3c30f9fdf6c588f6fc96e93ff7911552448fcebd36b7247ff1bc",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/samples-3847.perf": {
+      "bytes": 175718,
+      "sha256": "5fc2207e2910736fe291e04fa3169beb6cedc6c674bce72cf307a94f290a7f07",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/samples.trace": {
+      "bytes": 11998177,
+      "sha256": "5d125632cfe58ae51dd417d339a0d82a97bf7c92d51ddb7b59b4a08c00b68d05",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/hiperf-3162.txt": {
+      "bytes": 315,
+      "sha256": "bcfd2424217836b2aae525bdf40f7320ad7f788ba0fdb642b630372203683356",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/report-3811.txt": {
+      "bytes": 417,
+      "sha256": "1a48256d6204256bd20424a623fb3859e1541fdb29cdc2c1d994a451e930d4d2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/samples-3162.perf": {
+      "bytes": 518460,
+      "sha256": "bd5d208061492d028c1217043f7d547ada6159b572bda346506a6f8605e231da",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/startup.log": {
+      "bytes": 15439,
+      "sha256": "3ea8d4579bd88b32b2740cdf22d73b252d0b0240a4fac0843ad8129087ab6231",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/report-3751.txt": {
+      "bytes": 6684,
+      "sha256": "19ffc063311ad3e147ef90634b061314b723fa120c4903e1e8cbf013e46d49c2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/hiperf-3751.txt": {
+      "bytes": 316,
+      "sha256": "eb68850c3eb343d258bb350f745742dc1475365dd3f429df02b23cb96587aa40",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/start.json": {
+      "bytes": 51,
+      "sha256": "8d4c9c1d386886f77fb4618992a2eff8daf418c74479c9f2282d19ecf641bd18",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/samples-3751.perf": {
+      "bytes": 207967,
+      "sha256": "32430268faab4856ca8760512f2e460254fa662003d1193a83934d13bcb8cea5",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/hiperf-3811.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "e00b5e67fc21390ff6c010683323b7b32276914dd2a2f16fb12682d4b40552d5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/loader.json": {
+      "bytes": 2790,
+      "sha256": "626912cf9ca16d576605630e8aee27191785b24d9135090f8b9094b90e49af7c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/dump-3847.txt": {
+      "bytes": 63772,
+      "sha256": "7a3b2db0711fea301d9ee0aff8310ad52db83fbc5a5eac39d89bf38523b7a98e",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/window-samples.tsv": {
+      "bytes": 25879,
+      "sha256": "4f7c3394f5297d4a0ce261deaa7488d11ba67b21b5ec5bbe388e33d000db6ebf",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "3ea8d4579bd88b32b2740cdf22d73b252d0b0240a4fac0843ad8129087ab6231",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/report-3162.txt": {
+      "bytes": 3773,
+      "sha256": "b61b509c5cb3ef40a6ccd0fea0e1d8ab804e649edb90430eaf645b10127c5305",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/dump-3162.txt": {
+      "bytes": 200125,
+      "sha256": "76f76a26340cdcbb5111193cb19c60bf9732e7b7687436b2ee32d3bdeaeab3e7",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/ps.txt": {
+      "bytes": 8518,
+      "sha256": "c07aaba2918e2025d582c275d3b44d6b8b4c9f23a4ede3e208caba5d7a992529",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/report-3847.txt": {
+      "bytes": 417,
+      "sha256": "9554e9209d221d9870222fde5ca7410734ed0896dcc903d34d8a84bcef0f3ca9",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/React-Stockcharts-SVG/case.json": {
+      "bytes": 518,
+      "sha256": "12829a07e46172831025ce5ae978d8b53bbeb910b040b8b4276226579fa2ab37",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/994ddb18c34b4fb7976e271666544554.json": {
+      "bytes": 4311,
+      "sha256": "4e24eb8230e210a696c87ed0f4115e857cf75aa2d3574759cbe2a73b9238f7c2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/994ddb18c34b4fb7976e271666544554/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/www/994ddb18c34b4fb7976e271666544554/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/attached.json": {
+      "bytes": 120,
+      "sha256": "66ec1241f3059ed04f810c82f9c948b0e070f1c3f3ce44f4a184d05faa076aca",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/sample-window.json": {
+      "bytes": 701,
+      "sha256": "1473bd09ad358bcb5a4ee52f7fe9c85d1c2b9fc43102dc4f34dc80f14007e2f5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/samples-4751.perf": {
+      "bytes": 399416,
+      "sha256": "b89ca3bc3c581019bca2875d61c7979c82fedc6b70ccfc5ff87679fabe79450e",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/roles.json": {
+      "bytes": 274,
+      "sha256": "0af480f617bf311c4dcca51cf55b36ab89a89e2c7c4c761932823416ff232fc2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/hiperf-4137.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/hiperf-4734.txt": {
+      "bytes": 314,
+      "sha256": "b882dca832c8fab83db27e4df8887b43cb359cb58fa5cfa15babe078956ecdbe",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/result.json": {
+      "bytes": 7901,
+      "sha256": "c46d558ffac18bfe36c2cc110b0aa0d46a5a0d77f60313ff33e7636988275306",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/hiperf-4695.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/samples.trace": {
+      "bytes": 14222655,
+      "sha256": "3f359c5776c82b922302b4fefe7cd73b139820200b95429b6b0d23b33e8ef345",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/hiperf-4751.txt": {
+      "bytes": 316,
+      "sha256": "ccabc9d960d63a1fa3b5149f6d02bfd161e81aef8efa1fcbd2127925cee303e6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/hiperf-4636.txt": {
+      "bytes": 315,
+      "sha256": "7ba9f3ab686fcbfb4d4c8b5b7cfef555675f4c164d3da6618fe5063825fb6ad0",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/startup.log": {
+      "bytes": 15439,
+      "sha256": "fdc4d944fd7c5f40670c0f3503c8a8e26bc811ee2fe1dcef8d4e01d7aeeb859a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/samples-4734.perf": {
+      "bytes": 178038,
+      "sha256": "a50b9e336671b01d845ac06413964e5616094f02c1397fb41fa704673cfcf17f",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/report-4636.txt": {
+      "bytes": 6031,
+      "sha256": "61d4e4d3fe1e91a9d80370945cfd80007f065727c82d4b820546ff8fb3459c4d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/start.json": {
+      "bytes": 50,
+      "sha256": "f647e5353c7185230124e00050d5d96c89adabe1878ce2d1484fdf959111a32e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/dump-4734.txt": {
+      "bytes": 65196,
+      "sha256": "9677217ffb3e196baff09a4815a88dbb2cc8b2c26932f68aa0684919e200edd4",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "2c0c4d98f55753c4104b9a37d3b6efb1d032356b945f1153af5186e16c028961",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/loader.json": {
+      "bytes": 2783,
+      "sha256": "4875c1e3cdf563409adf5a3c05234d04e9e7bd8c9fd089428549390da9806e62",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/window-samples.tsv": {
+      "bytes": 65586,
+      "sha256": "0509d27e14f5059aea21fbc2156a271c43a0f8c822af78194cea9fd9267f3a5d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/report-4751.txt": {
+      "bytes": 62611,
+      "sha256": "6490e78552a7f004499fea3bd8861f8c216d8a0ff85be03e3c29ed9de876f0e7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "fdc4d944fd7c5f40670c0f3503c8a8e26bc811ee2fe1dcef8d4e01d7aeeb859a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/dump-4695.txt": {
+      "bytes": 60832,
+      "sha256": "3953f40c85c771b3de1b93b07479b73c946e784a061e36edd92ca85077ac2033",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/report-4695.txt": {
+      "bytes": 417,
+      "sha256": "5a775fbf4e4cde8880a6c84f6177c9c08077857a4eaf05280ded7635efc10681",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/ps.txt": {
+      "bytes": 8651,
+      "sha256": "e035cb9d67873945e735d04810c12f74827c48e13c05fa5eead2e68c1fbb5278",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/dump-4751.txt": {
+      "bytes": 267960,
+      "sha256": "74625b5891e9dc330826544e079d858987abe6b283802feac043f9c579a0eb32",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/samples-4636.perf": {
+      "bytes": 209186,
+      "sha256": "c7d53e892ff45328529f8a031e5e212136da4cb0dd15eeef32b5421314b6cc33",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/report-4734.txt": {
+      "bytes": 417,
+      "sha256": "4bac04ccf2d4336cc502bd614cc738b91413b70f5408e2aad3c5d9c06ef0e427",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/dump-4636.txt": {
+      "bytes": 103755,
+      "sha256": "a116dcc49d125f24acac5ee2b5ffa6106b465e6fe21e57b7ba250aa37a8638dd",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/case.json": {
+      "bytes": 497,
+      "sha256": "edc068ec20d59a46e82a6a8f4973966d3dba80ffcbec9373fe8154d833b53bb4",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/TodoMVC-jQuery/samples-4695.perf": {
+      "bytes": 172303,
+      "sha256": "990236e7be4dac8a125776c81c54c13f60ebc3631a08c8fcf216f758fbdfbf48",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/results/5690e92fbc86427e8d1a7e20a56ab811.json": {
+      "bytes": 531,
+      "sha256": "7abb5c0e84ef38122328ea1550b251295b8a340b69f6cb05a3932fc1b6b6de1b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/results/5690e92fbc86427e8d1a7e20a56ab811-rect.json": {
+      "bytes": 218,
+      "sha256": "04b49efcdc5a2e2b2b6abfe801fe4cde87fd0107d5f0474b253d01b75ba70d9e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/hiperf-3302.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/attached.json": {
+      "bytes": 120,
+      "sha256": "307ac6c5c1b6b22b687cb0dc4fac47c0e9975180c59b12ca6949ad895bca740a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/sample-window.json": {
+      "bytes": 576,
+      "sha256": "7c720cea5cc172d9039e74a76ac0596e654a03fda1fbc92eec3a720cc19507a8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/dump-3023.txt": {
+      "bytes": 223916,
+      "sha256": "df39ef553007ad5e99dc887fef57295ee5904f2266bd2744e21282ea32fffb1c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/roles.json": {
+      "bytes": 248,
+      "sha256": "3318c08aac15a4a1c0b3c531d6e9bd21b6eeb59b678bb93d65bb198941a40876",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/dump-3151.txt": {
+      "bytes": 93584,
+      "sha256": "0ae6f62bbc12816595c0fbf35c44209c4d447dc2d8a02135a7d75ed11ee4bd8c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/result.json": {
+      "bytes": 648,
+      "sha256": "5e14c43255fe9de602bf809e359df1fc0b92a914c3524a9cb13aabc90a02b7b2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/hiperf-3273.txt": {
+      "bytes": 314,
+      "sha256": "c839d4ba7c228d2c6e395c1d78791be3c8ceab872e8ca9d9f19a867335ca84be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/samples.trace": {
+      "bytes": 21127375,
+      "sha256": "c7e3ab54e60e4d6f37f6b01ec55d021d1395930555ebefc130d62f24f348de34",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/report-3151.txt": {
+      "bytes": 6885,
+      "sha256": "bfe7760aadc0a27d57b11074599058f6cb60e60a74f8774dccd75817d99b9c77",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/hiperf-3238.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/report-3023.txt": {
+      "bytes": 2679,
+      "sha256": "098f2e6653f93922aaf056a9fb24366e72b72ed3bab0138d4c3cecff68e180e9",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/startup.log": {
+      "bytes": 4927,
+      "sha256": "1d2793c36c6aef91bfd4b50d2d974b09140f2142cab102addc660eef1e968aa6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/report-3238.txt": {
+      "bytes": 417,
+      "sha256": "4fbb6d3720a5d5b77c4bdd0f0f626ad58114b0badaf96a346a1b92be868f347c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/hiperf-3023.txt": {
+      "bytes": 316,
+      "sha256": "fe519786fb24c4eb495e29f6e8d705957a36b36e15fae17faedb4d2a8045a363",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/start.json": {
+      "bytes": 50,
+      "sha256": "a6627770ae529238da60df3d879589108d47a69e98ac726700862ec59fc89ce6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/ready1.jpeg": {
+      "bytes": 281378,
+      "sha256": "44a8c1093ce005ba12286a542dfc23b955961bdf9e3974356de5976c85aaa8b8",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/button.json": {
+      "bytes": 265,
+      "sha256": "cf14fc4431fbbf4c173814a619d8901f54f6b0a733b43ec75c9e55489173a559",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/ready0.jpeg": {
+      "bytes": 186167,
+      "sha256": "de110a4acb1911e5de4146459155065ed3ea2e5cde55e4711512c56510a676db",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "05b43b145fea853c8c3ee9e2945e49fec156b302dab65789145fedfc0cccc0d1",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/hiperf-3151.txt": {
+      "bytes": 315,
+      "sha256": "eaa53f2194addfba0f7e7b6addc684933a1aa94ace40f7564bd6660b27524d3c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/loader.json": {
+      "bytes": 2317,
+      "sha256": "4fdecec48ec7c591c3d3a0083013dd37c58cf3c876bd86d7cb13bf808c46d5e4",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/window-samples.tsv": {
+      "bytes": 29468,
+      "sha256": "6d0636e91917ae32e9b04de2ed29bddf41522334c884943bf75da9f8a2e24fd4",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/dump-3273.txt": {
+      "bytes": 63368,
+      "sha256": "1e7b7a3372a12b115678dda36f74c5e3c2a9227b46fc7061b6aa13076dd39a0f",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/samples-3273.perf": {
+      "bytes": 175238,
+      "sha256": "40a7d88a6e8d2623ac58ab078b5de5a95d0cbdaadadff6a1a52a25bb0c4bbc62",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/pre-attach.log": {
+      "bytes": 13984,
+      "sha256": "a56785a6ec817560066b1379f4d1fc0fa135cdc7ee9765e163d70cb2e27157ac",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/samples-3151.perf": {
+      "bytes": 184113,
+      "sha256": "7a238cab6b54914688bffe0998334969bf3963f4c7495622f69e8c0a69474889",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/report-3273.txt": {
+      "bytes": 417,
+      "sha256": "e0a7caaee7e30fb5836b46fe5de7597e261f3eef74e2d297a1608bff52be00a5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/ps.txt": {
+      "bytes": 8240,
+      "sha256": "f622c38ff103576db2c752e7864a8ccf60eadc76466aeff59790169699d40a4e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/ready1.json": {
+      "bytes": 1823,
+      "sha256": "a0535a7736f0050802ae9e011b2dbcb89f5fb77be22ad8f7d070819f6714930d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/ready0.json": {
+      "bytes": 1109,
+      "sha256": "40d65a14edb3b5eda3a226a4ad17cb5196945c9a412402c972753d34a23b4e59",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/samples-3023.perf": {
+      "bytes": 532464,
+      "sha256": "c224cdc1b9ef8a361bbba99c6f41c130358220e40d76c4fa325f431b23856f56",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/case.json": {
+      "bytes": 415,
+      "sha256": "76c07ca42e22a28ab308e52e1851767977cbec5a7db6afff349f00b98a4719e6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/samples-3238.perf": {
+      "bytes": 172303,
+      "sha256": "ba570d460047cdb81c3e6edc2e198da947eb757a91bb336c5683a55c6689acba",
+      "archived": false
+    },
+    "build/emulator-default-64/run-051814/normal/scroll/dump-3238.txt": {
+      "bytes": 60700,
+      "sha256": "26ec30adfa37ce7e2b9d07a8544c3a3d0e5382fa4c967307466ad8ded577e37b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/results/46078a56f74c41dd8c2976e3634c121c.json": {
+      "bytes": 4263,
+      "sha256": "52696b43f9931ead84ad055ea3a3016d8a6f42bad1c750c6c43e3857fc9a0537",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/identity.json": {
+      "bytes": 385,
+      "sha256": "bb83eb01cc06dae1f24311e1476d74a98887448070529d3ac124db6bec2fcb24",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/install.txt": {
+      "bytes": 257,
+      "sha256": "99467f0b117ff17ca5e298ff6742d6dcd5d4cd0ad7787a308357e45a90afdb9e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/46078a56f74c41dd8c2976e3634c121c/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/46078a56f74c41dd8c2976e3634c121c/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/attached.json": {
+      "bytes": 120,
+      "sha256": "c2ecb0697d315debf634b9b5b5ffca0135e89fb82094a267e59e6e539562ee3b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/sample-window.json": {
+      "bytes": 816,
+      "sha256": "ec5fdc32b5bbadc8ebff40e5c21a263d8d03129f13bbd31aeca5b806dfafc844",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/hiperf-6643.txt": {
+      "bytes": 316,
+      "sha256": "3776d302cbb9c2b5cb3a239b4540b0b1dffc3a2f9e2c72ccc2bb16aabfd8de6b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/roles.json": {
+      "bytes": 274,
+      "sha256": "bdb57d3477cc5878d81d0cf8402ac0840b786c7735b667cbe51b38c0f5e8f7f2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/samples-5930.perf": {
+      "bytes": 528686,
+      "sha256": "c2e6387fdac73e9f670e304742c60479c164f55ec84b0c14c0d14cc95b088d42",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/result.json": {
+      "bytes": 7853,
+      "sha256": "a5ac390b637c4195fb2b08f09094dfbbd2393969351c49affd2a3dca43d75476",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/hiperf-6525.txt": {
+      "bytes": 315,
+      "sha256": "b9db838078f9f5abb0ee96f58f8653c16eacf6504db1d6819e91a85163aaed69",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/samples.trace": {
+      "bytes": 13301360,
+      "sha256": "9a8a4bd4a786374eeea3f5ce22b3bd22eddbf1be667769a02d99f7ab5a204aaf",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/hiperf-6586.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/samples-6643.perf": {
+      "bytes": 365288,
+      "sha256": "7c9b1e832cc6696788326e55f257fb5db926408e3a24b39f1a57ff9a3031d8a3",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/hiperf-5930.txt": {
+      "bytes": 315,
+      "sha256": "07c7bcce264e254112a1ca7a248a7a513d59157dcc18a6a849219d261214edb4",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/startup.log": {
+      "bytes": 15439,
+      "sha256": "887a5c443ce546f31cb84655ea1dc694ecf0005e4922df7d954b74e509da9531",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/hiperf-6625.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/dump-6643.txt": {
+      "bytes": 236943,
+      "sha256": "7d5aaba996748fdbca8e207428780a9ce4278393cc2abbb35e9b6703b11e5253",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/start.json": {
+      "bytes": 51,
+      "sha256": "39866e793be723bb2617ec85872017765356affc59cde0b2e60e67b9a53a6bc8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/report-6586.txt": {
+      "bytes": 423,
+      "sha256": "0f8dfa0bb30a7c5649ea83af0bddbbb6a6bb0493da5ba825414054f2e915d956",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/samples-6586.perf": {
+      "bytes": 172309,
+      "sha256": "565058486c0c19ac735f07f8fb63bd90e431fbbc461ff2bc6c4e84aa6e150192",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/report-5930.txt": {
+      "bytes": 7031,
+      "sha256": "4b738996d11f8b14ac1930969071a87fca2a222c13f928c2a6845a44da8fb8e5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "194fa45231957cf7f11a7fd835afb01a3b0a6a74cf10fb5b3504ac21970869a5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/loader.json": {
+      "bytes": 2897,
+      "sha256": "794b87b006759858b2946a43ff6133dae4b73bcdb7bd07b36ed99e1b81a78960",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/window-samples.tsv": {
+      "bytes": 72832,
+      "sha256": "e5708e7b4cde503de1d32dde8a3b13c88a61b9f715beb147944d58d40f16050a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/samples-6525.perf": {
+      "bytes": 210796,
+      "sha256": "ff2580c9d3525e4b2982080677d898dd32338eebe4411487a3588bde10c57323",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/dump-6525.txt": {
+      "bytes": 107821,
+      "sha256": "2d2efebddb83ab107bd2735a109bbffa9d78a8cfbe21b7ab426bc32d55fed453",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "887a5c443ce546f31cb84655ea1dc694ecf0005e4922df7d954b74e509da9531",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/report-6525.txt": {
+      "bytes": 7563,
+      "sha256": "962e3107fffc62fb7e8750df42781582b7f1b16153567a11d5776192098cf86f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/ps.txt": {
+      "bytes": 8718,
+      "sha256": "e20c7241dce03c14dbf83ee69593ddf2b67bb9a273578c72d6e20efeaa016076",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/dump-5930.txt": {
+      "bytes": 211883,
+      "sha256": "9f85e80e6b8ea6f926fda81d6a21e9ede54384eb1fe897be9c1320cabfdcdbe2",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/dump-6586.txt": {
+      "bytes": 60838,
+      "sha256": "188055b25c8a1cc6232e236761186140a6376eb1604b94053a8bd93edfea307e",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/case.json": {
+      "bytes": 494,
+      "sha256": "6976166a6503a60738121dbc7b612872531f4d6954e799b2f8165b50c1e2991c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/NewsSite-Next/report-6643.txt": {
+      "bytes": 61066,
+      "sha256": "e45c4559b587ec0be9693d7c3b5667a2e7c925527d26398ae89588173d3e9944",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/results/e2589d4f0a1c4ecbac04fa8c2dc6ae21.json": {
+      "bytes": 4234,
+      "sha256": "5a9a1030b16d53ec65115c287783bcb6b7c3597da85e158dcfc036b5272865b7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/e2589d4f0a1c4ecbac04fa8c2dc6ae21/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/e2589d4f0a1c4ecbac04fa8c2dc6ae21/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/attached.json": {
+      "bytes": 120,
+      "sha256": "6bacc516a0013ffefb4b01b70fa06681113002519d3f205a2f545d4a23f48730",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/sample-window.json": {
+      "bytes": 740,
+      "sha256": "b06c43da00bba1589dbe30971bbc93dd3050a81fed4e8914160dda146c3fb1fd",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/report-6101.txt": {
+      "bytes": 75043,
+      "sha256": "6b1acbb2360f32b5ed63d6a4ca2363551f6350e1df0b41036e5e3bac1cb68862",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/roles.json": {
+      "bytes": 274,
+      "sha256": "ef1713589cc8a27147f61118a355ed086de3998ca6fa022890b0a8ccb76dd626",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/hiperf-5360.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/report-6072.txt": {
+      "bytes": 423,
+      "sha256": "de29d2895fe449c8055cfee95730d7721201ce8b49876a696b8862730234313e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/result.json": {
+      "bytes": 7824,
+      "sha256": "690ed22a8a4de50585f7c6e7ba88e1a2192e5f8d3caae05fd2e496bd431bc5c3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/hiperf-5990.txt": {
+      "bytes": 316,
+      "sha256": "3365eadb84998503ac7efe52339721ed8fb8ef9a10fe1f6e3a275955c9c4143f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/samples.trace": {
+      "bytes": 13352051,
+      "sha256": "87a2f3a7bee77e707c20f0bdd4be246d52c2e5b346bc7f293895ac47c9f907e9",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/samples-6072.perf": {
+      "bytes": 175244,
+      "sha256": "7dfe9e0855b7b98d0b8cf048d76e05e864d20f5011b4ae9ff35ef9eac7e150cb",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/samples-6101.perf": {
+      "bytes": 340295,
+      "sha256": "bd52e767b9b3b836473430c66f21a474ddddabfbc6b4f193fbfd3ddccc1bb140",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/dump-6072.txt": {
+      "bytes": 63697,
+      "sha256": "d4d4dc26fde4edeeba26cfba7bd6c6d12eab0a26910739c83f48e2c549be5096",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/dump-6101.txt": {
+      "bytes": 247322,
+      "sha256": "21ed24719ad1d66b2cf63cb591d82a2db0443f73bc22e0017b9b92923157060c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/startup.log": {
+      "bytes": 15439,
+      "sha256": "37087ada78a2cf6694d80d3517feafa492cd1317513633f61f23d60ccb67163f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/hiperf-6037.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/report-6037.txt": {
+      "bytes": 423,
+      "sha256": "ddefffd3832fe1711e2f3ff524c7b23c930119329ca5f3633b70475a4c280d81",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/start.json": {
+      "bytes": 51,
+      "sha256": "30b5863c0f68abd4d716737f62929019decc0653ebc509be154d96880a32439a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/dump-5990.txt": {
+      "bytes": 110181,
+      "sha256": "0dc41d48e23386bebc43f0592e56ef4a50646bc9a1895db15106191c3dd6e3bb",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "30977783169028b4360f441e012716eb9a1f6ef2fd0509d6b35eac62d859230d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/loader.json": {
+      "bytes": 2905,
+      "sha256": "8f0b5ceb749b79567af6c2cca0dcd138b79fe066a0a365de6ccd56b1d11c0d60",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/window-samples.tsv": {
+      "bytes": 78888,
+      "sha256": "224ad2d2aae7151c70a03a30955330fc187f521b0ef910c12615b307eeaaab5e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "37087ada78a2cf6694d80d3517feafa492cd1317513633f61f23d60ccb67163f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/samples-5990.perf": {
+      "bytes": 208382,
+      "sha256": "06437b1266d80d5afb4673f2286e875c177791ffdb9278387cd03e52bdb7dd51",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/ps.txt": {
+      "bytes": 8807,
+      "sha256": "2cb759f10769983fb16dfe2e614726ece80a26d44cf05d6d0c74fbcd3f75ed29",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/hiperf-6072.txt": {
+      "bytes": 314,
+      "sha256": "c839d4ba7c228d2c6e395c1d78791be3c8ceab872e8ca9d9f19a867335ca84be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/samples-6037.perf": {
+      "bytes": 172309,
+      "sha256": "89324f8e9e4b4f248448e023848fa2508de02e5f0ab4afb96108d5bba66e773c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/report-5990.txt": {
+      "bytes": 8720,
+      "sha256": "88be4d45a9e666bc084d7740f609fd5e325a5b3a075f89605609f12d4656e00e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/case.json": {
+      "bytes": 518,
+      "sha256": "595c6f6846a22c7c1c1b4255fdbf48c8e0d28481d9dd0262978d56cad5924baa",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/dump-6037.txt": {
+      "bytes": 60838,
+      "sha256": "7948502a027c83c8eaec23ed63f96dd7044fb59c5e92606b46f97c20e5280fff",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/React-Stockcharts-SVG/hiperf-6101.txt": {
+      "bytes": 316,
+      "sha256": "2c04321c8b019ca3465d1503476fd7676b2548df48376be18409b05b896c725d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/results/099be350a35140ddb396fb3afad1bfcf.json": {
+      "bytes": 4308,
+      "sha256": "d05cb41a4d815f95bd55578137198c043a25e2a4237cd410dae5d49284c0be6b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/099be350a35140ddb396fb3afad1bfcf/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/099be350a35140ddb396fb3afad1bfcf/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/hiperf-7164.txt": {
+      "bytes": 316,
+      "sha256": "45921ae0cd393b7c323b666dc319ebbbd7f9f503448ebc0ed004c684c29f4754",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/attached.json": {
+      "bytes": 120,
+      "sha256": "621a7630cc3ee923a3de7b0bf098b28b8ef1124d8b17e863fc178ab9328475d5",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/sample-window.json": {
+      "bytes": 704,
+      "sha256": "121bfcae70b12197e4fb7d7e7423d1eeb2f9ddc7b0ef3e52da0ffb7b14ce55af",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/samples-7110.perf": {
+      "bytes": 172309,
+      "sha256": "348b472b1b34e822628b83533d8ddf59f8afb3aade52516af1f7d18d2369591d",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/roles.json": {
+      "bytes": 274,
+      "sha256": "8b5edc0011e0da2ad7cfece7ee0ab439632702456160bc9a89fb2cc67a9527eb",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/result.json": {
+      "bytes": 7898,
+      "sha256": "85f27855e77a377e1b92a61e71882324348a1433a66c007cae085d444a898eff",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/hiperf-7149.txt": {
+      "bytes": 314,
+      "sha256": "999e4aa24f65cf85fe2bd7f389a1b28008de9c67f87b6171e0aad11fe1b863b7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/dump-7056.txt": {
+      "bytes": 111803,
+      "sha256": "22605329e25dfc7401eedd17984baa1793b9fac3ecd9b24ecf901e0e9b4d97d2",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/samples.trace": {
+      "bytes": 20519114,
+      "sha256": "a746c143543aa5a17ef99f6df2361f1728f3e0ca0a1249cb40a1fdca7293fd30",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/report-7056.txt": {
+      "bytes": 5876,
+      "sha256": "d86efae92ce9ba287a87b99f699f8590215eff99620dccf29a673a8d693b66db",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/hiperf-7110.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/startup.log": {
+      "bytes": 15439,
+      "sha256": "0ca9d864d7a1f6d42067bcdd0b59acef67d0f63b14e8e9ec3159fb88bee8f5b1",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/dump-7164.txt": {
+      "bytes": 255645,
+      "sha256": "d5ccddc92ac0784fbf7daee705352a355304eaceffc97430e029638bc364f2f9",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/start.json": {
+      "bytes": 49,
+      "sha256": "89031f187126dda929f9e1327cbac30f5302fcee50815f4d82d6f89e8088e237",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/report-7110.txt": {
+      "bytes": 423,
+      "sha256": "8586fc6c6acef6b44ed17b0b72f320945635a4c0935e91fed05e5909c0348e0d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "9b2197d806643a53e92eeccf1d91d641ba9b415a13f6b60e2a0e08c1b311e16f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/loader.json": {
+      "bytes": 2898,
+      "sha256": "46d0481eb3c25aea94d452296d2114b6f90e845e0fb3aa5e5761a02e3352ff7a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/window-samples.tsv": {
+      "bytes": 75625,
+      "sha256": "95f37855ae8a4a33acbba8ac1c9428d3329b8b36be40bf57827fc3794aab7302",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/hiperf-7056.txt": {
+      "bytes": 315,
+      "sha256": "5062d493fd3dce8adb3dbfeef0deda7f4c72105b86b58a701890daccb726a605",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/dump-7149.txt": {
+      "bytes": 63697,
+      "sha256": "b895c78482a7e1f2f4cdccc8ca5ad95b53afd70373b46e7b38bb495fdfe6254a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "0ca9d864d7a1f6d42067bcdd0b59acef67d0f63b14e8e9ec3159fb88bee8f5b1",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/report-7149.txt": {
+      "bytes": 423,
+      "sha256": "b8ad87b6448ea1d9021a78f994dcf27ddbfb8164c79b6abbf564c56b7c5c09b1",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/ps.txt": {
+      "bytes": 8924,
+      "sha256": "777b002b81157f2aa0320f9f05942698c715328a0433cfb2e8b35b4c031b4972",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/samples-7149.perf": {
+      "bytes": 175244,
+      "sha256": "375d5c581fb42135fb09b1af16fbf294f02ee2d130b48ae108bc1248d4e45b16",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/dump-7110.txt": {
+      "bytes": 60838,
+      "sha256": "019ba174dab83d8cbabf02c1673904e1ad2f22634651b67fde38e2c2e94be6a3",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/samples-7164.perf": {
+      "bytes": 360475,
+      "sha256": "28754b5ff37bcd56b10eb5294850f3eb358d614fae71932b0e60834a21915435",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/case.json": {
+      "bytes": 497,
+      "sha256": "43f98b67e2278dd28bcf9585de4e8dcfa153f84dd2c8d8a78a7bccc4aa07c4df",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/report-7164.txt": {
+      "bytes": 93277,
+      "sha256": "cedb21a7237d2c24b334cd0acb9b95299d28b0a82a3b88fb0d09df451dc4516e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/hiperf-6465.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/TodoMVC-jQuery/samples-7056.perf": {
+      "bytes": 217769,
+      "sha256": "10407256da6b0d1b24bceb1b517bb7ce934513d31a6656ab8ffb06e857f9b300",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/results/c14130065af1427e891977dac55f077c.json": {
+      "bytes": 529,
+      "sha256": "54969df523628795efc677a58772b1a7e9ea6ee8d16bb545b687a52a5595c257",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/results/c14130065af1427e891977dac55f077c-rect.json": {
+      "bytes": 218,
+      "sha256": "17c829686ca85d2b105624f81eda7834b6720acd9000a939fa5698b227facc59",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/attached.json": {
+      "bytes": 120,
+      "sha256": "dd62579ba23abab4598da132b414842372a482df5bc771c74b771f1062ad5a6c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/sample-window.json": {
+      "bytes": 579,
+      "sha256": "277f2d178b89979ca9e45ba0240d8aa220eb7b45468f54d1c5ebb9020f2e3520",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/hiperf-5438.txt": {
+      "bytes": 315,
+      "sha256": "f4badd6e7af636c8c917c7b4d4db63f42d8888df9f8a30efeb99da12c6001e35",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/samples-5438.perf": {
+      "bytes": 185270,
+      "sha256": "decf78cba3ce84d9cdaa0e58c393126e639357932278cfd89eac25f189bd5acf",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/roles.json": {
+      "bytes": 248,
+      "sha256": "e1458395bf736b785760ae1755057c84efe1c3d7d6e2c843c1e36bc62bec1074",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ready2.json": {
+      "bytes": 1885,
+      "sha256": "f8f2bf4ba99b65beafa6c6205eb8e675a7b0779a6fd4462597f6088ca727be63",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/result.json": {
+      "bytes": 646,
+      "sha256": "bed3f31faf58edd05af2f8e15e03fa3a8a408bbdeef16567fd7b72bd1ee9a9a3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/hiperf-5560.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/dump-5494.txt": {
+      "bytes": 60838,
+      "sha256": "238a1bdbdc94ce87448952c6faec2bff1a1d83d6ac7d873a396a1158a7d05f6e",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/samples.trace": {
+      "bytes": 19136027,
+      "sha256": "0d80d833349b2d793fce474108ac79c6284ce337491d36b997835605ccd6cdcd",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/report-5494.txt": {
+      "bytes": 423,
+      "sha256": "e411e64ba7e816562b9439bdeaa5a6fb36641bcbd4d710da55cbdef21d96e4d7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/samples-5310.perf": {
+      "bytes": 530290,
+      "sha256": "230cae9b343d2529c9836a6735b741317a2e8defe8f53f77150bb5dc2cacd0bc",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ready2.jpeg": {
+      "bytes": 281130,
+      "sha256": "e335dc485e91ce736844536869005aa1adccc1d39ed96a8f25e30b688d6a08e4",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/hiperf-5529.txt": {
+      "bytes": 314,
+      "sha256": "3e66620b25c2bfe1876b684e9a6c81ceaee9c35b65996d78bf6756672276eb82",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/startup.log": {
+      "bytes": 4927,
+      "sha256": "f1f0f8690015f9c5d047287d5450c419883d09f6b4a9989b09bcc481abd51147",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/hiperf-5310.txt": {
+      "bytes": 316,
+      "sha256": "1cef83e3155fc77ad5b6fb46bc1b211048deac979ec69bb72a8436660ac82519",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/dump-5438.txt": {
+      "bytes": 94456,
+      "sha256": "719a9557121e9e2b70487f1f5958f400c98cd12eb43d44285881043a6771c18b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/report-5310.txt": {
+      "bytes": 2557,
+      "sha256": "dc3b54fb867ef602e793799e10d7e478ace586fb130dae4c613a58635672e4f8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/start.json": {
+      "bytes": 50,
+      "sha256": "3895baab435e3c9bf51941d662e815d06f5cd6e99b7c11e83360907fb0067e34",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ready1.jpeg": {
+      "bytes": 293421,
+      "sha256": "c98dd5856b9fc0b580d2f8daed6a21bd1cd30be8db79f3c84356d557245f9d69",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/button.json": {
+      "bytes": 268,
+      "sha256": "087ab753512a212124ff5ba79243d2e8f8d442040e71cbd55c0733669de4def7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/report-5529.txt": {
+      "bytes": 423,
+      "sha256": "e03fc20d19a4ea67eb0e99d5913a725db722ae6a8332790324ce63b4ff24bb43",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ready0.jpeg": {
+      "bytes": 168690,
+      "sha256": "bba41e51cae47bcc80cd97c154f6707e526a95a30ae477454203abd688198ddc",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "4993eb4981854ccffd2e306d5fbc7fcd5dd1d51d1833c29ea87deca11e79769e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/loader.json": {
+      "bytes": 2470,
+      "sha256": "fed6021b6e145cffb690a27ff36cdf143695afa6a84a259a1b944bf5ae94fa3b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/window-samples.tsv": {
+      "bytes": 28386,
+      "sha256": "8652e281f003c5cef738a1d38be3a0394043ad3324baf03ad6c50eefdd2979dd",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/hiperf-5494.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/pre-attach.log": {
+      "bytes": 13984,
+      "sha256": "2990d655b6aa38d84213487e18e8889cbe0bc11132bd41e3ad772e95be89d890",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/samples-5494.perf": {
+      "bytes": 172309,
+      "sha256": "b5d08217c5d68d8a79c5a94a9c8e893056f53dc0df7fe6b6210e85f12054de73",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ps.txt": {
+      "bytes": 8541,
+      "sha256": "002ad0e461bcc27902feac07ab9ee223a1da5ca3631c7363774505b85c1d1477",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ready1.json": {
+      "bytes": 2135,
+      "sha256": "1405a6d57e4c499a3ec80aa61044661ed6d4e12f5c3da4c9900af7699e8407eb",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/dump-5529.txt": {
+      "bytes": 63697,
+      "sha256": "b126d059ff322cc8a7dcd583b40ba30a8fe7dfb978b5878fc31bbf5ed1879665",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/ready0.json": {
+      "bytes": 176,
+      "sha256": "ada006286a86e8a88ad0c2930472f760dc13edb4c514624b41d6676b2c51487f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/case.json": {
+      "bytes": 415,
+      "sha256": "73f6df0bf0779405843f651f9a4f715aa4d0f9ef774a76bbbc4fc0d402e9d7c1",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/dump-5310.txt": {
+      "bytes": 222643,
+      "sha256": "dbe3ee6acc80e6b030decdac994fa453f24159256099c9571a78186f9a5a75fa",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/report-5438.txt": {
+      "bytes": 5340,
+      "sha256": "9ba833a81bd095f6dda3be6ff7601a5238169b0af4e96edcf5066e8fdb55d154",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/gpu/scroll/samples-5529.perf": {
+      "bytes": 175244,
+      "sha256": "fecbdf2ca22a4ba8b28b74a992e4f987dd2f697b5423080a9da1ea94a8d1547c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/results/c67c3e0e775649beb4203f2ff3774c50.json": {
+      "bytes": 4300,
+      "sha256": "d134e132b5dd5178809ee304f76e3bfb0be81786b8ea49f73b58115cd91cf968",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/identity.json": {
+      "bytes": 351,
+      "sha256": "d6ba989c1c5f284c8e3a0dd3f2b08ad6320359b617952b9cc8b77dd8b9d3e646",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/install.txt": {
+      "bytes": 240,
+      "sha256": "43153141e0a938036287f10c6604214766ab6391918ae369a2dd68cf36455360",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/c67c3e0e775649beb4203f2ff3774c50/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/c67c3e0e775649beb4203f2ff3774c50/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/attached.json": {
+      "bytes": 120,
+      "sha256": "6888d2246a0e8c6ca8021457559bf69a77a3da6f460f469b1b3eee952bcd8093",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/sample-window.json": {
+      "bytes": 605,
+      "sha256": "299947c8a05876a9f877aaab3f2857ea30d8efe6ff33522d92ebbc976dc13212",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/roles.json": {
+      "bytes": 274,
+      "sha256": "3101882ff0b639c6a7cdf3b4fa483a33dde8686d8cbab9495084994222b095cc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/result.json": {
+      "bytes": 7890,
+      "sha256": "a01d89d4eb8fe4b3c8a6f18e529d2bbb39b2d922e02970f3db9f1090c14b6092",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/hiperf-4246.txt": {
+      "bytes": 314,
+      "sha256": "9d9c735b8e21eda694c01e1254aa2dcb40e9287c746c2ad2361b3198c02f82d3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/hiperf-4285.txt": {
+      "bytes": 314,
+      "sha256": "049726d06b2b7a041f6974f27b4d64e367a827cc263aaf00e40792070a0e420c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/samples.trace": {
+      "bytes": 12892780,
+      "sha256": "03c3a8537ae34a20c43873971bbd92a71a5541a44102ce086a68d76bda96c47d",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/hiperf-3676.txt": {
+      "bytes": 315,
+      "sha256": "48599b761092ef3010f9e7485928f758e4f1f0b45ce7e9983f06d54aabe96139",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/hiperf-4197.txt": {
+      "bytes": 315,
+      "sha256": "15a0c28a6b3337fbb4daedc70f004b658c06a571d6256e2fc71767567e901645",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/samples-3676.perf": {
+      "bytes": 529695,
+      "sha256": "4126d22178def0e23b9624d60b8eab3b8ee160f5dbef85781675087796da4819",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/startup.log": {
+      "bytes": 15439,
+      "sha256": "dec5e1f86a4a3b303aae272bf7335e6dc8ded02019a0c5fac2796d7a9974af30",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/start.json": {
+      "bytes": 50,
+      "sha256": "f845eed4f74a0f85e5aeded93ecbbf8c9bba36f48963331bf59ae2f3d4719f08",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "91421b400f933dd4cb711b1c88f8cbf353a0107152f3667a1fc83ba260f74cab",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/loader.json": {
+      "bytes": 2782,
+      "sha256": "6f3f8b1405f16f0af012893464f4dda6ca853d9f8e4115e69787038db7d98531",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/report-4197.txt": {
+      "bytes": 8765,
+      "sha256": "32b440d770b0948301d2d7a92187235234d2c59a03297a528cbf83a5d4511031",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/dump-3676.txt": {
+      "bytes": 206917,
+      "sha256": "63e66b4ec6a46d443fdb0d97105e46e91ced68b65c744796f6ce94ee624faf8c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/window-samples.tsv": {
+      "bytes": 24084,
+      "sha256": "efeef90fdc5930a9f6ed6b6cddccb628b2828fc1284ea9691ca34ff07cb4ef18",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/dump-4246.txt": {
+      "bytes": 60718,
+      "sha256": "ea757b64ff2384ab4375ea7704d74f82e715b4a88da6c477cbd9894888afdb85",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/dump-4285.txt": {
+      "bytes": 63650,
+      "sha256": "d4f458f7e830eb5cefc128e330662d10b8bf97924fc59d1f07c23801132c03d5",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "dec5e1f86a4a3b303aae272bf7335e6dc8ded02019a0c5fac2796d7a9974af30",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/report-4246.txt": {
+      "bytes": 423,
+      "sha256": "2e2410a1ce6e220deffd2b4ed2ab4db01172dd882fea7d878ca3efce79e98ea6",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/report-4285.txt": {
+      "bytes": 423,
+      "sha256": "44ec9543aef6a700b1c647df067571564e1c7826539c59fc460f66d52ab34084",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/samples-4285.perf": {
+      "bytes": 175484,
+      "sha256": "890a709aa46374b54595f204987cad00c2bed5bc049cdd06702ebe74ecfb88ad",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/ps.txt": {
+      "bytes": 8371,
+      "sha256": "f08d885dd98983190555ca6227fb29ed8dda8a2a327c371c9b849310ab638d20",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/samples-4246.perf": {
+      "bytes": 172309,
+      "sha256": "059ec69ddef718e009d2affff087cc6c016072cb5183bd82135bafcd2c3d5ec2",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/report-3676.txt": {
+      "bytes": 5611,
+      "sha256": "88c23f2d62a47b67e330d9666cab529a8411f57a6a8e7ebdbf0ae9d7610674aa",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/dump-4197.txt": {
+      "bytes": 108698,
+      "sha256": "beca5f5e2427b2b3858169752d23c122b3757d9ed478c01ff4f966926f6ad373",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/case.json": {
+      "bytes": 494,
+      "sha256": "77a421f56b3e90e12fc963b061bef6fe6cde0a9b0a9c5aa0d1778bb20541e4d8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/samples-4197.perf": {
+      "bytes": 214169,
+      "sha256": "4133fe97043649dc7420275ecc678bcbfa6c600a1cff5a2f8f0ae44ccd0f9d06",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/NewsSite-Next/hiperf-4306.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/results/7d25e284ef13408683152f036667ca7f.json": {
+      "bytes": 4216,
+      "sha256": "bb559ee0131c85b12e7177b96789e5fff5334141bbb78fe0f8088bd5a534d94d",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/7d25e284ef13408683152f036667ca7f/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/7d25e284ef13408683152f036667ca7f/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/attached.json": {
+      "bytes": 120,
+      "sha256": "1b04ed7537f3a869443f63f94604ebf43daf3116e0ba30aa1c4167636e7a6670",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/sample-window.json": {
+      "bytes": 738,
+      "sha256": "6ced0d748608f8745036e34ace4c55ea03a67aa0b6965b27533c2bad04f26cd7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/dump-3778.txt": {
+      "bytes": 60718,
+      "sha256": "b107e01016c109f3ccb6f4bb5f6b4a458faddc8cca3846b987b684a63da0b325",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/hiperf-3840.txt": {
+      "bytes": 316,
+      "sha256": "1449fb01ff82b31fb789de1f7ee596c578024718999b741f8b5e7a4a25f00e64",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/roles.json": {
+      "bytes": 274,
+      "sha256": "aa30266b911390de19bad649078a640b8601d1e05c8f0fc968de8cd6e6a7f167",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/hiperf-3728.txt": {
+      "bytes": 316,
+      "sha256": "1646a0da72c2dd66d86579d9b74b0821a0c83720ca9f16b7d29aceb2acafb8aa",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/result.json": {
+      "bytes": 7806,
+      "sha256": "e72855f25a0be43ca3da7417bbe914b81c898496b483ec1d7cd23d17b9145980",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/samples-3778.perf": {
+      "bytes": 172309,
+      "sha256": "2605f6456fa653b932dd9f3f45bfa590019f805d1a06b0930782fac8ac5c668d",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/samples.trace": {
+      "bytes": 12037254,
+      "sha256": "0caab7fdbc295533dea14c8ac867e193074fa79265d95c52707baae4b3a6aabd",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/samples-3728.perf": {
+      "bytes": 209219,
+      "sha256": "af43d5425ac3d9907d8777ba8551021462658dbaf28993b90e7e128dbf8ca2c0",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/samples-3840.perf": {
+      "bytes": 333873,
+      "sha256": "286a1fb62da8537d69177c6f56e7c4eb4c5ad81c0434806b23c32000798b45a0",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/hiperf-3819.txt": {
+      "bytes": 314,
+      "sha256": "c839d4ba7c228d2c6e395c1d78791be3c8ceab872e8ca9d9f19a867335ca84be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/report-3778.txt": {
+      "bytes": 423,
+      "sha256": "fa7f7d572bbe7190ea6735b4579475a3ccdf7c258fb6fb31372f66078e4ea361",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/startup.log": {
+      "bytes": 15439,
+      "sha256": "cea3f43a889b71857b5c97afa5f76e3ff46dae1f0066d5c7f24f26b5320f9f4e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/dump-3840.txt": {
+      "bytes": 254058,
+      "sha256": "3fe7840652ffe6a956538dd2fa913cf9ddcfca13cce1f4fd7b62ab89eb01ad0a",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/hiperf-3778.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/samples-3819.perf": {
+      "bytes": 175244,
+      "sha256": "15548287de841ee1ceca822aa4249354341a692f7cc19618b2c547c595e79dc9",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/start.json": {
+      "bytes": 50,
+      "sha256": "a18d97db10bc6263e7fa972703cf071fb21bef36b3a4088ccf8f12cf10534317",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/report-3819.txt": {
+      "bytes": 423,
+      "sha256": "c1477ab4e2e497b57181a1ea2193b4985cb4db5a286644c9f70ca7d4ce9b6f38",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/dump-3728.txt": {
+      "bytes": 115779,
+      "sha256": "7b0ec5111fd3743739295d79fe1597283d01091096eafb91a66d0443318ef4f6",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "a6e8c053bfdb74d6204fca6d761e174062460bc2a197226ec0dc4adff16f72ef",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/loader.json": {
+      "bytes": 2790,
+      "sha256": "08589de5dc4e2d67ddd8d226072cd6bbe87b936a3ed32c179a028c7dbf9dadf9",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/window-samples.tsv": {
+      "bytes": 88218,
+      "sha256": "877540269033a2352ed9b2cb7cbcd55986a8a8dea89b23ece80c87d8cdfe109e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "cea3f43a889b71857b5c97afa5f76e3ff46dae1f0066d5c7f24f26b5320f9f4e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/ps.txt": {
+      "bytes": 8265,
+      "sha256": "9e8888d1afcb2b2ab44b4f7e8cc6d9afd323540c08dcad5aaecd1c47b1bcffad",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/report-3728.txt": {
+      "bytes": 6487,
+      "sha256": "e7512c23c81cbb55aa99567f1220ee4bfd673723c35ad6ef10e7ce5e2870456f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/hiperf-3094.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/dump-3819.txt": {
+      "bytes": 63521,
+      "sha256": "2974e029b15c902201531d66daacfd34c7dcf5bde5e265b1297cbfb98d89b0b6",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/case.json": {
+      "bytes": 518,
+      "sha256": "4adcc6e6c73cfdbfaa029d2ef4a543f874228f23e9b77323d3ce1a9ca1f6ea98",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/React-Stockcharts-SVG/report-3840.txt": {
+      "bytes": 94637,
+      "sha256": "76564ae7b0978349d45e0db3e0c36c75ce9149d67925fb3112bd9a7f7fd6ba62",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/results/6d3d8a27cda6428cbd947549f54bc7d5.json": {
+      "bytes": 4244,
+      "sha256": "89052d2b0714d2f870d608dca4c43d7ec9bb970eff7b742e9d24af43be0b8833",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/6d3d8a27cda6428cbd947549f54bc7d5/Speedometer3.1/index.html": {
+      "bytes": 5780,
+      "sha256": "fd878cebe9aaf47b7c893a8d345e5d9fedf4a49429331be1e55bfdaa91e36117",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/www/6d3d8a27cda6428cbd947549f54bc7d5/Speedometer3.1/browserbench-result.js": {
+      "bytes": 2904,
+      "sha256": "1e631731f72083c89857e56f96e2db7f43d286eea2a0aa8a6933469dddbe5ebc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/attached.json": {
+      "bytes": 120,
+      "sha256": "9198ec397112f886f9c734cef382f8e07bc6e5946acdb6f615494ba54a003ac8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/sample-window.json": {
+      "bytes": 638,
+      "sha256": "fcfaa5e69af67a09c6bc475ca359d73649e40b4ae56b7c6bb95a6dfc3a0111f2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/roles.json": {
+      "bytes": 274,
+      "sha256": "358b64daeb3e136b9de94caaa088cc3b3307e99b93465b957e366c92a628a398",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/hiperf-4687.txt": {
+      "bytes": 315,
+      "sha256": "fecd03f12ced506c4a8f6fee1c2b6a6c465b48afe3998a651b386dce39d0105b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/dump-4777.txt": {
+      "bytes": 63697,
+      "sha256": "bb2f9368fec97fbc253ea5af49658406aa9e3aaf2d33e196057932c00efb1b23",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/result.json": {
+      "bytes": 7834,
+      "sha256": "a1b77a127fec864a4ffd877dd921cb9fd16772744600140e6fa1d3c1fbb130aa",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/samples.trace": {
+      "bytes": 51041765,
+      "sha256": "c059ec00748b9cc001d8fc4b51a298c26eebc0b989916402b01516bcb667ec95",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/samples-4777.perf": {
+      "bytes": 175244,
+      "sha256": "6a1f75d00bcfe72ba9bb45f6d72af2a065be8f7944c29fb8d1013f5735fada94",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/hiperf-4802.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/report-4777.txt": {
+      "bytes": 423,
+      "sha256": "47fb4300c8ebee66f415f8c6656881addbdff0413926358ca1f638b4b7fa3e8f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/samples-4687.perf": {
+      "bytes": 211478,
+      "sha256": "2b50578cb371310758bb201530478bed4e33581f1c800c6ad2722479e3dc1f9b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/samples-4146.perf": {
+      "bytes": 529818,
+      "sha256": "68d181fd04bd9c4e14e678df88f552319f886647e23db3d7a0ad167b311cec3b",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/samples-4740.perf": {
+      "bytes": 172309,
+      "sha256": "cdfac5c0c9a22207f1af64a1e228643fe6b6f87dd3ce6594059f3c4e807014bf",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/startup.log": {
+      "bytes": 15439,
+      "sha256": "a0f5570dc2424ce7bf4f92886e4462456d33f120ac1c4b7f0093a6d0560b7a62",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/hiperf-4740.txt": {
+      "bytes": 314,
+      "sha256": "16574ebf07107374c7b9efdbd852f82e4fcd17aae989d9b1423daebbe079a47f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/hiperf-4146.txt": {
+      "bytes": 315,
+      "sha256": "d30c6d8ad6563fbc2aac794964d1d085ccb5442ce1868f90524ac0b0709ee597",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/report-4740.txt": {
+      "bytes": 423,
+      "sha256": "6c6eeba49c5484296e198dfff199fa63504294f32318a5048194b9e89fc47462",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/report-4146.txt": {
+      "bytes": 5653,
+      "sha256": "4dbd08bbea11d702e9bc333669b022aa3150c9427e4dd0620d2c40d576c5a590",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/start.json": {
+      "bytes": 50,
+      "sha256": "3b0a1dea00d2a0536bd6a5d99248f5173edbab696b6389842da4f23cf074bbcc",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/dump-4687.txt": {
+      "bytes": 110942,
+      "sha256": "add3fd6bdc8822ed6b3fad6ca7015339429955332bd3bf2c40b27ceca2c4e480",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/hiperf-4777.txt": {
+      "bytes": 314,
+      "sha256": "e861723ff2aa43314e4a6a770c641f4e04b1bcd0824c10b0ed0bd7283c2bce8e",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "983afa9ff4599d61c2adf9a58e5205648f481f6123cd7f7384093bb014ceb7be",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/loader.json": {
+      "bytes": 2783,
+      "sha256": "32a632b97922c74a56bbae6a5fa2a6d31d050611507d6e4638832c86bb6d5484",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/window-samples.tsv": {
+      "bytes": 29538,
+      "sha256": "6dfe1d35e8a1742c9c77793af40eed35497f2f3971aec758de07a2c58eec661a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/pre-attach.log": {
+      "bytes": 15439,
+      "sha256": "a0f5570dc2424ce7bf4f92886e4462456d33f120ac1c4b7f0093a6d0560b7a62",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/ps.txt": {
+      "bytes": 8072,
+      "sha256": "99fa62c2cfe341b660f557dd73564ee71067981b044abc0377d19151f815961a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/report-4687.txt": {
+      "bytes": 7275,
+      "sha256": "1a5c5f1bc4ac754a58ad31de1e5dd5a8e1c58b715f30ff345c5d8ee3e1d754f7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/case.json": {
+      "bytes": 497,
+      "sha256": "debd205df5b427f948844017857eed22aa0aa648b780bb84df59ff245c9cb3ce",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/dump-4146.txt": {
+      "bytes": 214110,
+      "sha256": "79f0e49debc1fede1596fcbbc8def3902f4f40cb9ccc951f7d316aa24a702691",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/TodoMVC-jQuery/dump-4740.txt": {
+      "bytes": 60838,
+      "sha256": "d9cf8fede78a960680b2261528870ff9e3aaf2fc3e0fb3634e70b730b0fe6fdf",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/results/232f2e3b86194939bbedc03d1a0e4939.json": {
+      "bytes": 515,
+      "sha256": "b63c816b7ddc11047d07b41e907aafc5b6fd9fb9d98fcf137a35868652a12307",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/results/232f2e3b86194939bbedc03d1a0e4939-rect.json": {
+      "bytes": 218,
+      "sha256": "1c4e09baf90bd2864c0ec9e8f93a8bbdbea36c85e42f1c422af27c9e45700901",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/attached.json": {
+      "bytes": 120,
+      "sha256": "298669b5ada8bbd782a3fbaff8bb09db1e2687248d4914f6e6d817b0ae995c42",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/sample-window.json": {
+      "bytes": 592,
+      "sha256": "2b727222faf62940ba56464b0522999256544430bf233addbccd04e918728e2a",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/roles.json": {
+      "bytes": 248,
+      "sha256": "44801e652b059f16f5eb9e0558f5bed46baa0b0b3e128d39d32281b087a99368",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/hiperf-3249.txt": {
+      "bytes": 314,
+      "sha256": "21be89300929e6d0642b6633cfb89e9800a6e3b015f1b14883aa10a4ee7e1239",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/report-3278.txt": {
+      "bytes": 2617,
+      "sha256": "10804950d705a9c7fb616e7ff146d85cd6c35ca2e28a8810b48c91941b6026f8",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/result.json": {
+      "bytes": 632,
+      "sha256": "60751ccdb759a6c7598d51ccd1cbca5ac20fe829548c1ed7d6101dcacf360813",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/samples.trace": {
+      "bytes": 19874253,
+      "sha256": "aa93cee835122b699b32a28ef027f6ee1e6708807571ae3c265fa6cf876e2787",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/dump-3278.txt": {
+      "bytes": 72457,
+      "sha256": "4c56117c2fc9abde536239104a2332492c6c4ddc5f1f4e1d7077d5923fb6728f",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/samples-3210.perf": {
+      "bytes": 172309,
+      "sha256": "2649c8f6e405b693c3828401175f53de8b255daf3cbb9707515e6c97a2daddbb",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/hiperf-3158.txt": {
+      "bytes": 315,
+      "sha256": "b2eb17d1ccc93256b7c0345b7b3ae3ab2bf41b3714d5ae8d27dce2a0e00ee186",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/samples-3158.perf": {
+      "bytes": 185443,
+      "sha256": "870b727c44f9456851a41f8bc8d02bddf021cf576724da61befca836ee1932cc",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/hiperf-3210.txt": {
+      "bytes": 314,
+      "sha256": "cc5d44875e73f142e34bdaa57df3ece0fb7c22fc360dcb009cef287fd5341f04",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/startup.log": {
+      "bytes": 6478,
+      "sha256": "1d3ea90f8befcb7469677aeceefeba7ec7f699167615b97e8172233c2d73449b",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/report-3210.txt": {
+      "bytes": 423,
+      "sha256": "1864d74e6e1f97f6189e5af9b8816e39253ed1b9e66cbb0051a840d7411c6fbe",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/start.json": {
+      "bytes": 50,
+      "sha256": "a19f461afb8c137b59f53b6e1e31fcec32df994dda93a979ec818d65dc634807",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/ready1.jpeg": {
+      "bytes": 281436,
+      "sha256": "ba4306ded7460cef5643676fbbd386a105a7adbe91f6ffe918639d8ff6ef5bd0",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/dump-3249.txt": {
+      "bytes": 63488,
+      "sha256": "98fb97f4da6abd6b894a5777eab383baa3eae93548f38ad6afdb403df3c63086",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/button.json": {
+      "bytes": 265,
+      "sha256": "876df69f9fdf55419eddc34c1086dd52dc070d295117f08d8cb198eb8dfea930",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/report-3158.txt": {
+      "bytes": 8982,
+      "sha256": "ed4d02a1397b30fe101c0b4ee5d7a27fa68e672b73b52fb9deab58bb65f595b7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/ready0.jpeg": {
+      "bytes": 208591,
+      "sha256": "b5cc4ceeb8b1f9c1c2d35353c93578f9ae4e85edce5fa8c089d855a7d1fe678c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/hitrace.txt": {
+      "bytes": 253,
+      "sha256": "ce59559b2a723b15b40900914f5a9f7de8f6ddc39c16f56ad851f82ed0f52dda",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/loader.json": {
+      "bytes": 2746,
+      "sha256": "5e114912de1d602d455baa42c8fd8b6b67e479c4ed10d5aa4ae8088f63ae40ea",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/window-samples.tsv": {
+      "bytes": 18720,
+      "sha256": "d62134654148ce140419804158f38a7a54bc5836deb5f19fa4b3991a6df44206",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/samples-3249.perf": {
+      "bytes": 175244,
+      "sha256": "685ec9b11ba0c49744600080a083976086a46dcb0e806b00b3ebfd8bdcbc372c",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/pre-attach.log": {
+      "bytes": 13984,
+      "sha256": "aa497ac0b1921c1ed07d983759017883abc0b63f0e2fd34f929b9c43995760c2",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/samples-3278.perf": {
+      "bytes": 184774,
+      "sha256": "4259ac9c88c6bffea63675fbbd0d5e55cb528ed22cccd397f39f99f4e52829a1",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/ps.txt": {
+      "bytes": 8198,
+      "sha256": "7d940dc5c7168128a19aac3489a100d02e3886d354c4dd20f4f5d70b5d30457c",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/ready1.json": {
+      "bytes": 1825,
+      "sha256": "21265d081977a1940bd50e79806b2bda1c83937be0b29f2a7db21b8d031d1e38",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/dump-3158.txt": {
+      "bytes": 99015,
+      "sha256": "b0ddd7e01c1908fadce383834c7fe45fc86f8194eea89f98d6e149e55121ebfa",
+      "archived": false
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/ready0.json": {
+      "bytes": 1226,
+      "sha256": "b7e572798af56dab59f920f38a26d209d8c92eed5fd092f6f942a79aaff17bd3",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/hiperf-3053.txt": {
+      "bytes": 134,
+      "sha256": "d3ca17ff276e0b85db17da68a63e40ea8d2079778c973e8f5fdd608ac401f29f",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/report-3249.txt": {
+      "bytes": 423,
+      "sha256": "45ce4681b1507db01b3b48894325fa699726703777cb81500ad22f3a72707991",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/hiperf-3278.txt": {
+      "bytes": 315,
+      "sha256": "d2626f5404654cd57fc4ee496fa40aa6849a91ec319d374848f2743bdb439be7",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/case.json": {
+      "bytes": 415,
+      "sha256": "3a27501e9ed8af5f4a72caa1e341eacaafea7e72b36be2591dc38e2539591052",
+      "archived": true
+    },
+    "build/emulator-default-64/run-052114/normal/scroll/dump-3210.txt": {
+      "bytes": 60718,
+      "sha256": "c240e5f766f75290e0946bd5bd30320268bd08df06b7c8c430cd03934183eca6",
+      "archived": false
+    }
+  },
+  "finalRelease": "build/emulator-default-64/run-052441/release.json",
+  "packages": {
+    "ohos-browser": {
+      "hap": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/release58.WJ3dbzYU/pair/ohos-browser/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap",
+      "sha256": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+      "evidence": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/release58.WJ3dbzYU/pair/ohos-browser/hap/release-evidence.wJorP6",
+      "qtPlugin": "f060d924333498d1b520fdc0972eb1cf54f832f80893fa9b2ef0eb57b07a7e74",
+      "thinLtoUnits": 2486,
+      "totalUnits": 2738,
+      "libJSObjectsWithoutLto": 63,
+      "cargoReleaseRules": 16,
+      "elf": 98,
+      "separateSymbols": 63
+    },
+    "ohos-browser-webgl-shared-gpu": {
+      "hap": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap",
+      "sha256": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+      "evidence": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/hap/release-evidence.nN7p9u",
+      "qtPlugin": "f060d924333498d1b520fdc0972eb1cf54f832f80893fa9b2ef0eb57b07a7e74",
+      "thinLtoUnits": 2488,
+      "totalUnits": 2742,
+      "libJSObjectsWithoutLto": 63,
+      "cargoReleaseRules": 16,
+      "elf": 100,
+      "separateSymbols": 63
+    }
+  }
+}
