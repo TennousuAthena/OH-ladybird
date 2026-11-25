@@ -6,6 +6,17 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from ladybird_focus import focused_window
+
+
+def page_controls(regions):
+    controls = []
+    for label in ('第一个输入框', '第二个输入框', '记录输入结果'):
+        matches = [row for row in regions if ''.join(row['text'].split()) == label]
+        if len(matches) != 1:
+            return None
+        controls.append(matches[0])
+    return controls
 
 
 def main():
@@ -26,6 +37,9 @@ def main():
         if '[Fail]' in r.stdout + r.stderr: raise RuntimeError(r.stdout + r.stderr)
         return r.stdout
     def shell(*cmd): return hdc('shell',shlex.join(list(map(str,cmd))))
+    def check_focus():
+        if not window or focused_window(shell, pid) != window:
+            raise RuntimeError('输入法测试窗口失焦或位置变化')
     def grab(label):
         remote='/data/local/tmp/ohlb-ime-'+rid+'.jpeg'; image=out/(label+'.jpeg')
         try:
@@ -36,12 +50,19 @@ def main():
         return regions
     def click(region, below=False):
         left,top,right,bottom=region['bounds'];y=bottom+(bottom-top) if below else (top+bottom)//2
+        check_focus()
+        x0,y0,width,height=window[1]
+        if not (x0 <= (left+right)//2 < x0+width and y0 <= y < y0+height):
+            raise RuntimeError('目标超出前台测试窗口')
         shell('uitest','uiInput','click',(left+right)//2,y)
     def pinyin(word):
         for letter in word:
+            check_focus()
             code=2017+ord(letter)-ord('a');shell('uinput','-K','-d',code,'-u',code)
         time.sleep(.4)
-    def key(code): shell('uitest','uiInput','keyEvent',code)
+    def key(code):
+        check_focus()
+        shell('uitest','uiInput','keyEvent',code)
     if port in hdc('fport','ls').split(): raise RuntimeError('端口已占用')
     hdc('rport',port,port)
     try:
@@ -49,15 +70,30 @@ def main():
         shell('aa','force-stop','moe.kiwi.ladybird');time.sleep(1)
         url=f'http://127.0.0.1:{args.port}/ime-acceptance.html?run={rid}'
         launch=shell('aa','start','-a','QAbility','-b','moe.kiwi.ladybird','-m','entry','--ps','io.qt.appArgsJson',json.dumps(['--diagnostic-run-id='+rid,url]));(out/'start.txt').write_text(launch)
+        pid = None
+        page_seen = False
         for attempt in range(8):
-            time.sleep(1);regions=grab('launch-'+str(attempt))
-            dismiss = next((region for region in regions if region['text'] == 'Not now'), None)
-            if dismiss and any('Ladybird quit unexpectedly' in region['text'] for region in regions):
-                click(dismiss)
+            time.sleep(1)
+            if pid is None:
+                candidate = shell('pidof','moe.kiwi.ladybird').strip()
+                if candidate.isdecimal(): pid = candidate
+            window = focused_window(shell, pid)
+            regions=grab('launch-'+str(attempt))
+            if not window or focused_window(shell, pid) != window:
                 continue
-            if any(r['text']=='第一个输入框' for r in regions):break
-        else:raise RuntimeError('尚未找到测试页')
-        first=next(r for r in regions if r['text']=='第一个输入框');second=next(r for r in regions if r['text']=='第二个输入框');save=next(r for r in regions if '记录输入结果' in r['text'])
+            left,top,width,height = window[1]
+            regions = [r for r in regions if left <= r['bounds'][0] < r['bounds'][2] <= left+width and top <= r['bounds'][1] < r['bounds'][3] <= top+height]
+            if not any(rid in r['text'] and f'127.0.0.1:{args.port}/ime-acceptance' in r['text'] for r in regions):
+                continue
+            page_seen = True
+            if any('Ladybird quit unexpectedly' in region['text'] for region in regions):
+                dismiss = [region for region in regions if region['text'] == 'Not now']
+                if len(dismiss) == 1: click(dismiss[0])
+                continue
+            controls = page_controls(regions)
+            if controls: break
+        else:raise RuntimeError('已看到本轮测试页地址，但未看到唯一的两个输入框和保存按钮' if page_seen else '未核实焦点窗口内的本轮测试页地址')
+        first, second, save = controls
         click(first,True);time.sleep(1);pinyin('wo');grab('first-candidate');key(2050)
         click(second,True);time.sleep(.6);pinyin('nihao');grab('second-candidate');key(2050);key(2055)
         click(first,True);time.sleep(.6);pinyin('wo');key(2050);grab('reentry');click(save)
