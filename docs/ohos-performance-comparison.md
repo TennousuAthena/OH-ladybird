@@ -65,6 +65,8 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
 0047 使用解释器。已复核上述 HAP 哈希、验签回执及签名 profile；该 debug profile 的 allowed-acls 为空，不含 ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY。该结果仅回答签名授权问题，进程内的系统安全模式及实际分配结果须另取真机回执。精简记录在 build/accept-closeout-11/0047-jit-signing.json。
 
+主机 Qt 浏览器已用同一构建完成 Speedometer 3.1 的 JIT 开关三对。开启／关闭的总分比分别为 0.848、1.169、0.968，中位数 0.968。主机同期有编译负载，三对结果跨过 1，尚无法据此给出鸿蒙设备的收益预测。各子项、执行顺序和机器码核验见[主机 JIT 对照](speedometer-jit12.md)。
+
 2026 年 11 月 25 日，0047 和系统浏览器的 MotionMark 1.2 均完成五轮。逐轮以 run-id 匹配网页回传，十份均有总分。第三对两次启动时的亮度不同，整批排除出固定条件性能基线。以下分数仅供诊断。
 
 | 对次 | Ladybird | 系统浏览器 | 两端启动亮度（Ladybird／系统） |
