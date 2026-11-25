@@ -20,13 +20,22 @@ for (let index = 0; index < 300; ++index) {
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const start = document.querySelector('#start');
 const result = document.querySelector('#result');
-start.onclick = async () => {
+const runId = new URL(location.href).searchParams.get('run');
+const collecting = /^[0-9a-f]{32}$/.test(runId ?? '');
+if (collecting) {
+    start.textContent += ' ' + runId.slice(-8);
+    fetch('/scroll-return/' + runId).then(response => { if (response.status === 204) history.back(); });
+}
+start.onclick = async event => {
+    if (collecting && (!event.isTrusted || !document.hasFocus() || document.hidden)) return;
     start.disabled = true;
     result.textContent = '测试中';
     let interrupted = document.hidden;
     const interrupt = () => { interrupted = true; };
     document.addEventListener('visibilitychange', interrupt);
     window.addEventListener('resize', interrupt);
+    window.addEventListener('blur', interrupt);
+    const receipt = {runId, trusted: event.isTrusted, userAgent: navigator.userAgent};
     try {
         window.scrollTo(0, 0);
         let previous = await nextFrame();
@@ -38,6 +47,8 @@ start.onclick = async () => {
             if (interrupted || Math.abs(scrollY - target) > 1)
                 throw new Error('视口或滚动位置已改变，请重新运行');
             if (frame > 30) intervals.push(timestamp - previous);
+            if (collecting && (frame === 30 || frame === 210))
+                receipt[frame === 30 ? 'begin' : 'end'] = {wallMs: Date.now(), monotonicMs: performance.now(), frame, y: scrollY};
             previous = timestamp;
         }
         intervals.sort((left, right) => left - right);
@@ -45,13 +56,18 @@ start.onclick = async () => {
         result.textContent = JSON.stringify({ fixture: 'scroll-frames-v1', samples: intervals.length,
             rafP50Ms: percentile(.5), rafP95Ms: percentile(.95), maxMs: intervals.at(-1),
             viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, userAgent: navigator.userAgent });
+        Object.assign(receipt, JSON.parse(result.textContent));
     } catch (error) {
         result.textContent = error.message;
+        receipt.error = error.message;
     } finally {
         document.removeEventListener('visibilitychange', interrupt);
         window.removeEventListener('resize', interrupt);
+        window.removeEventListener('blur', interrupt);
         window.scrollTo(0, 0);
-        start.disabled = false;
+        if (collecting) {
+            await fetch('/results/' + runId, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(receipt)});
+        } else start.disabled = false;
     }
 };
 </script></html>
