@@ -8,6 +8,8 @@ bash scripts/build-browser-release-pair.sh "$PWD/build/final-release-01"
 
 输出目录须为新目录。入口依次执行普通版 `ohos-browser` 和 GPU 版 `ohos-browser-webgl-shared-gpu`。根目录记录 Git 修订、工作树状态与补丁 SHA-256。每种配置单存 `native/`、`hap/` 和 `build.log`。底层仍使用常规依赖引导、调试签名以及默认 FFmpeg 前缀 `.local/web-ohos`。
 
+双包入口会在 .local/src 下创建独立的空源码目录，从远端取冻结提交，再重放补丁。bootstrap.log 记录实际源码目录与提交。upstream-tracked.diff 保存已跟踪文件的差异，upstream-additions.txt 列出未跟踪的新文件，conflict-markers.txt 记录冲突标记检查。两种配置分别在开始时复核补丁 SHA-256。
+
 两种正式启动器均使用 SDK Release 并生成 DWARF。默认引擎继续使用 RelWithDebInfo 动态库，可用作独立 ThinLTO 实验的回退。Smoke 预设沿用 Debug。
 
 每种配置的签名包位于 `hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap`。只在对应构建成功退出后使用。每次验收在 `hap/release-evidence.*/` 单存以下产物，实际目录见日志末尾。

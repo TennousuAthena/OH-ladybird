@@ -13,11 +13,28 @@ cd "$root"
 git rev-parse HEAD > "$output/revision.txt"
 git status --porcelain=v1 > "$output/worktree.txt"
 shasum -a 256 patches/{ladybird,qt}/*.patch > "$output/patches.sha256"
+mkdir -p "$root/.local/src"
+export LADYBIRD_SOURCE_DIR
+LADYBIRD_SOURCE_DIR=$(mktemp -d "$root/.local/src/ladybird-release.XXXXXX")
+bash scripts/bootstrap-ladybird-source.sh 2>&1 | tee "$output/bootstrap.log"
+git -C "$LADYBIRD_SOURCE_DIR" rev-parse HEAD > "$output/upstream-revision.txt"
+git -C "$LADYBIRD_SOURCE_DIR" diff --binary HEAD > "$output/upstream-tracked.diff"
+git -C "$LADYBIRD_SOURCE_DIR" ls-files --others --exclude-standard > "$output/upstream-additions.txt"
+if git -C "$LADYBIRD_SOURCE_DIR" grep --untracked -n -e '^<<<<<<< ' -e '^>>>>>>> ' > "$output/conflict-markers.txt"; then
+    echo '新源码树含未解决的冲突标记' >&2
+    exit 1
+else
+    status=$?
+    [[ $status == 1 ]] || exit "$status"
+fi
 rust_sysroot=$(rustc --print sysroot)
 export DYLD_LIBRARY_PATH="$rust_sysroot/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 for preset in ohos-browser ohos-browser-webgl-shared-gpu; do
+    shasum -a 256 patches/{ladybird,qt}/*.patch > "$output/$preset-patches.sha256"
+    cmp "$output/patches.sha256" "$output/$preset-patches.sha256"
     mkdir "$output/$preset"
     export OH_LADYBIRD_CORE_BUILD="$output/$preset/native"
     export OH_LADYBIRD_PACKAGE_BUILD="$output/$preset/hap"
     bash scripts/build-browser.sh "$preset" 2>&1 | tee "$output/$preset/build.log"
 done
+shasum -a 256 patches/{ladybird,qt}/*.patch | cmp - "$output/patches.sha256"
