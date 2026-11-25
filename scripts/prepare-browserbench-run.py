@@ -18,6 +18,15 @@ destination.mkdir(parents=True)
 entry = (suite / 'index.html').read_text()
 if entry.count('</body>') != 1:
     raise ValueError('无法识别锁定版本的基准入口')
+if args.suite == 'JetStream2.2':
+    initialized = 'await JetStream.initialize();'
+    if entry.count(initialized) != 1:
+        raise ValueError('无法识别 JetStream 初始化完成点')
+    entry = entry.replace(initialized, initialized + '''
+                if (allIsGood) {
+                    window.jetStreamInitialized = true;
+                    window.dispatchEvent(new Event('jetstream-initialized'));
+                }''')
 for path in suite.iterdir():
     if path.name != 'index.html':
         (destination / path.name).symlink_to(os.path.relpath(path, destination), target_is_directory=path.is_dir())

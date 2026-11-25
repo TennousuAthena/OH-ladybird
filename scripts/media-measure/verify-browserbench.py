@@ -16,6 +16,32 @@ entry = runpy.run_path(str(HERE / 'quiet-browserbench.py'))
 main = entry['main']
 
 
+def verify_exit_capture(directory):
+    archive = runpy.run_path(str(HERE.parent / 'collect-paired-navigation.py'))['archive_renderer_exit']
+    directory.mkdir()
+    good = 'cppcrash-WebContent-20110002-20261125132148966.log'
+    other = 'cppcrash-WebContent-20110002-20261125122148966.log'
+    unrelated = 'cppcrash-bluetooth_service-1002-20261125132148966.log'
+    process = dict(role='WebContent', uid=20110002, pid=3870)
+    (directory/'browser-startup.log').write_text('OHLadybird.NativeReady ' + json.dumps(process))
+
+    def shell(*command):
+        if command == ('hilog', '-z', '20000'):
+            raise RuntimeError('log ring unavailable')
+        if command[0] == 'ps':
+            return 'PID PPID UID RSS NAME'
+        if command[0] == 'ls':
+            return chr(10).join([good, other, unrelated])
+        assert command[:3] == ('head', '-n', '32') and Path(command[-1]).name in (good, other)
+        pid = 3870 if Path(command[-1]).name == good else 123
+        return f'Pid:{pid}' + chr(10) + 'Uid:20110002'
+
+    transfers = []
+    archive(directory, shell, lambda *command: transfers.append(command))
+    assert transfers == [('file', 'recv', '/data/log/faultlog/faultlogger/' + good, directory/good)]
+    assert 'log ring unavailable' in (directory/'exit-capture-errors.txt').read_text()
+
+
 class Fixture:
     def __init__(self, evidence, fault=None):
         self.policy = (evidence / 'audio-before-readonly.txt').read_text()
@@ -85,11 +111,15 @@ class Fixture:
                     assert '开始本轮测量' in gate.read().decode()
                 with urlopen(f'{origin}/{rid}/{suite}/index.html', timeout=4) as page:
                     assert b'browserbench-result.js' in page.read()
-                details = ({'JetStream2.0':{'tests':{'test':{'metrics':{'Score':{'current':[2.5]}}}}}} if suite == 'JetStream2.2'
+                details = ({'JetStream2.0':{'tests':{name:{'metrics':{'Score':{'current':[2.5]}}} for name in entry['JETSTREAM_TESTS']}}} if suite == 'JetStream2.2'
                            else ['\n'.join(['Test Name', *entry['MOTION_TESTS']]), '\n'.join(['Score', *['2.50']*8]), '\n'.join(['±0.00%']*8)])
                 payload = dict(runId=rid, suite=suite, valid=True, score=2.5, details=details, viewport=[1560,1040])
                 if self.fault == 'invalid' and suite == 'JetStream2.2':
                     payload['suite'] = 'MotionMark1.2'
+                if self.fault == 'partial' and suite == 'JetStream2.2':
+                    del details['JetStream2.0']['tests']['WSL']
+                if self.fault == 'total' and suite == 'JetStream2.2':
+                    payload['score'] = 2.51
                 request = Request(origin+'/results/'+rid, data=json.dumps(payload).encode(), headers={'Origin':origin,'Content-Type':'application/json'})
                 with urlopen(request, timeout=4) as reply:
                     assert reply.status == 201
@@ -139,7 +169,11 @@ class Fixture:
                 self.fault = None
                 assert main(['restore','--output',str(output)]) == 0
             else:
-                assert main(run) == int(self.fault == 'invalid')
+                assert main(run) == int(self.fault in ('invalid', 'partial', 'total'))
+                if self.fault in ('partial', 'total'):
+                    report = json.loads((output/'summary.json').read_text())
+                    assert not report['JetStream2.2']['complete'] and report['MotionMark1.2']['complete']
+                    assert not (output/'JetStream2.2/paired.json').exists()
             assert main(['restore','--output',str(output)]) == 0
         assert self.keys == [22,22] and not self.muted and self.active is None and self.address is None and self.reader is None
         assert json.loads((output/'recovery.json').read_text())['finished']
@@ -158,7 +192,8 @@ if __name__ == '__main__':
     parser.add_argument('evidence', type=Path)
     args = parser.parse_args()
     with TemporaryDirectory() as workspace:
-        for fault in (None, 'invalid', 'interrupt', 'restore'):
+        verify_exit_capture(Path(workspace) / 'renderer-exit')
+        for fault in (None, 'invalid', 'partial', 'total', 'interrupt', 'restore'):
             Fixture(args.evidence, fault).exercise(Path(workspace) / str(fault), 5 if fault is None else 1)
         Fixture(args.evidence).exercise(Path(workspace) / 'system-only', 5, 'system')
     print('双套件五对、错误回传、中断清理、断线重试与重复恢复均通过。')

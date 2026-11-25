@@ -38,7 +38,10 @@ window.addEventListener('load', () => {
         button.click();
         return true;
     };
-    if (!start()) {
+    if (suite === 'JetStream2.2') {
+        if (window.jetStreamInitialized) start();
+        else window.addEventListener('jetstream-initialized', start, {once:true});
+    } else if (!start()) {
         const ready = new MutationObserver(() => { if (start()) ready.disconnect(); });
         ready.observe(find('#status') || document.body, {childList:true, subtree:true, attributes:true});
     }

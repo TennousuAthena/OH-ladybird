@@ -25,6 +25,16 @@ ROOT = HERE.parents[1]
 SDK = Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony')
 TREES = {'JetStream2.2': '632d159c8832b3c7c2996fe100ca9de243ef5d89', 'MotionMark1.2': '22541e7199ba3d0df0846b68bbbac28f66cfe2a7'}
 MOTION_TESTS = ['Multiply', 'Canvas Arcs', 'Leaves', 'Paths', 'Canvas Lines', 'Images', 'Design', 'Suits']
+JETSTREAM_TESTS = frozenset('''
+3d-cube-SP 3d-raytrace-SP Air Babylon Basic Box2D FlightPlanner HashSet-wasm ML OfflineAssembler UniPoker WSL
+acorn-wtb ai-astar async-fs babylon-wtb base64-SP bomb-workers cdjs chai-wtb coffeescript-wtb crypto
+crypto-aes-SP crypto-md5-SP crypto-sha1-SP date-format-tofte-SP date-format-xparb-SP delta-blue earley-boyer
+espree-wtb first-inspector-code-load float-mm.c gaussian-blur gbemu gcc-loops-wasm hash-map jshint-wtb
+json-parse-inspector json-stringify-inspector lebab-wtb mandreel multi-inspector-code-load n-body-SP navier-stokes
+octane-code-load octane-zlib pdfjs prepack-wtb quicksort-wasm raytrace regex-dna-SP regexp richards richards-wasm
+segmentation splay stanford-crypto-aes stanford-crypto-pbkdf2 stanford-crypto-sha256 string-unpack-code-SP
+tagcloud-SP tsf-wasm typescript uglify-js-wtb
+'''.split())
 
 
 def preflight(source, suites):
@@ -53,9 +63,13 @@ def validate(directory, results, suite, pairs, browser_filter=None):
         details = data.get('details')
         if suite == 'JetStream2.2':
             tests = details['JetStream2.0']['tests']
+            if set(tests) != JETSTREAM_TESTS:
+                raise ValueError('JetStream 2.2 完整浏览器运行需要锁定版本的全部 64 项')
             values = [item['metrics']['Score']['current'][0] for item in tests.values()]
             if not values or not all(type(value) in (int,float) and math.isfinite(value) and value > 0 for value in values):
                 raise ValueError('缺少 JetStream 子项成绩')
+            if abs(statistics.geometric_mean(values) - score) > .000501:
+                raise ValueError('JetStream 公布总分与全部子项几何平均数不符')
         else:
             if not isinstance(details, list) or len(details) != 3 or not all(isinstance(s, str) for s in details):
                 raise ValueError('缺少 MotionMark 分项表')

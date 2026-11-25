@@ -20,6 +20,53 @@ def visible_suite_crash(regions, port, run_id, suite):
     return None
 
 
+def archive_renderer_exit(directory, shell, hdc):
+    errors = []
+
+    def snapshot(name, *command):
+        try:
+            data = shell(*command)
+            (directory / name).write_text(data)
+            return data
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            errors.append(f'{name}: {error}')
+            return ''
+
+    snapshot('exit-hilog.txt', 'hilog', '-z', '20000')
+    snapshot('exit-processes.txt', 'ps', '-A', '-o', 'PID,PPID,UID,RSS,NAME')
+    fault_dir = '/data/log/faultlog/faultlogger'
+    files = snapshot('exit-faultlogger.txt', 'ls', '-1', fault_dir)
+    startup = directory / 'browser-startup.log'
+    identities = set()
+    if startup.exists():
+        for line in startup.read_text(errors='replace').splitlines():
+            if 'OHLadybird.NativeReady ' not in line:
+                continue
+            try:
+                process = json.loads(line.split('OHLadybird.NativeReady ', 1)[1])
+                if process['role'] in ('WebContent', 'RequestServer'):
+                    identities.add((str(process['pid']), str(process['uid'])))
+            except (KeyError, TypeError, ValueError):
+                continue
+    uids = {uid for _, uid in identities}
+    for name in files.splitlines():
+        match = re.fullmatch(r'cppcrash-[^/]+-([0-9]+)-[0-9]{14,}[.]log', name)
+        if match and match[1] in uids:
+            try:
+                remote = fault_dir + '/' + name
+                header = shell('head', '-n', '32', remote)
+                pid = re.search(r'^Pid: *([0-9]+)$', header, re.M)
+                uid = re.search(r'^Uid: *([0-9]+)$', header, re.M)
+                if pid and uid and (pid[1], uid[1]) in identities:
+                    hdc('file', 'recv', remote, directory / name)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                errors.append(f'{name}: {error}')
+    if errors:
+        with (directory / 'exit-capture-errors.txt').open('w') as stream:
+            for error in errors:
+                print(error, file=stream)
+
+
 def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     parser = argparse.ArgumentParser(description='在已启用的本地回传服务上交替采集两个浏览器的加载与 PSS')
     parser.add_argument('--device', required=True)
@@ -209,6 +256,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                                     hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-startup.log',directory/'browser-startup.log')
                                 except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                                     (directory/'startup-log-error.txt').write_text(str(error))
+                                archive_renderer_exit(directory, shell, hdc)
                             if after_result:
                                 after_result(bundle, directory)
                             return 1
@@ -217,6 +265,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                             hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-startup.log',log)
                             if any('WebContent process crashed!' in line and rid in line for line in log.read_text(errors='replace').splitlines()):
                                 row['error'] = '当前基准页的 WebContent 进程已终止'
+                                archive_renderer_exit(directory, shell, hdc)
                                 break
                         next_probe = time.monotonic() + 90
                     capture(directory, 'suite-end')
