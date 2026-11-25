@@ -15,14 +15,21 @@
 | --- | --- | --- |
 | 对齐上游 | 主题补丁、上游删除文件的去向和逐库版本已归档。最终双包均从冻结源码构建，Qt 插件各自与 SDK strip 输出逐字节一致。最终普通版与 GPU 版在 HAD-W32 均 10/10 次到达欢迎页。 | 交付时记录与 master 的差距。[迁移表](upstream-2026-11-25.md) · [依赖版本](upstream-dependencies-d8ecca134.md) |
 | 鸿蒙接口和硬件 | 最终双包通过 PDF、触控、图像像素和标签导航。普通包通过中文输入，GPU 包通过 NativeImage 与 GPU 失效恢复。两包均观察到内存告警派发和缓存清理。 | 两例 HTTPS 缺请求级归因；其余未通过和待手工项按下方原件逐项列出。JIT 授权正例仍需要具备受限权限的签名。[能力矩阵](ohos-capability-matrix.md) · [JIT 实测](javascript-jit-settings.md) |
-| 性能与系统浏览器对照 | 0047 在同机五对滚动中的中位数为 43.87 FPS，帧间隔 P95 为 49.336 ms，系统浏览器分别为 113.20 FPS、8.665 ms。三份本地镜像已有逐轮 Navigation Timing。 | 固定亮度后完成候选 A/B。旧 MotionMark 第三对亮度漂移，JetStream 首轮网页进程退出，两项均无可用于正式对照的完整成绩。最终表仍缺同条件下的优化前后、最终包与系统浏览器两组对照。用户取消 Mac JIT 性能对比，收益留待用户获授权、手动启用后在鸿蒙设备评估。[逐项实测](ohos-performance-comparison.md) · [滚动帧归因](scroll-frame-identity.md) |
+| 性能与系统浏览器对照 | 最终普通版与系统浏览器已完成 Go、Lua、Python 三页各五对暖进程导航，三页均为普通版 load 较早、DOMContentLoaded 较晚，配对差见下表。历史 0047 与系统的五对滚动中位数分别为 43.87 和 113.20 FPS，帧间隔 P95 分别为 49.336 和 8.665 ms。 | 优化前后同条件对照及最终包其余性能项目仍待补齐。#33 滚动在首次滑动前被输入守卫中止，有效配对为 0。旧 MotionMark 第三对亮度漂移，0047 JetStream 首轮标签崩溃，两者均缺正式五对成绩。用户已取消 Mac JIT 性能对比，鸿蒙 JIT 收益待获授权后实测。[逐项实测](ohos-performance-comparison.md) · [滚动帧归因](scroll-frame-identity.md) |
 | 响应式、平板与手机 | 主机 Qt 有多尺寸矩阵，HAD-W32 自由窗口验证六种几何。平板模拟器进入欢迎页，横竖屏切换保留进程。手机模拟器能安装并显示能力提示，当前手机镜像缺少网页服务所需的原生子进程能力。 | 最终双包在 HAD-W32 已通过标题栏与六种自由窗口尺寸；本机系统外观待专项。手机网页浏览依赖替代进程架构，本轮已交付方案。[窗口设计](ohos-responsive-window.md) · [手机与平板实测及进程方案](mobile-adaptation-0045.md) · [2in1 模拟器外观](had-appearance-titlebar.md) |
 
 真机测试使用无线 HDC。接电、熄屏策略、媒体音量、亮度与前台在各轮记录中单独核对。最终交还需在所有设备测试退出后回读；之前的恢复回执只覆盖其所属轮次。[设备记录](device-acceptance-d8ecca134.md) · [恢复清单](closeout12-recovery.md)
 
 ### 最终双包 HAD-W32 功能回归（2026-11-25）
 
-最终普通版与系统浏览器的三份镜像各完成五对暖进程测量。Go、Lua、Python 的 load 事件结束时刻逐对相减取中位数，普通版分别早 223.5、282.4、279.3 ms；DOMContentLoaded 结束时刻分别晚 84.0、31.3、32.0 ms。首批回执未记录两端在 load 时刻完成的子资源和首次内容绘制，用户可见内容何时出现仍待验证。[三页逐项数据](ohos-performance-comparison.md)
+三页各五对，逐对计算最终普通版减系统浏览器，再取中位数。负值表示普通版较早到达该事件。
+
+| 暖进程导航时刻 | Go | Lua | Python |
+| --- | ---: | ---: | ---: |
+| load 结束（ms） | −223.5 | −282.4 | −279.3 |
+| DOMContentLoaded 结束（ms） | +84.0 | +31.3 | +32.0 |
+
+系统浏览器进程组包含原有六窗和测试窗，普通版仅有测试窗，两侧 PSS 不可直接比较。30 次导航的服务端日志显示两端请求了相同静态文件且均返回 HTTP 200。正式回执未记录 load 时客户端已完成的资源或首次可见内容。#33 镜像补诊因日志丢失后恢复固定条件的最早时间（21:57）晚于截止时间（21:55），真机补采 0 轮。主机 Chromium 回放验证了探针能记录资源与绘制时刻，真机两端谁先显示内容仍待实测。[三页数据与证据边界](ohos-performance-comparison.md#30-最终包三镜像实测2026-11-25)
 
 Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。以下路径均相对于该目录的 `normal/` 或 `gpu/`。主机复算了两份 `entry-default-signed.hap` 的完整 SHA-256，与本文开头的最终包、`install/package.sha256` 及汇总所列哈希相符。两次覆盖安装均成功。启动回执的 `installedHapVerified` 均为 false；设备侧受保护 HAP 的字节摘要未独立读出。
 
