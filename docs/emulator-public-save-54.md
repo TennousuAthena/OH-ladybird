@@ -1,6 +1,6 @@
 # 公共目标另存与同名碰撞实测
 
-旧普通包两次收到 rename 的 EACCES，修订普通包和 GPU 包都已完成首次另存，并通过公共文件内容与暂存清理检查。同名实验中，GPU 包显式点选已有文件后，系统返回了去掉扩展名的新路径，原文件完整。两包在连续同名操作 B 均缺少独立的第二次授权回执；现有模拟器原件也未触发浏览器对同一非空 URI 的覆盖或拒绝。
+旧普通包两次收到 rename 的 EACCES。修订普通包和 GPU 包均已通过首次另存、公共文件回读及暂存清理检查。普通包最终复测中，用户确认 Replace，选择器返回同一非空 URI，浏览器提示保存失败，原文件内容和 inode 均保留。GPU 包对同一非空 URI 的处理仍缺实测。两包均有另一种实测结果：显式点选已有列表行后，选择器返回无扩展名的新路径，原 .txt 保留，新文件保存成功。
 
 ## #54 旧普通包
 
@@ -57,6 +57,30 @@ python3 scripts/verify-public-save.py "$d/extra/normal/save" &&
 python3 scripts/verify-public-save.py "$d/extra/gpu/save" &&
 (cd "$d/extra/gpu/duplicate" && cmp a-expected.bin c-pending-1.bin &&
  cmp a-expected.bin c-after-1.bin && cmp c-expected.bin c-after-0.bin)
+~~~
+
+### 最后一轮碰撞复测
+
+原件根为 `build/verified-57-run/last`，两版安装回执和包摘要与前述修订一致。普通包使用同一 token `259a7add8dfb`、同一 HTTP 附件地址，A、B、C 各返回 HTTP 200，三次操作分别使用重新核验的 UI 进程。每份载荷都是 24 字节，末尾轮次字母不同。公共目录的本轮基线为空。
+
+| 普通包操作 | 系统选择器与产品结果（香港时间） | 主机逐字节复核 |
+| --- | --- | --- |
+| A 首存 | 03:20:41，PID 3024，回调为 `file://docs/storage/Users/currentUser/Download/ladybird-259a7add8dfb.txt`。 | inode `2305843009214109449` 从 0 增至 24 字节，内容等于 A。 |
+| B 再次接受同名建议 | PID 3515。系统提示文件已存在，操作者在窗 82 点击 Replace。03:21:35 的独立回调与 A 的完整 URI 相同。下载面板显示 `Failed`，错误可见至 `Unable to save downloaded file: copy to picke…`。 | 进入选择器前、确认 Replace 前、回调后传输暂停时、最终回读，四份均与 A 相同，inode 始终为 `2305843009214109449`。终态仅有原 .txt，没有写入 B 或另增本轮公共文件。 |
+| C 显式点选原文件 | PID 4365。在系统窗 89 的列表坐标 (1044,736) 点选 A，再点保存。03:22:29 返回 `file://docs/storage/Users/currentUser/Download/ladybird-259a7add8dfb`，无 .txt；下载详情显示 Completed 24 bytes。 | 新 inode `2305843009214109773` 从 0 增至 24 字节，内容等于 C。原 .txt 在 C 开始前、暂停时及结束后均保持 A 的内容和 inode。 |
+
+B 证明选择器确认替换后仍可返回保有原内容的非空目标，普通包拒绝了这次写入。错误末尾已被面板截断；最后的下载详情属于后续 C 会话，故 B 的设备端 errno 未取得。GPU 最后一轮在主机解析 `duplicate.py` 第 5 行时即遇到 `SyntaxError`，退出码 1，未执行碰撞动作或产生该轮回调。GPU 首存和点选后另存无扩展名目标的证据见前一轮。
+
+Avicenna 的 `pre-stop.json` 记录应用 PID 为空、转发列表为空。2026-11-26 03:24:13（香港时间）的 `release.json` 记录清单中 8 个实例全部停止，手机、平板和二合一的监听列表以及启动器列表均为空。释放回执不包含公共文件清理明细。
+
+[最后一轮证据小包](evidence/emulator-public-save-57-last.tar.gz) 含 49 份原件，417,979 字节，SHA-256 为 `9d3d430279687c42d6947d6ad2730ecd3a653704be1e9dc3a955a41f85c9817e`。可在仓库根离线复核：
+
+~~~sh
+d=$(mktemp -d) && tar -xzf docs/evidence/emulator-public-save-57-last.tar.gz -C "$d" &&
+(cd "$d/normal/duplicate" &&
+ for sample in a-after-0 b-before-0 b-before-confirm-0 b-pending-0 b-after-0 c-before-0 c-pending-1 c-after-1; do
+   cmp a-expected.bin "$sample.bin" || exit 1
+ done && cmp c-expected.bin c-after-0.bin && test ! -s c-pending-0.bin)
 ~~~
 
 ### 同名操作与判据
