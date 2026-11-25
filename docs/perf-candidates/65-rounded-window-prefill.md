@@ -1,5 +1,7 @@
 # 普通签名包实验 · 圆角窗口填底
 
+**仅作分析用例，不推荐采用。** 十对模拟器滚动的 FPS 配对差中位数为 −2.55，呈现间隔 P95 差为 +1.80 ms。十对终点像素与主机光栅用例覆盖了各自的取样时点，窗口生命周期内的完整覆盖仍未验证。正式双包继续使用原实现。[模拟器相对值及逐对结果](../release58-emulator-profile-64.md#圆角窗口预填的实测结果)
+
 | 原件 | HAP SHA-256 | 包内 libLadybird.so Build ID |
 |---|---|---|
 | A · build/release58.WJ3dbzYU/pair/ohos-browser/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap | a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc | 341a938d927e867f10880a9d6fbc4c13c10779e0 |
