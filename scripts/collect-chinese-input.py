@@ -39,6 +39,8 @@ def main():
     def shell(*cmd): return hdc('shell',shlex.join(list(map(str,cmd))))
     def check_focus():
         if not window or focused_window(shell, pid) != window:
+            (out/'focus-lost-windows.txt').write_text(shell('hidumper','-s','WindowManagerService','-a','-a'))
+            grab('focus-lost')
             raise RuntimeError('输入法测试窗口失焦或位置变化')
     def grab(label):
         remote='/data/local/tmp/ohlb-ime-'+rid+'.jpeg'; image=out/(label+'.jpeg')
@@ -84,7 +86,17 @@ def main():
             left,top,width,height = window[1]
             regions = [r for r in regions if left <= r['bounds'][0] < r['bounds'][2] <= left+width and top <= r['bounds'][1] < r['bounds'][3] <= top+height]
             if not any(rid in r['text'] and f'127.0.0.1:{args.port}/ime-acceptance' in r['text'] for r in regions):
-                continue
+                address = [r for r in regions if f'127.0.0.1:{args.port}/ime-acceptance' in r['text']]
+                if len(address) != 1:
+                    continue
+                loader = out/'launch-report.json'
+                try:
+                    hdc('file','recv','-b','moe.kiwi.ladybird','/data/storage/el2/base/files/browser-loader-report.json',loader)
+                    proof = json.loads(loader.read_bytes())
+                except (RuntimeError, subprocess.CalledProcessError, json.JSONDecodeError):
+                    continue
+                if (str(proof.get('pid')) != pid or proof.get('diagnosticRunId') != rid or proof.get('initialUrl') != url):
+                    continue
             page_seen = True
             if any('Ladybird quit unexpectedly' in region['text'] for region in regions):
                 dismiss = [region for region in regions if region['text'] == 'Not now']
