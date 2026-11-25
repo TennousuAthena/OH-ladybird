@@ -13,12 +13,12 @@
 | 游戏手柄（LibGamepad） | 上游 SDLGamepadSource 经 SDL3 取输入。SDK 的 GameControllerKit 提供 OH_GameDevice_GetAllDeviceInfos、设备监视和 OH_GamePad 按钮与轴回调。当前没有物理手柄端到端证据。 | 交叉核对系统设备标识、连接事件、网页 navigator.getGamepads()、按键与双轴变化及拔出事件。虚拟摇杆样本单独标注。 |
 | 输入法 | 0045 修复首次触摸网页输入框时的小艺输入法连接。 | 普通候选实测三次组合，以及删除、切焦和重入，最终两框为“我我”和“你好”。见 ime-0045/events.json，地址栏截图见 ime/。 |
 | 剪贴板 | 网页通过 UI IPC 到 QClipboard，鸿蒙 Qt 插件的 qohosplatformclipboard.cpp 接入系统 Pasteboard。 | 主机离屏 Qt 已回读临时标记。HAD-W32 跨应用复制粘贴列为人工项。SDK 的 OH_Pasteboard_GetData 需读权限；SetData 可写回统一数据，但接口无法将来源身份、变更计数、跨设备来源与延迟数据提供者一并恢复。无人值守期间保留原剪贴板。人工复验可在专用测试账户中从网页复制唯一中英文标记，在系统文本框粘贴，再反向操作并核对正文。 |
-| 文件选择与下载 | Qt 下载 UI 与上游文件选择入口存在，鸿蒙系统选取、用户目录保存与权限待验。 | 选择项目测试文件，取消一次、确认一次；核对保存位置、摘要及重复名处理。 |
+| 文件选择与下载 | 0049 通过 DocumentViewPicker 选择文件或另存链接，自动下载进入应用私有 Downloads。取消选择返回空列表。 | 最终双包各测一次取消、一次确认和两次同名下载，核对网页收到的字节与磁盘摘要。[实现与复测入口](platform-io-0049.md) |
 | 系统外观 | 鸿蒙 Qt 平台主题从 QAbility 的 `config.colorMode` 接收变更；浏览器通过 SystemAppearance 更新工具栏与跟随系统的网页视图。 | 平板模拟器 API 26 已验证浅→深→浅。同一 Qt 窗口的地址栏底色 RGB 从 (234,234,234) 变为 (62,62,64)，恢复原色；同一网页的 `matchMedia` 收到两次 change。系统显示与亮度页最终回读为原值 Light。[截图、回执和复跑方法](evidence/tablet-appearance/README.md)。HAD-W32、浏览器菜单及设置页仍待验。 |
 | 密度、窗口 | HAD-W32 上系统密度与 Qt DPR 均为 1.9，自由窗口六档实测 1 Qt 逻辑像素对应 1 vp。 | resize-matrix/ 含 360×780 至 1500×950 及横窗 780×360，同一进程内实时切换。分屏、设备旋转和其他设备形态待验。 |
 | 触控与键鼠 | 0039 识别触屏，保留 Qt 原生触控板路径。 | gpu-touch-multi/summary.json 十项为真，包括注入触摸帧、惯性、双指平移和捏合。物理触控板待验。 |
 | 系统证书 | RequestServer/CURL 回调接 NetworkKit 系统验证。 | 本地可控链及可信 HTTPS 对照，自签、过期、域名不符均记录具体失败原因。 |
-| 系统代理 | 0048 将鸿蒙默认代理、排除项和变更通知接入 RequestServer。 | 主机 system-proxy 已通过。真机需分别取得代理转发与直连的唯一请求 ID。 |
+| 系统代理 | 0048 将鸿蒙默认代理、排除项和变更通知接入 RequestServer。2in1 模拟器验证应用代理热清除，浏览器 PID 3508 与两个 RequestServer PID 均保持。 | 源站分别回传代理请求 2481052833927034 和直连请求 4147465995634550。HAD-W32 系统 Wi-Fi 代理与最终双包仍待验证。[模拟器原始回执](evidence/proxy-0048/hot-fixed/summary.json) · [真机测量方法](system-proxy-0048-measurement.md) |
 | 字体 | 系统字体代理负责枚举，上游合成器复用字体字节与 TTC 索引。 | 常规、粗体和中英混排截图，字族回退、实际加载文件和错误记录。 |
 | 前后台与内存告警 | 独立候选 0051 通过 Qt 订阅应用上下文的 onMemoryLevel，在 GUI 线程清理 QPixmapCache，并经现有视图 IPC 清理 WebContent 和 worker 的 HTTP 内存缓存及 WebContent 保留的样式数据。前后台内存告警均触发，同批排队通知合并，单独的 UI_HIDDEN 跳过。普通 ARM64 前端已定向重编、重链接。 | 待在含 0051 的独立候选包记录告警级别、分派日志、相同 PID 集合的告警前后 PSS、同页恢复和重绘。现有 43 补丁对照与滚动 PSS 基线无此变更。 |
 | 定位、相机、麦克风 | 上游 PermissionManager 管理站点权限；鸿蒙授权及拒绝映射待验，WebRTC 暂缓。 | 用户拒绝、系统拒绝、接口缺失分别记录 JS 结果及系统权限状态；不授予测试不需要的权限。 |
