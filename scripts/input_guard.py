@@ -94,6 +94,10 @@ class Ledger:
         self.active['end'] = now
         self.active = None
 
+    @staticmethod
+    def delayed_in_window(row, stamp):
+        return 990 <= stamp-row['pulses'][0][2] <= 1002
+
     def event(self, stamp, pid, tid, tag, msg):
         self.check_pointer_arrivals()
         if 'usual.event.power.USER_ACTIVITY' in msg:
@@ -105,7 +109,7 @@ class Ledger:
                 if not pulses and inside and (stamp <= row['start']+1000 or
                         (row['args'][0]=='swipe' and self.swipe_move_at(row, stamp))):
                     matches.append(row)
-                elif len(pulses)==1 and pulses[0][:2]==[pid,tid] and 990<=stamp-pulses[0][2]<=1002:
+                elif len(pulses)==1 and pulses[0][:2]==[pid,tid] and self.delayed_in_window(row, stamp):
                     matches.append(row)
             require(len(matches)==1, '未登记、重复或归属有歧义的 USER_ACTIVITY')
             row = matches[0]
