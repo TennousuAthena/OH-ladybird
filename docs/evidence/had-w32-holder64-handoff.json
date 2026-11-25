@@ -1,0 +1,33 @@
+{
+  "oldPid": 33790,
+  "oldCommand": [
+    "/Users/takuenn/.venv/bin/python3",
+    "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/acceptance-24-holder/resume40/power47.py"
+  ],
+  "oldNextRead": "2026-11-26T05:27:31.034544+08:00",
+  "intervalSeconds": 1800,
+  "lock": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/acceptance-24-holder/resume40/power43/monitor.lock",
+  "oldChildren": 0,
+  "scriptSha256": "f567155fa7530111552bea0e7e838dca04e4a18d76c9ab9191021486c5b0d553",
+  "handoff": "2026-11-26T05:16:48.907047+08:00",
+  "newPid": 74020,
+  "newCommand": [
+    "/Users/takuenn/.venv/bin/python3",
+    "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/scripts/holder_admission.py",
+    "--monitor-at",
+    "1795642051.034544"
+  ],
+  "oldExited": true,
+  "lockContended": true,
+  "startup": {
+    "pid": 74020,
+    "lease": "1f99b78d46b34e3ca93bddd0dff22a23",
+    "device": "192.168.2.121:40679",
+    "intervalSeconds": 1800,
+    "ready": false,
+    "firstRead": 1795642051.034544,
+    "phase": "等待原定时刻",
+    "deviceReads": 0,
+    "nextRead": 1795642051.034544
+  }
+}

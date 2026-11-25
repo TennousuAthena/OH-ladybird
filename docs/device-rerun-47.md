@@ -7,18 +7,34 @@
 3. 打开系统设置的「显示和亮度」，开启自动亮度。
 4. 确认附近耳机已关机或已断开连接，再把设备交给持机者。
 
+**#64 持机者准入。** 唯一持机轮询每 30 分钟按原定时刻读 BatteryService、PowerManagerService、DisplayPowerManagerService、WindowManagerService 和 AudioPolicyService（`-d`）。最后一项保存策略原表，提取唯一最高优先输出。连续两轮都须是 AC（两读至少相隔 5 分钟）、AWAKE、ScreenOffTime=-1ms、非锁屏焦点、自动亮度 ON，并用单调时钟证明 Last Refresh 至少 10 分钟不变、Last Screen Off 同值。实际取两轮完整原件，间隔约 30 分钟。任一读失败或不合格从下轮重新累计。
+
+两轮都逐窗比对归档的用户窗 605–610（名称、显示器、PID、ID、模式和矩形），焦点必须是 605。允许留存归档的 `browser10 / PID 22533 / WinId 682`。它在第一步核标后单独关闭。新增陌生应用窗、换 PID 或焦点不符均继续等待。SPEAKER 和 BLUETOOTH_A2DP 分支沿用本手册的专项限制。
+
+Cindy 条件心跳由原任务持有人管理，ID `466a9bb5-5f5e-49a2-b964-ee81111a882e`，Asia/Hong_Kong 每小时 28、58 分，首次 2026-11-26 05:28。它执行下列纯主机命令。只有退出 0 且 JSON 的 `ready` 为 true 才唤醒原任务进入第 1 步。命令回放两次原表，同时校验排他锁、当前会话占用、有效期和风险。新进程从既定时刻首次读取，不承接旧进程的双读作为准入。实际启动入口会再读现场，保持会话互斥；用户或项目窗口发生变化时，以新回执为准。
+
+2026-11-26 05:16:48（香港时间）已将原锁从 PID 33790 交给 PID 74020。原进程已退出，新进程启动读取次数为 0，首读仍定在 05:27:31.034544，下次按此时刻加 1800 秒。主机交接回执为 `build/acceptance-24-holder/resume40/power64/handoff.json`，实时状态为同目录 `status.json`。旧 `power47/status.json` 仅供核对交接前状态。 [交接回执副本](evidence/had-w32-holder64-handoff.json)
+
+~~~bash
+python3 scripts/holder_admission.py --poll-only
+~~~
+
+计分仍由每臂输入守卫核实项目输入与人工输入。非项目输入、断电、锁屏、熄屏或运行状态读回失败，守卫一经发现即走原中止及清理路径，保留失败臂和原件。停止标记阻止同会话启动下一臂。先交还，再等新一轮交机准入。30 分钟只用于等待持机，不用于运行中检测。 运行中每次状态回读完成后等待 0.5 秒再读，单次命令超时 4 秒即中止。守卫同时比对入场时 AWAKE 转换的原因和时间，已断开又接回的 PLUG_CHANGE 仍能在后一次原表中识别。人工输入沿用实时日志归属，端点快照不能证明采样间隙内所有瞬时变化。
+
+主机离线复核依次运行 `python3 scripts/test-holder-admission.py -v`、`python3 scripts/test-input-guard-runner.py -v` 和 `python3 scripts/test-input-guard.py -v`。稳定版分别通过 3、17、23 项。[逐例结果与源码哈希](evidence/had-w32-holder64-offline.json)
+
 顺序为普通包程序化滚动五对、普通包 Speedometer 五对、GPU 包、JetStream 子集、MotionMark 入口检查和交还。从仓库根目录按块运行；除首次采样外，非零退出即停止计分，保留原件。时间为排班估值。
 
 | 步骤 | 持机者完成什么 | 时间依据 |
 |---|---|---|
-| 1 | 用户交回前台，核包，在同一主机台账下操作 | 预留 5–10 分钟 |
+| 1 | 等连续两轮准入后，用户交回前台，核包，在同一主机台账下操作 | 新达到条件后约 30–60 分钟取得双读，放行后另留 5–10 分钟 |
 | 2 | 接电双读，取得普通包安装身份，建立两个项目页 | 首次接电及每次重连各留至少 10 分钟无人输入，另留 4–10 分钟安装和建窗 |
 | 3 | 普通包对系统浏览器，两项各收五对 | 滚动预留 10–25 分钟，Speedometer 预留 25–45 分钟 |
 | 4 | 切 GPU、重建会话，再做专项并交还 | GPU Speedometer 预留 25–45 分钟；JetStream 两臂等待上限合计 3 小时；MotionMark 本场跳过 |
 
 ## 1. 用户交接、核包、进入外层主机台账
 
-唯一持机者与旧只读轮询交接排他锁，负责核窗和收尾，全程不操作蓝牙。按本次连接获取地址、端口、窗口身份和包身份。交接和主机核包预留 5–10 分钟。[上次交还待办](delivery-d8ecca134.md)
+唯一持机者通过持机会话锁与现行轮询互斥，负责核窗和收尾，全程不操作蓝牙。按本次连接获取地址、端口、窗口身份和包身份。交接和主机核包预留 5–10 分钟。[上次交还待办](delivery-d8ecca134.md)
 
 在主机 Bash 设置本次无线目标 DEVICE。以下取包命令绑定 #58 正式双包；完整路径和 SHA-256 已逐项与 `build/release58.WJ3dbzYU/pair/verified-pair.json`、HAP 实物及 SDK 验签回执核对。
 
@@ -37,7 +53,7 @@ echo "$ENTRY_SHA  $ENTRY_HAP" | shasum -a 256 -c - || exit 1
 python3 -c 'import psutil,hashlib; assert hasattr(hashlib,"file_digest")' || exit 1
 export RUN=$(mktemp -d "$ROOT/build/holder-47.XXXXXXXX") OCR="$ROOT/build/read-device-screenshot"
 if ! test -x "$OCR"; then export OCR="$RUN/read-device-screenshot"; xcrun swiftc scripts/read-device-screenshot.swift -o "$OCR" || exit 1; fi
-python3 scripts/host_input_ledger.py run --output "$RUN/ledger" --hdc "$REAL_HDC" -- /bin/bash --noprofile --norc
+python3 scripts/host_input_ledger.py run --output "$RUN/ledger" --hdc "$REAL_HDC" -- python3 scripts/holder_admission.py --output "$RUN/admission64"
 ~~~
 
 刚打开的 Bash 是外层持机驱动。最近一次真机交还原件记录的是旧 GPU（2b89d444…），上面的 ENTRY_HAP 专供恢复。以下先只读核对本次 BMS updateTime 与该次交还的安装回执；若不匹配，保全当前安装，取得与当前入场包相符的回执和恢复 HAP 后再安排换包。新普通包和新 GPU 均为拟装测试包。准备、安装、逐臂守卫和交还都使用同一台账注入的 HDC。
@@ -86,7 +102,7 @@ raw shell 'hidumper -s WindowManagerService -a -a' >"$RUN/entry/after-project-cl
 
 ## 2. 准入、安装普通包、建立本次独立窗口
 
-持机者固定亮度并关闭自动亮度。首次接电及每次重连都执行下方的 `admit_ac`，在新目录保留两次交流供电、AWAKE、ScreenOffTime 为 Timeout=-1ms 的读数。两读之间保持无人输入，按回执时间核实至少 600 秒且 Last Refresh 同值，同时满足接电双读至少相隔 2 分钟。一般样本作废后的 5 分钟等待仅用于该样本。连续供电时，换包及逐臂用 `current` 核对当下条件；发现断电即停，即使两次采样之间已重新接上，也须重跑 `admit_ac`。无法由本次项目操作解释的 Last Refresh 变化须保留并中止。
+第 1 步交机准入时须是自动亮度 ON。通过后，持机者才按滚动协议固定亮度并关闭自动亮度。首次接电及每次重连都执行下方的 `admit_ac`，在新目录保留两次交流供电、AWAKE、ScreenOffTime 为 Timeout=-1ms 的读数。两读之间保持无人输入，按回执时间核实至少 600 秒且 Last Refresh 同值，同时满足接电双读至少相隔 5 分钟。一般样本作废后的 5 分钟等待仅用于该样本。连续供电时，换包及逐臂用 `current` 核对当下条件；发现断电即停，即使两次采样之间已重新接上，也须停止本会话并从手册开头重新准入。无法由本次项目操作解释的 Last Refresh 变化须保留并中止。
 
 ~~~bash
 read_power() { python3 scripts/check-device-resume.py --hdc "$HDC" --device "$DEVICE" --scroll --output-dir "$IDLE" "$@"; }
@@ -113,6 +129,7 @@ PY
 admit_ac || exit 1
 current() {
   unset CONDITIONS
+  test -n "$OH_LADYBIRD_HOLDER_GATE" && test -f "$OH_LADYBIRD_HOLDER_GATE/admitted.json" && test ! -e "$OH_LADYBIRD_HOLDER_GATE/stopped.json" || return 1
   test -n "$IDLE" && test -f "$IDLE/reconnect-passed" || return 1
   read_power --current || { unset IDLE; return 1; }
   CONDITIONS=$(python3 - "$IDLE" <<'PY'

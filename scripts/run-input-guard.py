@@ -13,6 +13,7 @@ import time
 
 from input_guard import Ledger, STREAM_TIMEOUT, require
 from host_input_ledger import session
+import holder_admission
 from mirror_sample_retry import LogLoss, run_mirror, mirror_sample, wait_idle
 
 
@@ -31,6 +32,16 @@ def loss_scope(tag, message):
 
 def run(args, idle_before=False):
     args.output.mkdir(parents=True, exist_ok=False)
+    gate = os.environ.get('OH_LADYBIRD_HOLDER_GATE')
+    stop_file = None
+    if gate:
+        gate = Path(gate)
+        admitted = json.loads((gate/'admitted.json').read_bytes())['start']
+        stop_file = gate/'stopped.json'
+        require(not stop_file.exists() and admitted['device'] == args.device, '持机会话已中止或目标不符')
+        awake_record = r'^State: AWAKE +Reason: (\w+ +Time: \d+) *$'
+        entry = holder_admission.split_snapshot((gate/'hidumper.txt').read_text(), list(holder_admission.SERVICES))
+        admitted_awake = holder_admission.single(entry['power'], awake_record)
     prefix = [args.hdc, '-t', args.device, 'shell']
     ledger = Ledger()
     lock = threading.Condition()
@@ -62,8 +73,10 @@ def run(args, idle_before=False):
         save('clock',device=args.device,before=before,after=after,epoch=epoch,low=low,high=high)
     except BaseException as error:
         save('aborted',reason=str(error) or type(error).__name__); journal.close(); raise
-    def fail(reason):
+    def fail(reason, revoke=True):
         if not failures:
+            if stop_file is not None and revoke:
+                holder_admission.write(stop_file, dict(reason=str(reason), guard=str(args.output)))
             failures.append(str(reason)); save('aborted',reason=str(reason),watermark=watermark,
                                              silenceMs=round((time.monotonic()-last_packet)*1000),armed=armed)
         lock.notify_all()
@@ -71,6 +84,34 @@ def run(args, idle_before=False):
     save('log-scope', tags=tags)
     feed = subprocess.Popen([*prefix,'hilog','-v','epoch','-T',tags],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='strict')
     closing = threading.Event()
+    end_states = threading.Event()
+    first_state = threading.Event()
+
+    def check_state():
+        start = time.monotonic_ns()
+        raw = holder_admission.snapshot(args.hdc, args.device, False)
+        try:
+            focus = holder_admission.running_sample(raw, admitted['times'][1])
+            if holder_admission.single(raw['power'], awake_record) != admitted_awake:
+                raise ValueError('AWAKE 的原因或转换时间已变化，停止本会话')
+        except ValueError:
+            holder_admission.write(args.output/'invalid-device-state.json', raw)
+            raise
+        with lock:
+            save('device-state', startNs=start, endNs=time.monotonic_ns(), focus=focus)
+
+    def watch_state():
+        try:
+            while not end_states.is_set():
+                check_state()
+                first_state.set()
+                if end_states.wait(.5):
+                    break
+        except Exception as error:
+            with lock: fail(error)
+            first_state.set()
+
+    state_thread = None
     def monitor():
         nonlocal watermark,last_packet
         try:
@@ -168,6 +209,10 @@ def run(args, idle_before=False):
                     fail(error); reply=dict(ok=False,error=str(error))
                 self.wfile.write((json.dumps(reply)+'\n').encode())
     try:
+        if gate:
+            state_thread = threading.Thread(target=watch_state, daemon=True)
+            state_thread.start()
+            require(first_state.wait(5), '运行条件首读超时')
         with tempfile.TemporaryDirectory(prefix='oh-input-',dir='/tmp') as tmp:
             path=tmp+'/guard.sock'
             with socketserver.UnixStreamServer(path,Client) as server:
@@ -184,12 +229,19 @@ def run(args, idle_before=False):
                         with lock:
                             boundary = time.monotonic_ns()//1000000+high
                             wait_for_evidence(lambda: watermark>=boundary, '重试前空闲期结尾缺少日志')
-                    child=subprocess.Popen(args.command,env=dict(os.environ,OH_LADYBIRD_INPUT_GUARD=path),start_new_session=True)
+                    with lock:
+                        healthy()
+                        child=subprocess.Popen(args.command,env=dict(os.environ,OH_LADYBIRD_INPUT_GUARD=path),start_new_session=True)
                     try:
                         while child.poll() is None:
                             with lock: healthy()
                             time.sleep(.05)
+                        if gate:
+                            end_states.set()
+                            state_thread.join()
+                            check_state()
                         with lock:
+                            healthy()
                             finish=time.monotonic_ns()//1000000+high
                             wait_for_evidence(lambda: watermark>=finish, '结束时未收到越过边界的日志')
                             require(not ledger.pending,'结束时仍有未结算输入')
@@ -218,10 +270,13 @@ def run(args, idle_before=False):
             armed = False
             if isinstance(error, LogLoss) and failures:
                 raise InterruptedError(failures[0]) from error
-            fail(str(error) or type(error).__name__)
+            fail(str(error) or type(error).__name__, revoke=not isinstance(error, LogLoss))
         raise
     finally:
         closing.set()
+        end_states.set()
+        if state_thread:
+            state_thread.join()
         with lock: armed=False
         feed.terminate(); feed.wait(timeout=5); thread.join(timeout=2); journal.close()
 

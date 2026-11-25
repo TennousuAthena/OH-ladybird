@@ -1,0 +1,93 @@
+{
+  "sha256": {
+    "scripts/holder_admission.py": "f567155fa7530111552bea0e7e838dca04e4a18d76c9ab9191021486c5b0d553",
+    "scripts/run-input-guard.py": "8ec6ff76dbcc97e48d9afd03761ac8cb0a4c868df4358fa0b5a83f12d556aa9d",
+    "scripts/test-holder-admission.py": "810ba86b2e2d910a8211cb085afe5f46ebfa4705cf0cc3e70188be7f85537adc",
+    "scripts/test-input-guard-runner.py": "e532509d54e8ae5dfd70369036af3cbb75b1ba43c1c163de9831eb978185a154",
+    "scripts/test-input-guard.py": "742bfdff9c87c00f692c091c6300e569d1407647223021b4072155717c3041b9"
+  },
+  "tests": [
+    {
+      "file": "scripts/test-holder-admission.py",
+      "exitCode": 0,
+      "started": 1795641616.7330189,
+      "ended": 1795641616.79129,
+      "result": [
+        "Ran 3 tests in 0.004s",
+        "",
+        "OK"
+      ],
+      "cases": [
+        "test_interval_and_running (__main__.AdmissionTests.test_interval_and_running) ... ok",
+        "test_local_ready_replays_both_samples_and_lease (__main__.AdmissionTests.test_local_ready_replays_both_samples_and_lease) ... ok",
+        "test_windows_and_routes (__main__.AdmissionTests.test_windows_and_routes) ... ok"
+      ]
+    },
+    {
+      "file": "scripts/test-input-guard-runner.py",
+      "exitCode": 0,
+      "started": 1795641616.79131,
+      "ended": 1795641668.959197,
+      "result": [
+        "Ran 17 tests in 52.135s",
+        "",
+        "OK"
+      ],
+      "cases": [
+        "test_critical_limit (__main__.SupervisorTests.test_critical_limit) ... ok",
+        "test_critical_limit_and_unregistered_input (__main__.SupervisorTests.test_critical_limit_and_unregistered_input) ... ok",
+        "test_device_evidence_buffered_after_first_publication (__main__.SupervisorTests.test_device_evidence_buffered_after_first_publication) ... ok",
+        "test_future_timestamp (__main__.SupervisorTests.test_future_timestamp) ... ok",
+        "test_gated_registered_click (__main__.SupervisorTests.test_gated_registered_click) ... ok",
+        "test_live_replug (__main__.SupervisorTests.test_live_replug) ... ok",
+        "test_live_screen_lock (__main__.SupervisorTests.test_live_screen_lock) ... ok",
+        "test_live_unplug (__main__.SupervisorTests.test_live_unplug) ... ok",
+        "test_lost_stream_restores (__main__.SupervisorTests.test_lost_stream_restores) ... ok",
+        "test_missing_press_times_out_even_if_log_is_silent (__main__.SupervisorTests.test_missing_press_times_out_even_if_log_is_silent) ... ok",
+        "test_registered_click (__main__.SupervisorTests.test_registered_click) ... ok",
+        "test_sparse_stream (__main__.SupervisorTests.test_sparse_stream) ... ok",
+        "test_unknown_activity_restores (__main__.SupervisorTests.test_unknown_activity_restores) ... ok",
+        "test_unknown_limit (__main__.SupervisorTests.test_unknown_limit) ... ok",
+        "test_vision_limit_preserves_input_matching (__main__.SupervisorTests.test_vision_limit_preserves_input_matching) ... ok",
+        "test_vision_without_proc_quota_is_unknown (__main__.SupervisorTests.test_vision_without_proc_quota_is_unknown) ... ok",
+        "test_zero_milliseconds (__main__.SupervisorTests.test_zero_milliseconds) ... ok"
+      ]
+    },
+    {
+      "file": "scripts/test-input-guard.py",
+      "exitCode": 0,
+      "started": 1795641668.959222,
+      "ended": 1795641669.0214589,
+      "result": [
+        "Ran 23 tests in 0.015s",
+        "",
+        "OK"
+      ],
+      "cases": [
+        "test_buffered_evidence_uses_host_arrival_clock (__main__.InputGuardTests.test_buffered_evidence_uses_host_arrival_clock) ... ok",
+        "test_click_device_causality_bounds (__main__.InputGuardTests.test_click_device_causality_bounds) ... ok",
+        "test_extra_or_missing_pulse (__main__.InputGuardTests.test_extra_or_missing_pulse) ... ok",
+        "test_factors_and_stability (__main__.InputGuardTests.test_factors_and_stability) ... ok",
+        "test_foreign_target_or_publisher (__main__.InputGuardTests.test_foreign_target_or_publisher) ... ok",
+        "test_four_complete_swipes (__main__.InputGuardTests.test_four_complete_swipes) ... ok",
+        "test_home_and_volume_keys_match_only_the_registered_key (__main__.InputGuardTests.test_home_and_volume_keys_match_only_the_registered_key) ... ok",
+        "test_isolated_service_or_missing_chain (__main__.InputGuardTests.test_isolated_service_or_missing_chain) ... ok",
+        "test_missing_press_or_delivery_cannot_arrive_after_deadline (__main__.InputGuardTests.test_missing_press_or_delivery_cannot_arrive_after_deadline) ... ok",
+        "test_real_click_prefix_then_synthetic_completion (__main__.InputGuardTests.test_real_click_prefix_then_synthetic_completion) ... ok",
+        "test_real_prefix_requires_command_interval_and_target (__main__.InputGuardTests.test_real_prefix_requires_command_interval_and_target) ... ok",
+        "test_real_swipe_prefix_then_synthetic_completion (__main__.InputGuardTests.test_real_swipe_prefix_then_synthetic_completion) ... ok",
+        "test_swipe_ambiguous_delayed_pulse_and_missing_tail (__main__.InputGuardTests.test_swipe_ambiguous_delayed_pulse_and_missing_tail) ... ok",
+        "test_swipe_missing_late_or_displaced_evidence (__main__.InputGuardTests.test_swipe_missing_late_or_displaced_evidence) ... ok",
+        "test_up_cannot_replace_missing_press (__main__.InputGuardTests.test_up_cannot_replace_missing_press) ... ok",
+        "test_absolute_difference (__main__.RefreshAgreementTests.test_absolute_difference) ... ok",
+        "test_invalid_broadcasts_rejected_before_comparison (__main__.RefreshAgreementTests.test_invalid_broadcasts_rejected_before_comparison) ... ok",
+        "test_original_power_receipts_and_system_events (__main__.RefreshAgreementTests.test_original_power_receipts_and_system_events) ... ok",
+        "test_archived_two_swipes (__main__.SwipeStreamTests.test_archived_two_swipes) ... ok",
+        "test_broken_injection_stream (__main__.SwipeStreamTests.test_broken_injection_stream) ... ok",
+        "test_open_registration_alone_cannot_explain_late_pulse (__main__.SwipeStreamTests.test_open_registration_alone_cannot_explain_late_pulse) ... ok",
+        "test_real_endpoints_and_extra_broadcast (__main__.SwipeStreamTests.test_real_endpoints_and_extra_broadcast) ... ok",
+        "test_stream_requires_recent_point_and_target_down (__main__.SwipeStreamTests.test_stream_requires_recent_point_and_target_down) ... ok"
+      ]
+    }
+  ]
+}
