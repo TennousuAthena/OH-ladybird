@@ -401,7 +401,14 @@ python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 
 ## #64 真机调优 A/B（待测）
 
-**GPU 绘制须单独配对。** 两个 release58 包默认均请求 CPU。在同一 GPU 包 aaa8fc85 上仅切换 `pageGpuPainting`，按界面确认并冷启动，每臂存下 loader 的 `pageGpuPaintingEffective`、`paintingBackendRequested`、实际上下文或回退日志，核对终点和页面像素。实际后端无法确认的臂单列。CPU/GPU 交替先后取五个有效对，完成后恢复原设置；模拟器图形栈不能代表真机。
+**真机调优第一项：同一 GPU 包的绘制与共享图像。** 正式默认态成绩另表保留。固定 release58 GPU 包 aaa8fc85、页面、窗口、刷新率和其余设置，先存原设置字节。按下表做两组相邻状态配对，每组交替先后取五个有效对，每次改一项，按菜单确认并冷启动。
+
+| 对照 | A 状态 | B 状态 | 要回答的问题 |
+|---|---|---|---|
+| ① 页面绘制 | CPU，图像共享关 | GPU，图像共享关 | 切换栅格后端，在仍经位图路径时的端到端变化 |
+| ② 图像共享 | GPU，图像共享关 | GPU，图像共享开 | 绘制后端固定后，改变页面帧交付方式的增量 |
+
+逐臂保存 loader 中 `pageGpuPainting`、`gpuImageSharing` 的配置及生效值、`gpuImageSharingDependencySatisfied`、`paintingBackendRequested`，并用实际上下文、NativeImage 消费或 CPU 回退回执判定路径。图像共享依赖已确认开启的 GPU 绘制。每对核验页面终点、颜色及像素，报告系统呈现 FPS、帧间隔 P95 和逐对差值；路径无法确认或发生回退的臂单列。若需诊断位图读回或复制区域，另开诊断轮记录计数、字节及损伤矩形，避免把插桩计入成绩。完成后恢复并回读原设置。[开关依赖与历史证据](performance-optimization-backlog.md)
 
 **调用栈在单独的诊断轮采集。** 通过原入场和渲染流守卫后，在已核实焦点的项目窗关闭周期 PNG，记下 Browser PID 和 /proc/PID/stat 的启动时间。使用本轮专属临时路径，在页面放行前启动 `hiperf record -e sw-cpu-clock --clockid monotonic -m 64 -f 99 -d 10 -p "$PID" -s fp -o "$OUT"`（设备 shell 内执行）。同步保存页面放行、frame30–210 单调时钟和采后 PID/启动时间。FP 无法恢复调用者时在独立轮改用 `-s dwarf`。按包内 ELF Build ID、QtMainThread 和页面时间窗复算，列出有效栈深、目标叶样本数、可识别直接调用者数及未知数。诊断后取回并清理本轮文件，正式五对另行无采样运行。
 

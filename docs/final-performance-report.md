@@ -2,6 +2,8 @@
 
 ### HAD-W32 已有实测与最终包状态
 
+模拟器没有发现足以解释历史滚动差距（43.87 对 113.20 FPS）的单点。默认软件路径中，最值得真机验证的结构性成本是 CPU 栅格，以及页面位图到 Qt backing store、再到原生窗口缓冲的两段复制；损伤区域覆盖全窗时可以发生两次整窗级复制。调用栈证明两个位置都在工作，未记录每帧的复制面积。真机调优第一项在同一 GPU 包分别对照「CPU → GPU 绘制」和「GPU 绘制下共享图像关 → 开」。[滚动调用栈](release58-qt-stacks-65.md) · [真机配对手册](device-rerun-47.md#64-真机调优-ab待测)
+
 release58 两包在模拟器默认态的 loader 都记录了 `paintingBackendRequested=CPU`。要评估 GPU 绘制，需要在同一 GPU 签名包打开普通网页 GPU 绘制选项、确认并冷启动，与关闭状态做真机配对。模拟器图形栈不能代表 HAD-W32。[真机 A/B 手册](device-rerun-47.md#64-真机调优-ab待测)
 
 最大已知差距是滚动和 Speedometer。最终普通包（a5a85388）和 GPU 包（aaa8fc85）只有构建级优化（Release、ThinLTO、Rust release），尚无真机实测收益。[最终包性能状态](ohos-performance-comparison.md)

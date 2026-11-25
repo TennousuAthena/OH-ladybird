@@ -4,6 +4,8 @@
 
 ## #65 滚动调用者与候选选择
 
+**#66 上限估算。** 把目标调用在 QtMainThread 的样本占比，乘以该线程在同一页面时间窗占全系统非空闲 CPU 时间的比例。假设能省去该调用的全部工作，窗口矩形填底在普通包两轮的估算上限为 **2.62%–3.30%**，Qt backing store 清透明为 **3.20%–3.30%**。只取已识别项目进程作分母，分别为 4.64%–5.15% 和 5.15%–5.67%。这些是小样本的 CPU 预算，不能换算成 FPS；GPU 包默认态只有叶地址，无法按普通包比例拆分调用者。[两包、分母与复算命令](perf-candidates/65-cpu-ceilings.md) · [下一版 Qt 层候选评估](perf-candidates/66-opaque-surface.md)
+
 在最终普通包的单进程 FP 录制中，程序化滚动第 30–210 帧覆盖 3.003 秒。QtMainThread 的 99 个窗内样本中，32 个 memcpy 分属两个操作：21 个在平台 backing store 刷新原生窗口，11 个在网页视图将位图绘入 Qt 绘图目标。23 个 qt_memfill32 则分为 Qt backing store 开始绘制时清理 10 个、BrowserWindow 显式填底 10 个、窗口圆角绘制 3 个。没有样本把这些填充归到网页控件的 autoFillBackground。FP 的相邻帧可能越过内联或无帧指针的函数。[逐样本复算与指令核验](release58-qt-stacks-65.md) · [源码与缓冲生命周期](release58-qt-paint-source-65.md)
 
 另一次 3.002 秒的 DWARF 窗口有 97 个 QtMainThread 样本。25 个 memcpy 均核到了调用指令：10 个来自平台 flushImmediate 的复制回调，15 个来自网页视图绘制中的 blitImage。28 个 qt_memfill32 里，11 个在 backing store 开始绘制，9 个在窗口填底，8 个在圆角绘制。53 条目标栈均保留了无法命名的线程根部 musl 帧。两次独立采样的分母分别保留。
