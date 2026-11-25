@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,10 @@ class SupervisorTests(unittest.TestCase):
             result=subprocess.run([sys.executable,HERE/'run-input-guard.py','--hdc',hdc,'--device','mock','--output',folder/'log','--',sys.executable,__file__,'child'],env=dict(os.environ,TEST_DIR=tmp,MODE=mode),capture_output=True,text=True,timeout=40)
             success = mode in ('ok','sparse','vision','buffered-click')
             self.assertEqual(result.returncode==0,success,result.stderr)
+            database = (folder/'log-host-input/ledger.sqlite').as_uri()+'?mode=ro'
+            with sqlite3.connect(database,uri=True) as db:
+                raw, = db.execute("SELECT evidence FROM events WHERE kind='dispatch' ORDER BY seq LIMIT 1").fetchone()
+                self.assertEqual(json.loads(raw)['argv'],[str(hdc),'-t','mock','shell','date','+%s.%N'])
             events=[json.loads(line) for line in (folder/'log/events.jsonl').read_text().splitlines()]
             reasons=[row['reason'] for row in events if row['kind']=='aborted']
             if success:

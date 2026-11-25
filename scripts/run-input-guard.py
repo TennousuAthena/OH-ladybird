@@ -12,6 +12,7 @@ import threading
 import time
 
 from input_guard import Ledger, STREAM_TIMEOUT, require
+from host_input_ledger import session
 from mirror_sample_retry import LogLoss, run_mirror, mirror_sample, wait_idle
 
 
@@ -232,4 +233,5 @@ if __name__=='__main__':
     parser.add_argument('--device',required=True); parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('command',nargs='+'); args=parser.parse_args()
     sample = mirror_sample(args.command)
-    raise SystemExit(run_mirror(args, sample, run) if sample else run(args))
+    with session(args.output.with_name(args.output.name+'-host-input'), args.hdc):
+        raise SystemExit(run_mirror(args, sample, run) if sample else run(args))
