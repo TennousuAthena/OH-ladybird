@@ -1,0 +1,18 @@
+{
+  "with": {
+    "hap": "650d3ab73f9a27595398f92f9628b458da952243c90846a9f233def24aa99b7d",
+    "qpa": "b16cb8129a9cfb29d5af86835e524450403edfa84e9ee4bcf9ac5f08f0c71653"
+  },
+  "without": {
+    "hap": "632b854c439debaf97a4c382e7c3cac87c586e3155e80fe87225555a3635840b",
+    "qpa": "9f61b9b59854e0a8933e7fce43741b714ea88913d9bd27a206952f7e08d5a413"
+  },
+  "only": {
+    "hap": "2d8d845be7008235d8514c4c02f333b792407c2eafb4242717bb40467583ae96",
+    "qpa": "4b20ed1c090bf1f0fdce6c93dd7eaeb23701813abd91fcdd6b1a826ce6845504"
+  },
+  "totalEntries": 264,
+  "different": [
+    "libs/arm64-v8a/libqohos.so"
+  ]
+}

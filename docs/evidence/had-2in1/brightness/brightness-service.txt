@@ -1,0 +1,11 @@
+
+-------------------------------[ability]-------------------------------
+
+
+----------------------------------DisplayPowerManagerService----------------------------------
+DISPLAY POWER MANAGER DUMP:
+Display Id=0 State=2 Discount=1.000000 Brightness=50
+DeviceBrightness=50
+Support Ambient Light: TRUE
+Auto Adjust Brightness: OFF
+Brightness Limits: Max=255 Min=1 Default=102

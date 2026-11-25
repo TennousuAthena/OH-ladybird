@@ -1,0 +1,66 @@
+{
+  "device": "127.0.0.1:15285",
+  "model": "emulator",
+  "bundle": "com.huawei.hmos.settings",
+  "wake": "plain",
+  "stages": {
+    "baseline": {
+      "pid": "3016",
+      "window": "73",
+      "focus": "73",
+      "mode": 102,
+      "z": 112,
+      "rect": [
+        76,
+        0,
+        1596,
+        1467
+      ]
+    },
+    "minimized": {
+      "pid": "3016",
+      "window": "73",
+      "focus": "101",
+      "mode": 102,
+      "z": -1,
+      "rect": [
+        76,
+        0,
+        1596,
+        1467
+      ]
+    },
+    "reactivated": {
+      "pid": "3016",
+      "window": "73",
+      "focus": "73",
+      "mode": 102,
+      "z": 112,
+      "rect": [
+        76,
+        0,
+        1596,
+        1467
+      ]
+    },
+    "final": {
+      "pid": "3016",
+      "window": "73",
+      "focus": "73",
+      "mode": 102,
+      "z": 112,
+      "rect": [
+        76,
+        0,
+        1596,
+        1467
+      ]
+    }
+  },
+  "clicks": {
+    "baseline": [
+      1505,
+      61
+    ]
+  }
+}

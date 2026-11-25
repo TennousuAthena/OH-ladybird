@@ -26,6 +26,8 @@
 
 ## 2in1 标题栏与精确恢复
 
+主代理可用 --wake plain 保存不带位置参数的唤回结果，或用 --wake positioned 保存指定原矩形的结果。--system-settings 使用系统设置原生最小化按钮做同机对照。reactivated 为纠偏前的截图及窗口状态。[HAD-W32 复测命令与包对照](../../docs/had-appearance-titlebar.md)
+
 API 26 的 2in1 模拟器实测中，窗口 91 从 2280×1710 最大化到 3120×1955，还原后最小化时 Z 序降至 −1。唤回后人为引入 75 px 纵向偏移，采集器将同一 PID 13610 的窗口拖回初始矩形 [0, 0, 2280, 1710]。目录内有六个状态的完整截图和窗口表。[模拟器记录](../../docs/evidence/2in1-cold-start-titlebar/titlebar/summary.json)
 
 将 Ladybird 自由窗口置于前台后运行 `python3 scripts/window-acceptance/titlebar.py --device "$DEVICE" --output-dir "$NEW_EVIDENCE_DIR"`。需要 Python 3、Pillow 和 HDC。输出目录须为新目录。

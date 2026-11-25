@@ -1,0 +1,322 @@
+[
+  {
+    "confidence": 1,
+    "text": "系统外观实测",
+    "bounds": [
+      281,
+      33,
+      411,
+      60
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Settings",
+    "bounds": [
+      724,
+      33,
+      810,
+      61
+    ]
+  },
+  {
+    "confidence": 1,
+    "text": "1:53647/c3f8b4f19c304eee84a7721bc2339da9",
+    "bounds": [
+      596,
+      105,
+      1087,
+      130
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "✕w Welcome",
+    "bounds": [
+      1073,
+      33,
+      1260,
+      57
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "New Tab",
+    "bounds": [
+      56,
+      95,
+      186,
+      130
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "New Window",
+    "bounds": [
+      56,
+      145,
+      249,
+      177
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "New Private Window",
+    "bounds": [
+      56,
+      195,
+      355,
+      232
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Reopen Closed Tab",
+    "bounds": [
+      56,
+      244,
+      329,
+      279
+    ]
+  },
+  {
+    "confidence": 1,
+    "text": "History",
+    "bounds": [
+      54,
+      312,
+      165,
+      354
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Bookmarks",
+    "bounds": [
+      56,
+      363,
+      219,
+      396
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Downloaas",
+    "bounds": [
+      59,
+      413,
+      219,
+      445
+    ]
+  },
+  {
+    "confidence": 1,
+    "text": "Zoom",
+    "bounds": [
+      59,
+      486,
+      123,
+      511
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "Eind in Page：：",
+    "bounds": [
+      56,
+      535,
+      263,
+      575
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Settings",
+    "bounds": [
+      55,
+      609,
+      177,
+      642
+    ]
+  },
+  {
+    "confidence": 1,
+    "text": "Inspect",
+    "bounds": [
+      55,
+      657,
+      167,
+      690
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Help",
+    "bounds": [
+      59,
+      705,
+      126,
+      740
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Quit",
+    "bounds": [
+      56,
+      755,
+      123,
+      793
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Ctrl+T",
+    "bounds": [
+      483,
+      96,
+      574,
+      127
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Ctrl+N",
+    "bounds": [
+      476,
+      145,
+      571,
+      177
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Ctrl+Shift+N",
+    "bounds": [
+      397,
+      195,
+      570,
+      223
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Ctr+Shift+T",
+    "bounds": [
+      404,
+      245,
+      574,
+      273
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Ladybird quit unexpectedly",
+    "bounds": [
+      619,
+      307,
+      948,
+      342
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Restore the 2 tabs you had open？",
+    "bounds": [
+      622,
+      354,
+      1008,
+      390
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Not now",
+    "bounds": [
+      1312,
+      334,
+      1416,
+      355
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "100%",
+    "bounds": [
+      427,
+      483,
+      508,
+      514
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "CtrltJ",
+    "bounds": [
+      490,
+      413,
+      574,
+      445
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Ctrl+F",
+    "bounds": [
+      483,
+      536,
+      574,
+      568
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "Ctrlt，",
+    "bounds": [
+      492,
+      605,
+      579,
+      641
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "x+",
+    "bounds": [
+      1487,
+      29,
+      1604,
+      57
+    ]
+  },
+  {
+    "confidence": 0.5,
+    "text": "Restore tabs",
+    "bounds": [
+      1481,
+      329,
+      1644,
+      357
+    ]
+  },
+  {
+    "confidence": 1,
+    "text": "★",
+    "bounds": [
+      2213,
+      106,
+      2247,
+      136
+    ]
+  },
+  {
+    "confidence": 0.3,
+    "text": "Report a bug x",
+    "bounds": [
+      2004,
+      178,
+      2255,
+      221
+    ]
+  }
+]

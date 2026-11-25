@@ -1,0 +1,312 @@
+[
+  {
+    "text": "系统外观实测",
+    "confidence": 0.5,
+    "bounds": [
+      281,
+      32,
+      412,
+      61
+    ]
+  },
+  {
+    "text": "Settings",
+    "confidence": 0.5,
+    "bounds": [
+      718,
+      34,
+      810,
+      63
+    ]
+  },
+  {
+    "text": "1:53647/c3f8b4f19c304eee84a7721bc2339da9",
+    "confidence": 1,
+    "bounds": [
+      596,
+      105,
+      1087,
+      130
+    ]
+  },
+  {
+    "text": "Welcome",
+    "confidence": 1,
+    "bounds": [
+      1163,
+      36,
+      1260,
+      57
+    ]
+  },
+  {
+    "text": "New Lab",
+    "confidence": 0.3,
+    "bounds": [
+      56,
+      95,
+      186,
+      130
+    ]
+  },
+  {
+    "text": "New Window",
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      144,
+      249,
+      181
+    ]
+  },
+  {
+    "text": "New Private Window",
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      191,
+      355,
+      234
+    ]
+  },
+  {
+    "text": "Reopen Closed Tab",
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      244,
+      329,
+      279
+    ]
+  },
+  {
+    "text": "History",
+    "confidence": 1,
+    "bounds": [
+      58,
+      314,
+      164,
+      349
+    ]
+  },
+  {
+    "text": "Bookmarks",
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      364,
+      219,
+      392
+    ]
+  },
+  {
+    "text": "Downloads",
+    "confidence": 0.5,
+    "bounds": [
+      59,
+      413,
+      219,
+      445
+    ]
+  },
+  {
+    "text": "Zoom",
+    "confidence": 1,
+    "bounds": [
+      59,
+      486,
+      123,
+      508
+    ]
+  },
+  {
+    "text": "Find in Page：",
+    "confidence": 0.3,
+    "bounds": [
+      56,
+      536,
+      266,
+      574
+    ]
+  },
+  {
+    "text": "Settings",
+    "confidence": 1,
+    "bounds": [
+      55,
+      608,
+      177,
+      642
+    ]
+  },
+  {
+    "text": "Inspect",
+    "confidence": 1,
+    "bounds": [
+      56,
+      658,
+      166,
+      690
+    ]
+  },
+  {
+    "text": "Help",
+    "confidence": 1,
+    "bounds": [
+      59,
+      705,
+      130,
+      740
+    ]
+  },
+  {
+    "text": "Quit",
+    "confidence": 0.3,
+    "bounds": [
+      56,
+      751,
+      130,
+      793
+    ]
+  },
+  {
+    "text": "Ctrl+T",
+    "confidence": 0.5,
+    "bounds": [
+      483,
+      96,
+      570,
+      127
+    ]
+  },
+  {
+    "text": "Ctrl+N",
+    "confidence": 0.5,
+    "bounds": [
+      477,
+      145,
+      570,
+      177
+    ]
+  },
+  {
+    "text": "Ctrl+Shitt+N",
+    "confidence": 0.3,
+    "bounds": [
+      397,
+      195,
+      570,
+      226
+    ]
+  },
+  {
+    "text": "Ctrl+Shift+T",
+    "confidence": 0.5,
+    "bounds": [
+      404,
+      245,
+      574,
+      273
+    ]
+  },
+  {
+    "text": "Ladybird quit unexpectedly",
+    "confidence": 0.5,
+    "bounds": [
+      616,
+      307,
+      948,
+      342
+    ]
+  },
+  {
+    "text": "Restore the 2 tabs you had open？",
+    "confidence": 0.5,
+    "bounds": [
+      619,
+      354,
+      1012,
+      394
+    ]
+  },
+  {
+    "text": "Not now",
+    "confidence": 0.5,
+    "bounds": [
+      1312,
+      334,
+      1416,
+      355
+    ]
+  },
+  {
+    "text": "100%",
+    "confidence": 0.5,
+    "bounds": [
+      427,
+      486,
+      508,
+      514
+    ]
+  },
+  {
+    "text": "CtrltJ",
+    "confidence": 0.5,
+    "bounds": [
+      490,
+      413,
+      570,
+      445
+    ]
+  },
+  {
+    "text": "十",
+    "confidence": 0.3,
+    "bounds": [
+      533,
+      490,
+      554,
+      508
+    ]
+  },
+  {
+    "text": "Ctrl+F",
+    "confidence": 0.5,
+    "bounds": [
+      483,
+      536,
+      574,
+      568
+    ]
+  },
+  {
+    "text": "Ctrlt，",
+    "confidence": 0.5,
+    "bounds": [
+      493,
+      605,
+      574,
+      643
+    ]
+  },
+  {
+    "text": "Restore tabs",
+    "confidence": 0.5,
+    "bounds": [
+      1481,
+      331,
+      1641,
+      356
+    ]
+  },
+  {
+    "text": "Report a bug",
+    "confidence": 0.5,
+    "bounds": [
+      2001,
+      180,
+      2191,
+      218
+    ]
+  }
+]

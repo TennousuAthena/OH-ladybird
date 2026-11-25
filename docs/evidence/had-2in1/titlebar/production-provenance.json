@@ -1,0 +1,22 @@
+{
+  "revision": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
+  "patches": {
+    "patches/qt/0001-ohos-frame-timeline.patch": "06488e6c1c1776b9b4c3bfbc2470605257294275c775d5afb81e1fa321d17450",
+    "patches/qt/0002-ohos-optional-immediate-window-submit.patch": "cb31a251dfd2d08f7c495838f28deebae17d1365d8e8fa6455a4cf377ee9a11f",
+    "patches/qt/0003-ohos-optional-gpu-image-sharing-window.patch": "142d44b21cf472469f57dab738257fa80612d205aa3d7c47725d9d45935f2206",
+    "patches/qt/0004-ohos-shared-display-software-fallback.patch": "c33c4cfb05b5b642371c56e9244d17bb70362eb5710f1398a36783840c8f5aa5",
+    "patches/qt/0005-ohos-title-buttons-by-device.patch": "1f59ab912b4e1623f800bec2a134695f1f47b6034189c22124df3a4c390e3a7a",
+    "patches/qt/0050-ohos-window-vsync-rate-hint.patch": "be5850fedeff8666ecaff34ae34420b7a3298a912c56823be66b436052d30e15"
+  },
+  "sourceSha256": "ad14c1fed11d4fa36917bb0ef53776836a0b50489d3bf7b4cdeefa46e58735c7",
+  "sources": {
+    "src/plugins/platforms/ohos/qohosplatformbackingstore.cpp": "ad14c1fed11d4fa36917bb0ef53776836a0b50489d3bf7b4cdeefa46e58735c7",
+    "src/plugins/platforms/ohos/qohosplatformbackingstoregl.cpp": "6d978f8b4d0ee87f5ffe3b5eafd8803f711417db8809c5773ec33793ac17fa3d",
+    "src/plugins/platforms/ohos/qohosplatformintegration.cpp": "9841d519edbfb19e7ef2dc4d87164b20c36b9450df1acb750403fa76ca7c7ea3",
+    "src/plugins/platforms/ohos/render/qohoswindowproxy.cpp": "eaa53d64522a796a79ab78630f6056d98353b658c23bcfd65f3b17418296e3cf"
+  },
+  "builtPlugin": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/.local/build/qt-ohos/plugins/platforms/libqohos.so",
+  "installedPlugin": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/device-batch-release/qt/plugins/platforms/libqohos.so",
+  "pluginSha256": "c2ecf040fd025d0440e1c351739bbf67c70f2d53025df3aa00ad3a03455b8f06",
+  "matchingBuildAndInstall": true
+}

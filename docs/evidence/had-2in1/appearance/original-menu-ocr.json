@@ -1,0 +1,312 @@
+[
+  {
+    "confidence": 1,
+    "bounds": [
+      281,
+      33,
+      411,
+      61
+    ],
+    "text": "系统外观实测"
+  },
+  {
+    "confidence": 1,
+    "bounds": [
+      722,
+      32,
+      819,
+      57
+    ],
+    "text": "Welcome"
+  },
+  {
+    "confidence": 1,
+    "bounds": [
+      596,
+      109,
+      1084,
+      130
+    ],
+    "text": "1:53647/c3f8b419c304eee84a7721bc2339da9"
+  },
+  {
+    "confidence": 0.3,
+    "bounds": [
+      1067,
+      29,
+      1164,
+      61
+    ],
+    "text": "x+"
+  },
+  {
+    "confidence": 0.3,
+    "bounds": [
+      56,
+      95,
+      186,
+      130
+    ],
+    "text": "New Lab"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      145,
+      249,
+      180
+    ],
+    "text": "New Window"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      195,
+      355,
+      232
+    ],
+    "text": "New Private Window"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      244,
+      329,
+      279
+    ],
+    "text": "Reopen Closed Tab"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      54,
+      311,
+      165,
+      354
+    ],
+    "text": "History"
+  },
+  {
+    "confidence": 1,
+    "bounds": [
+      56,
+      363,
+      219,
+      396
+    ],
+    "text": "Bookmarks"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      59,
+      413,
+      219,
+      445
+    ],
+    "text": "Downloaas"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      59,
+      486,
+      123,
+      511
+    ],
+    "text": "Zoom"
+  },
+  {
+    "confidence": 0.3,
+    "bounds": [
+      56,
+      535,
+      263,
+      575
+    ],
+    "text": "Eind in Page：："
+  },
+  {
+    "confidence": 1,
+    "bounds": [
+      55,
+      609,
+      177,
+      642
+    ],
+    "text": "Settings"
+  },
+  {
+    "confidence": 1,
+    "bounds": [
+      52,
+      657,
+      167,
+      690
+    ],
+    "text": "Inspect"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      59,
+      705,
+      126,
+      740
+    ],
+    "text": "Help"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      56,
+      755,
+      123,
+      793
+    ],
+    "text": "Quit"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      483,
+      96,
+      574,
+      127
+    ],
+    "text": "Ctrl+T"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      476,
+      145,
+      571,
+      177
+    ],
+    "text": "Ctrl+N"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      397,
+      195,
+      570,
+      223
+    ],
+    "text": "Ctrl+Shift+N"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      404,
+      245,
+      574,
+      273
+    ],
+    "text": "Ctrl+Shift+T"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      619,
+      307,
+      948,
+      342
+    ],
+    "text": "Ladybird quit unexpectedly"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      623,
+      357,
+      1008,
+      389
+    ],
+    "text": "Restore the 2 tabs you had open？"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      1312,
+      334,
+      1416,
+      355
+    ],
+    "text": "Not now"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      427,
+      483,
+      508,
+      514
+    ],
+    "text": "100%"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      490,
+      413,
+      574,
+      445
+    ],
+    "text": "CtrltJ"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      483,
+      536,
+      574,
+      568
+    ],
+    "text": "Ctrl+F"
+  },
+  {
+    "confidence": 0.3,
+    "bounds": [
+      492,
+      605,
+      579,
+      641
+    ],
+    "text": "Ctrlt，"
+  },
+  {
+    "confidence": 0.5,
+    "bounds": [
+      1481,
+      329,
+      1645,
+      358
+    ],
+    "text": "Restore tabs"
+  },
+  {
+    "confidence": 1,
+    "bounds": [
+      2213,
+      102,
+      2251,
+      136
+    ],
+    "text": "★"
+  },
+  {
+    "confidence": 0.3,
+    "bounds": [
+      2001,
+      181,
+      2254,
+      219
+    ],
+    "text": "Report a bug x"
+  }
+]

@@ -1,0 +1,100 @@
+{
+  "device": "127.0.0.1:15285",
+  "model": "emulator",
+  "bundle": "moe.kiwi.ladybird",
+  "wake": "positioned",
+  "stages": {
+    "baseline": {
+      "pid": "10513",
+      "window": "75",
+      "focus": "75",
+      "mode": 102,
+      "z": 111,
+      "rect": [
+        0,
+        0,
+        2280,
+        1710
+      ]
+    },
+    "maximized": {
+      "pid": "10513",
+      "window": "75",
+      "focus": "75",
+      "mode": 1,
+      "z": 111,
+      "rect": [
+        0,
+        0,
+        3120,
+        1955
+      ]
+    },
+    "restored": {
+      "pid": "10513",
+      "window": "75",
+      "focus": "75",
+      "mode": 102,
+      "z": 111,
+      "rect": [
+        0,
+        0,
+        2280,
+        1710
+      ]
+    },
+    "minimized": {
+      "pid": "10513",
+      "window": "75",
+      "focus": "74",
+      "mode": 102,
+      "z": -1,
+      "rect": [
+        0,
+        0,
+        2280,
+        1710
+      ]
+    },
+    "reactivated": {
+      "pid": "10513",
+      "window": "75",
+      "focus": "75",
+      "mode": 102,
+      "z": 111,
+      "rect": [
+        0,
+        0,
+        2280,
+        1710
+      ]
+    },
+    "final": {
+      "pid": "10513",
+      "window": "75",
+      "focus": "75",
+      "mode": 102,
+      "z": 111,
+      "rect": [
+        0,
+        0,
+        2280,
+        1710
+      ]
+    }
+  },
+  "clicks": {
+    "baseline": [
+      2179,
+      39
+    ],
+    "maximized": [
+      3024,
+      33
+    ],
+    "restored": [
+      2121,
+      39
+    ]
+  }
+}

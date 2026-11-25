@@ -1,0 +1,42 @@
+[
+  {
+    "id": "Setting.Display.brightness_group",
+    "type": "ListItemGroup",
+    "text": "",
+    "enabled": "true",
+    "checked": "false",
+    "bounds": "[655,614][1627,704]"
+  },
+  {
+    "id": "brightnessView_title",
+    "type": "Text",
+    "text": "Brightness",
+    "enabled": "true",
+    "checked": "false",
+    "bounds": "[677,639][956,679]"
+  },
+  {
+    "id": "brightnessView_start_image",
+    "type": "Image",
+    "text": "",
+    "enabled": "true",
+    "checked": "false",
+    "bounds": "[956,636][1002,682]"
+  },
+  {
+    "id": "brightnessView_slider",
+    "type": "Slider",
+    "text": "102.815247",
+    "enabled": "true",
+    "checked": "false",
+    "bounds": "[996,621][1566,697]"
+  },
+  {
+    "id": "brightnessView_end_image",
+    "type": "Image",
+    "text": "",
+    "enabled": "true",
+    "checked": "false",
+    "bounds": "[1566,636][1612,682]"
+  }
+]

@@ -1,0 +1,442 @@
+[
+  {
+    "text": "系统外观实测",
+    "bounds": [
+      281,
+      32,
+      411,
+      60
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Settings",
+    "bounds": [
+      721,
+      32,
+      810,
+      65
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "& Welcome",
+    "bounds": [
+      1126,
+      32,
+      1260,
+      58
+    ],
+    "confidence": 0.3
+  },
+  {
+    "text": "about:settings",
+    "bounds": [
+      383,
+      103,
+      542,
+      138
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "A Pages are painted on the CPU, which can be slow.",
+    "bounds": [
+      33,
+      185,
+      597,
+      213
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Q Search settings",
+    "bounds": [
+      49,
+      295,
+      266,
+      326
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Appearance",
+    "bounds": [
+      46,
+      380,
+      186,
+      405
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Search",
+    "bounds": [
+      43,
+      440,
+      130,
+      468
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Startup and browsing",
+    "bounds": [
+      45,
+      497,
+      296,
+      531
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Memory",
+    "bounds": [
+      44,
+      558,
+      145,
+      595
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Privacy and security",
+    "bounds": [
+      46,
+      622,
+      276,
+      650
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Permissions",
+    "bounds": [
+      46,
+      682,
+      186,
+      707
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Content blocking",
+    "bounds": [
+      42,
+      741,
+      246,
+      776
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Feedback",
+    "bounds": [
+      43,
+      801,
+      163,
+      832
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Advanced",
+    "bounds": [
+      43,
+      864,
+      163,
+      892
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Ladybird quit unexpectedly",
+    "bounds": [
+      619,
+      307,
+      948,
+      342
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Restore the 2 tabs you had open？",
+    "bounds": [
+      623,
+      357,
+      1008,
+      389
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Not now",
+    "bounds": [
+      1315,
+      334,
+      1416,
+      355
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Accent color",
+    "bounds": [
+      682,
+      497,
+      829,
+      521
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "The colors of tabs, toolbars, menus and highlights.",
+    "bounds": [
+      679,
+      539,
+      1256,
+      574
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Websites",
+    "bounds": [
+      685,
+      629,
+      799,
+      654
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Whether websites are asked to show their light or dark design.",
+    "bounds": [
+      682,
+      676,
+      1392,
+      704
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Force dark mode",
+    "bounds": [
+      679,
+      765,
+      882,
+      796
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Darken web pages that don't provide a dark theme of theirown.",
+    "bounds": [
+      682,
+      806,
+      1416,
+      847
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Layout",
+    "bounds": [
+      678,
+      901,
+      770,
+      936
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Tabs on top",
+    "bounds": [
+      701,
+      1132,
+      843,
+      1163
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Tabs on the side",
+    "bounds": [
+      1159,
+      1133,
+      1349,
+      1164
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Show system menu bar",
+    "bounds": [
+      679,
+      1242,
+      952,
+      1276
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Show bookmarks bar",
+    "bounds": [
+      679,
+      1342,
+      928,
+      1373
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Default page zoom",
+    "bounds": [
+      678,
+      1446,
+      903,
+      1490
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "0",
+    "bounds": [
+      2170,
+      29,
+      2198,
+      50
+    ],
+    "confidence": 0.3
+  },
+  {
+    "text": "Report a bug",
+    "bounds": [
+      2001,
+      180,
+      2191,
+      217
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "★",
+    "bounds": [
+      2213,
+      106,
+      2244,
+      136
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "x",
+    "bounds": [
+      2226,
+      182,
+      2254,
+      213
+    ],
+    "confidence": 0.3
+  },
+  {
+    "text": "Restore tabs",
+    "bounds": [
+      1481,
+      330,
+      1641,
+      355
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "System",
+    "bounds": [
+      1703,
+      394,
+      1790,
+      425
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Light",
+    "bounds": [
+      1835,
+      393,
+      1906,
+      428
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Dark",
+    "bounds": [
+      1948,
+      394,
+      2012,
+      422
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "System",
+    "bounds": [
+      1699,
+      652,
+      1790,
+      684
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Light",
+    "bounds": [
+      1839,
+      652,
+      1906,
+      683
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "Dark",
+    "bounds": [
+      1948,
+      652,
+      2012,
+      680
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Everything in the sidebar",
+    "bounds": [
+      1613,
+      1133,
+      1906,
+      1168
+    ],
+    "confidence": 0.5
+  },
+  {
+    "text": "Never",
+    "bounds": [
+      1481,
+      1341,
+      1571,
+      1373
+    ],
+    "confidence": 1
+  },
+  {
+    "text": "100%",
+    "bounds": [
+      1911,
+      1447,
+      2019,
+      1479
+    ],
+    "confidence": 0.3
+  }
+]

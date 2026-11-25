@@ -1,0 +1,137 @@
+{
+  "model": "emulator",
+  "target": "127.0.0.1:15285",
+  "originalBundle": "com.huawei.hmos.settings",
+  "originalFocus": {
+    "pid": "3016",
+    "window": "73",
+    "rect": [
+      76,
+      76,
+      1596,
+      1467
+    ]
+  },
+  "stages": {
+    "original": {
+      "expected": "light",
+      "scheme": "light",
+      "count": 0,
+      "toolbar": {
+        "roi": [
+          1710,
+          105,
+          1824,
+          130
+        ],
+        "rgb": [
+          234,
+          234,
+          234
+        ]
+      },
+      "focus": {
+        "pid": "25137",
+        "window": "106",
+        "rect": [
+          0,
+          0,
+          2280,
+          1710
+        ]
+      },
+      "menu": {
+        "roi": [
+          54,
+          312,
+          249,
+          396
+        ],
+        "rgb": [
+          251,
+          251,
+          251
+        ]
+      },
+      "settings": {
+        "roi": [
+          46,
+          380,
+          196,
+          595
+        ],
+        "rgb": [
+          255,
+          255,
+          255
+        ]
+      },
+      "system": "light"
+    },
+    "opposite": {
+      "expected": "dark",
+      "scheme": "dark",
+      "count": 1,
+      "toolbar": {
+        "roi": [
+          1710,
+          109,
+          1824,
+          130
+        ],
+        "rgb": [
+          62,
+          62,
+          64
+        ]
+      },
+      "focus": {
+        "pid": "25137",
+        "window": "106",
+        "rect": [
+          0,
+          0,
+          2280,
+          1710
+        ]
+      }
+    }
+  },
+  "events": [
+    {
+      "documentId": "mwvpgv61-u3bkwmramz7",
+      "dark": false,
+      "count": 0
+    },
+    {
+      "documentId": "mwvpgv61-u3bkwmramz7",
+      "dark": true,
+      "count": 1
+    }
+  ],
+  "original": "light",
+  "startedBrowser": true,
+  "browserFocus": {
+    "pid": "25137",
+    "window": "106",
+    "rect": [
+      165,
+      165,
+      2091,
+      1394
+    ]
+  },
+  "changeArmed": false,
+  "error": "KeyboardInterrupt: ",
+  "finalMode": "light",
+  "finalFocus": {
+    "pid": "3016",
+    "window": "73",
+    "rect": [
+      76,
+      76,
+      1596,
+      1467
+    ]
+  }
+}

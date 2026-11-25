@@ -19,7 +19,11 @@ def main():
     parser.add_argument('--device', required=True)
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--hdc', default=SDK_HDC)
+    parser.add_argument('--wake', choices=('positioned', 'plain'), default='positioned',
+                        help='最小化后的 aa start 是否传入原矩形')
+    parser.add_argument('--system-settings', action='store_true', help='对照系统设置自由窗口的最小化和唤回')
     args = parser.parse_args()
+    bundle, ability = ('com.huawei.hmos.settings','com.huawei.hmos.settings.MainAbility') if args.system_settings else (BUNDLE,'QAbility')
     dest = args.output_dir
     dest.mkdir(parents=True, exist_ok=False)
     remote = '/data/local/tmp/ladybird-title-' + uuid.uuid4().hex
@@ -35,10 +39,14 @@ def main():
         return hdc('shell', shlex.join(list(map(str, command))))
 
     def sample():
-        pid = shell('pidof', BUNDLE)
-        dump = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
-        focus = re.search(r'^Focus window: (\d+)', dump, re.M)
-        if not pid.isdecimal() or not focus:
+        for _ in range(6):
+            pid = shell('pidof', bundle)
+            dump = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
+            focus = re.search(r'^Focus window: (\d+)', dump, re.M)
+            if pid.isdecimal() and focus:
+                break
+            time.sleep(.2)
+        else:
             raise RuntimeError('无法确定浏览器 PID 或焦点窗口')
         rows = re.findall(r'^\S+\s+\d+\s+' + pid + r'\s+(\d+)\s+1\s+(\d+)\s+\d+\s+(-?\d+)\s+\d+\s+\[\s*(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)', dump, re.M)
         return pid, focus[1], rows, dump
@@ -48,7 +56,7 @@ def main():
     if shell('param', 'get', 'const.product.devicetype') != '2in1' or not initial or initial[1] != '102':
         raise RuntimeError('请先将已安装的 Ladybird 自由窗口置于前台')
     original = list(map(int, initial[3:]))
-    report = dict(device=args.device, model=shell('param', 'get', 'const.product.model'), stages={})
+    report = dict(device=args.device, model=shell('param', 'get', 'const.product.model'), bundle=bundle, wake=args.wake, stages={})
 
     def state():
         current, focus, rows, dump = sample()
@@ -77,9 +85,15 @@ def main():
                 raise RuntimeError(f'{label} 未达到预期 {info}')
             time.sleep(.3)
         (dest / (label + '.txt')).write_text(dump)
-        shell('snapshot_display', '-f', remote + '.jpeg')
         image = dest / (label + '.jpeg')
-        hdc('file', 'recv', remote + '.jpeg', image)
+        for attempt in range(3):
+            shell('rm', '-f', remote + '.jpeg')
+            reply = shell('snapshot_display', '-f', remote + '.jpeg')
+            if 'success: snapshot display' in reply:
+                hdc('file', 'recv', remote + '.jpeg', image)
+                break
+            if attempt==2:
+                raise RuntimeError('截图失败：' + reply)
         if image.read_bytes()[:2] != b'\xff\xd8' or state()[0] != info:
             raise RuntimeError(f'{label} 截图或窗口一致性检查失败')
         report['stages'][label] = info
@@ -126,7 +140,7 @@ def main():
 
     def position_original():
         left, top, width, height = original
-        reply = shell('aa', 'start', '-b', BUNDLE, '-a', 'QAbility', '--wl', left, '--wt', top,
+        reply = shell('aa', 'start', '-b', bundle, '-a', ability, '--wl', left, '--wt', top,
                       '--ww', width, '--wh', height)
         (dest / 'position.txt').write_text(reply + '\n')
         if 'start ability successfully' not in reply:
@@ -134,12 +148,36 @@ def main():
 
     try:
         capture('baseline', original_state)
-        press('baseline', 'maximize')
-        capture('maximized', expanded)
-        press('maximized', 'restore')
-        capture('restored', original_state)
-        press('restored', 'minimize')
+        if args.system_settings:
+            shell('uitest','dumpLayout','-w',window,'-p',remote+'.json')
+            def buttons(node):
+                attr = node['attributes']
+                if attr.get('id')=='EnhanceMinimizeBtn' and attr.get('type')=='Button' and attr.get('enabled')=='true':
+                    yield list(map(int,re.findall(r'-?\d+',attr['bounds'])))
+                for child in node['children']:
+                    yield from buttons(child)
+            bounds, = buttons(json.loads(shell('cat',remote+'.json')))
+            left,top,right,bottom = bounds
+            if state()[0] != report['stages']['baseline'] or not (original[0]<=left<right<=original[0]+original[2] and original[1]<=top<bottom<=original[1]+original[3]):
+                raise RuntimeError('系统设置前台或按钮边界发生变化')
+            point = [(left+right)//2,(top+bottom)//2]
+            report['clicks']={'baseline':point}
+            shell('uitest','uiInput','click',*point)
+        else:
+            press('baseline', 'maximize')
+            capture('maximized', expanded)
+            press('maximized', 'restore')
+            capture('restored', original_state)
+            press('restored', 'minimize')
         capture('minimized', hidden)
+        if args.wake == 'plain':
+            reply = shell('aa','start','-b',bundle,'-a',ability)
+            (dest/'wake.txt').write_text(reply+'\n')
+            if 'start ability successfully' not in reply:
+                raise RuntimeError('系统拒绝唤回：'+reply)
+        else:
+            position_original()
+        capture('reactivated', lambda current: current['focus'] == window and current['mode'] == 102)
     finally:
         try:
             info, _ = state()
@@ -177,7 +215,7 @@ def main():
                           drag_y + original[1] - top, 650)
             capture('final', original_state)
         finally:
-            shell('rm', '-f', remote + '.jpeg')
+            shell('rm', '-f', remote + '.jpeg', remote + '.json')
 
 
 if __name__ == '__main__':
