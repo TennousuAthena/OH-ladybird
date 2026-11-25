@@ -11,7 +11,7 @@
 | 网页保持亮屏（LibWakeLock） | 0041 通过 Qt 取得标签所属窗口的鸿蒙 ID。首个持有者读取窗口原值并按需调用 OH_WindowManager_SetWindowKeepScreenOn，最后一个持有者归还本应用设置的状态。ARM64 库链接记录在 build/wakelock-link.log。 | 在安全上下文申请和释放 screen wake lock，覆盖页面隐藏、导航及多标签交叠，核对窗口状态及最后一个持有者释放后的原值。设备充电保活须单独记录，以免掩盖网页行为。 |
 | 游戏手柄（LibGamepad） | 上游 SDLGamepadSource 经 SDL3 取输入。SDK 的 GameControllerKit 提供 OH_GameDevice_GetAllDeviceInfos、设备监视和 OH_GamePad 按钮与轴回调。当前没有物理手柄端到端证据。 | 交叉核对系统设备标识、连接事件、网页 navigator.getGamepads()、按键与双轴变化及拔出事件。虚拟摇杆样本单独标注。 |
 | 输入法 | 0045 修复首次触摸网页输入框时的小艺输入法连接。 | 普通候选实测三次组合，以及删除、切焦和重入，最终两框为“我我”和“你好”。见 ime-0045/events.json，地址栏截图见 ime/。 |
-| 剪贴板 | 网页通过 UI IPC 到 QClipboard，鸿蒙 Qt 插件调用系统 Pasteboard。 | 主机离屏 Qt 已回读临时标记。跨应用真机验证需要保留用户原剪贴板。 |
+| 剪贴板 | 网页通过 UI IPC 到 QClipboard，鸿蒙 Qt 插件的 qohosplatformclipboard.cpp 接入系统 Pasteboard。 | 主机离屏 Qt 已回读临时标记。HAD-W32 跨应用复制粘贴列为人工项。SDK 的 OH_Pasteboard_GetData 需读权限；SetData 可写回统一数据，但接口无法将来源身份、变更计数、跨设备来源与延迟数据提供者一并恢复。无人值守期间保留原剪贴板。人工复验可在专用测试账户中从网页复制唯一中英文标记，在系统文本框粘贴，再反向操作并核对正文。 |
 | 文件选择与下载 | Qt 下载 UI 与上游文件选择入口存在，鸿蒙系统选取、用户目录保存与权限待验。 | 选择项目测试文件，取消一次、确认一次；核对保存位置、摘要及重复名处理。 |
 | 系统外观 | 鸿蒙 Qt 平台主题从 QAbility 的 `config.colorMode` 接收变更；浏览器通过 SystemAppearance 更新工具栏与跟随系统的网页视图。 | 平板模拟器 API 26 已验证浅→深→浅。同一 Qt 窗口的地址栏底色 RGB 从 (234,234,234) 变为 (62,62,64)，恢复原色；同一网页的 `matchMedia` 收到两次 change。系统显示与亮度页最终回读为原值 Light。[截图、回执和复跑方法](evidence/tablet-appearance/README.md)。HAD-W32、浏览器菜单及设置页仍待验。 |
 | 密度、窗口 | HAD-W32 上系统密度与 Qt DPR 均为 1.9，自由窗口六档实测 1 Qt 逻辑像素对应 1 vp。 | resize-matrix/ 含 360×780 至 1500×950 及横窗 780×360，同一进程内实时切换。分屏、设备旋转和其他设备形态待验。 |
