@@ -117,3 +117,33 @@ d=$(mktemp -d) && tar -xzf docs/evidence/emulator-public-save-57-last.tar.gz -C 
 | GPU `aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81` | 待原件 | 待原件 | 待原件，须与本包 A/B 回调同 URI |
 
 普通包原件在 `build/verified-59-035018/normal/duplicate`，run 为 `feda0e1b4283`。A 的 `ready3.json` 有 Get sample，关闭弹窗后 `context-a-0.json` 只识别到系统时钟与日期，动作表没有 A 长按。B 的 `b-before.json` 为空；唯一附件响应属于 B（24 字节），Save 后焦点回到窗口 75，采样时公共原名为零字节。C 的 `c-before.json` 仍为同一空 inode `2305843009214109469`，未达到选择非空原件的前提。此轮三阶段均无独立 URI 闭环，无法判定另名或暂存与备份清理；尚无产品 Replace 成败结论。
+
+## #63 最终签名包的公共文件逐次读回
+
+普通包使用 normal/retry61/duplicate，GPU 使用 gpu/duplicate，均在 build/verified-59-035018 下。每个包用独立测试名。A 新建，B 保留同名并确认覆盖，C 在选择器列表中点选已有文件并确认覆盖。两包均写回各自 A 创建的 inode。
+
+**normal**　签名 HAP SHA-256 `a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc`
+
+| 载荷 | picker 回调 URI | inode | 字节 | 公共文件 SHA-256 |
+| --- | --- | --- | ---: | --- |
+| A | `file://docs/storage/Users/currentUser/Download/ladybird-a51157cdd311` | 2305843009214110562 | 24 | `14049fd4f6be0cd0139f4801fef3717bd3ca7cf4cbd401577d71973dc60e961f` |
+| B | `file://docs/storage/Users/currentUser/Download/ladybird-a51157cdd311` | 2305843009214110562 | 24 | `e2800eb47ce82409cc3dee19ad3fd5d4e954db4f97551294d860f8a334a990f4` |
+| C | `file://docs/storage/Users/currentUser/Download/ladybird-a51157cdd311` | 2305843009214110562 | 24 | `712c5073ca3afc321a091c5b2313e12181cde57958636b59dbde00763ad40bfc` |
+
+B 的系统弹窗显示 “ladybird-a51157cdd311” already exists. / Replace it?，窗口 159 实点按钮 **Replace** [1740, 1036]。C 在窗口 166 点选文件行 **ladybird-a51157cdd311** [1045, 736]，随后点 Save、Replace [1740, 1036]，回调见 C 行。
+
+**gpu**　签名 HAP SHA-256 `aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81`
+
+| 载荷 | picker 回调 URI | inode | 字节 | 公共文件 SHA-256 |
+| --- | --- | --- | ---: | --- |
+| A | `file://docs/storage/Users/currentUser/Download/ladybird-3d67dbc8f915` | 2305843009214110479 | 24 | `ec71091a9224af532d9ef960d25a71894cb2bdb90aeedb08c9e2801d7b0a5039` |
+| B | `file://docs/storage/Users/currentUser/Download/ladybird-3d67dbc8f915` | 2305843009214110479 | 24 | `db85fb64a0e9971400e2f91ef5936b60362e3807898cf0d2519e882e526470d4` |
+| C | `file://docs/storage/Users/currentUser/Download/ladybird-3d67dbc8f915` | 2305843009214110479 | 24 | `447f1ad219ff376da3bfae9b607c784e4a381b6b2f5c07810df7791991e5a9aa` |
+
+B 的系统弹窗显示 “ladybird-3d67dbc8f915” already exists. / Replace it?，窗口 119 实点按钮 **Replace** [1740, 1036]。C 在窗口 126 点选文件行 **ladybird-3d67dbc8f915** [1043, 736]，随后点 Save、Replace [1740, 1036]，回调见 C 行。
+
+**原件与复算。** 每个阶段的 HTTP 记录见 attachment-responses.jsonl。主机逐字节比较阶段 expected.bin 与 after 快照引用的公共文件，再将 SHA-256 与 HTTP 记录和设备采集值核对。两目录分别执行 python3 build/emulator-functional-55/duplicate.py --replay <原件目录> 均通过；每包三个阶段的启动标识和 URL 各自不同。B/C 入场字节分别等于上一阶段 A/B。确认层见 b-confirm.jpeg、b-confirm-tree.json，文件行见 select-existing.jpeg、select-existing-tree.json，动作见 summary.json。
+
+**清理范围。** 两包每阶段完成时，公共 Download 的同 token 条目都只有表中一个 24 字节文件，未见同 token 的另名、.download 或空文件。duplicate-restored.json 另记录两份 C 目标按表中 SHA 核对后移除。公共快照仅登记含 token 的名字，不能据此排除目录内全部无关或无 token 的条目。普通 retry61 三阶段各有 before-private.json 和 after-private.json，应用 temp 与 files 的六次采样均 RC=0、匹配集为空（筛选 token 或 Ladybird-Recovery-），覆盖成功路径的备份与同 token 暂存清理。GPU 本次 duplicate 缺同阶段的私有目录采样，app files/Ladybird-Recovery-* 与私有暂存清理**待补**。独立 save 用例的不同 token 仅作该用例证据。
+
+**错误界面。** 六次成功保存没有触发中文下载错误面板。最终两包缺少失败正文截图，中文原因、恢复失败时的备份位置仅有源码及主机离线故障用例支持。
