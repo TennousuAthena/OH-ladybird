@@ -1,8 +1,55 @@
+import json
 import re
+import time
 
 
 class PowerDisconnected(InterruptedError):
     pass
+
+
+def stop_and_settle(shell, bundle, directory, expected, stop, *, idle_since=None):
+    directory.mkdir()
+    pid = shell('pidof', bundle).strip()
+    if pid and not pid.isdecimal():
+        raise InterruptedError(f'无法识别 {bundle} 的主进程')
+
+    def windows(label):
+        dump = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
+        (directory / (label + '-windows.txt')).write_text(dump)
+        if not re.search(r'^WindowName\s+DisplayId\s+Pid\s+WinId', dump, re.M):
+            raise InterruptedError('窗口表缺少 PID 和 WinId')
+        return re.findall(r'^\S+\s+\d+\s+' + re.escape(pid) + r'\s+(\d+)\s+', dump, re.M) if pid else []
+
+    former = windows('before')
+    before = read_conditions(shell, directory / 'before.txt', expected, idle_since=idle_since)['lastRefresh']
+    stop()
+    for attempt in range(40):
+        if not shell('pidof', bundle).strip() and not windows(f'exit-{attempt}'):
+            break
+        time.sleep(.2)
+    else:
+        raise InterruptedError(f'{bundle} 的进程或窗口尚未退出')
+
+    current = before
+    changes = []
+    stable_since = time.monotonic()
+    for sample in range(16):
+        reading = read_conditions(shell, directory / f'after-{sample}.txt', expected)['lastRefresh']
+        if reading != current:
+            if not former or changes or reading < current:
+                raise InterruptedError(f'窗口退出时出现无法归属的活动，见 {directory}')
+            changes.append(dict(previous=current, observed=reading, event='window-exit'))
+            current = reading
+            stable_since = time.monotonic()
+        if time.monotonic() - stable_since >= 4:
+            if shell('pidof', bundle).strip() or windows('settled'):
+                raise InterruptedError('退出稳定期内目标进程或窗口重新出现')
+            read_conditions(shell, directory / 'settled.txt', expected, idle_since=current)
+            receipt = dict(bundle=bundle, pid=pid, windowIds=former, changes=changes, lastRefresh=current)
+            (directory / 'settled.json').write_text(json.dumps(receipt, indent=2))
+            return current
+        time.sleep(.5)
+    raise InterruptedError(f'窗口退出后未取得四秒稳定回执，见 {directory}')
 
 
 def read_conditions(shell, destination, expected, *, idle_since=None):

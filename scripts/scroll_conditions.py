@@ -41,7 +41,7 @@ def open_gate(root, device, proof):
     return path
 
 
-def checkpoint(path, destination, *, after_input=False, shell=None):
+def checkpoint(path, destination, *, after_input=False, settled_exit=None, shell=None):
     state = json.loads(path.read_bytes())
     if state.get('disconnectedAt') is not None:
         raise InterruptedError('等待接电恢复回执')
@@ -53,7 +53,8 @@ def checkpoint(path, destination, *, after_input=False, shell=None):
         if fields['lastScreenOff'] != state['lastScreenOff'] or state['brightness'] not in (None, fields['brightness']):
             raise InterruptedError(f'亮度或最近熄屏时间改变，见 {destination}')
         prior = state['lastRefresh']
-        if prior is not None and (fields['lastRefresh'] < prior or (not after_input and fields['lastRefresh'] != prior)):
+        expected_refresh = prior if settled_exit is None else settled_exit
+        if prior is not None and (fields['lastRefresh'] < prior or (not after_input and fields['lastRefresh'] != expected_refresh)):
             state.setdefault('unexplainedSince', time.time())
             raise InterruptedError(f'Last Refresh 从 {prior} 变为 {fields["lastRefresh"]}，项目输入无法解释，见 {destination}')
     except BaseException as error:
@@ -68,10 +69,10 @@ def checkpoint(path, destination, *, after_input=False, shell=None):
     return fields
 
 
-def active_check(destination, *, after_input=False):
+def active_check(destination, *, after_input=False, settled_exit=None):
     path = os.environ.get('OH_LADYBIRD_SCROLL_CONDITIONS')
     if path:
-        return checkpoint(Path(path), destination, after_input=after_input)
+        return checkpoint(Path(path), destination, after_input=after_input, settled_exit=settled_exit)
 
 
 if __name__ == '__main__':

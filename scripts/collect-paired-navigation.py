@@ -22,7 +22,8 @@ def visible_suite_crash(regions, port, run_id, suite):
     return None
 
 
-read_conditions = runpy.run_path(str(Path(__file__).resolve().parent / 'media-measure' / 'conditions.py'))['read_conditions']
+condition_tools = runpy.run_path(str(Path(__file__).resolve().parent / 'media-measure' / 'conditions.py'))
+read_conditions = condition_tools['read_conditions']
 
 
 def archive_renderer_exit(directory, shell, hdc):
@@ -159,6 +160,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
 
     rows = []
     initial_conditions = None
+    idle_after_exit = None
     refresh = None
 
     def finish_row(aborted=False):
@@ -213,15 +215,15 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
                 rows.append(row)
                 conditions = (scroll_check(directory / 'conditions.txt') if gated else
-                              read_conditions(shell, directory / 'conditions.txt', initial_conditions))
+                              read_conditions(shell, directory / 'conditions.txt', initial_conditions, idle_since=idle_after_exit))
                 if initial_conditions is None:
                     initial_conditions = conditions
                 row.update(conditions)
-                shell('aa', 'force-stop', bundle)
-                for attempt in range(40):
-                    if not shell('pidof', bundle).strip(): break
-                    time.sleep(.2)
-                else: raise RuntimeError('上一轮进程仍在运行')
+                idle_after_exit = None
+                settled = condition_tools['stop_and_settle'](shell, bundle, directory / 'prior-exit', initial_conditions,
+                    lambda: shell('aa', 'force-stop', bundle), idle_since=conditions['lastRefresh'])
+                if gated:
+                    scroll_check(directory / 'conditions-after-exit.txt', settled_exit=settled)
                 command = ['aa', 'start', '-a', ability, '-b', bundle]
                 if browser == 'ladybird':
                     launch_args = ['--diagnostic-run-id='+rid]
@@ -244,6 +246,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     command += ['-A', 'ohos.want.action.viewData', '-U', url]
                 if before_start:
                     before_start(bundle, directory)
+                read_conditions(shell, directory / 'conditions-pre-launch.txt', initial_conditions, idle_since=settled)
                 started = time.monotonic()
                 (directory / 'start.txt').write_text(shell(*command))
                 result = args.results / (rid + '.json')
@@ -361,8 +364,10 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     capture(directory, 'suite-end')
                     read_conditions(shell, directory / 'conditions-before-cleanup.txt', initial_conditions, idle_since=idle)
                     if after_result:
-                        after_result(bundle, directory)
-                    read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
+                        idle_after_exit = condition_tools['stop_and_settle'](shell, bundle, directory / 'suite-exit', initial_conditions,
+                            lambda: after_result(bundle, directory), idle_since=idle)
+                    read_conditions(shell, directory / 'conditions-end.txt', initial_conditions,
+                                    idle_since=idle_after_exit if after_result else idle)
                     row['completed'] = result.exists()
                     if result.exists():
                         data = json.loads(result.read_bytes())

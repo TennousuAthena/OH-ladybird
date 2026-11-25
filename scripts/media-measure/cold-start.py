@@ -10,7 +10,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from conditions import read_conditions
+from conditions import read_conditions, stop_and_settle
 from measure import BROWSERS, first_frame, save
 
 
@@ -100,20 +100,16 @@ def main():
             if initial_conditions is None:
                 initial_conditions = values
             result['brightness' + stage.capitalize()] = values['brightness']
+            return values
 
-        record_conditions('before')
+        before_conditions = record_conditions('before')
         start = ['aa', 'start', '-b', bundle, '-a', ability]
         if ability == 'QAbility':
             start += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([url])]
         else:
             start += ['-A', 'ohos.want.action.viewData', '-U', url]
-        shell('aa', 'force-stop', bundle)
-        for _ in range(30):
-            if not shell('pidof', bundle):
-                break
-            time.sleep(.2)
-        else:
-            raise RuntimeError('旧主进程仍在')
+        settled = stop_and_settle(shell, bundle, dest / 'prior-exit', initial_conditions,
+                                  lambda: shell('aa', 'force-stop', bundle), idle_since=before_conditions['lastRefresh'])
         trace = dest / 'startup.trace'
         with trace.open('w') as log:
             proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 15 graphic window'], stdout=log, stderr=log)
@@ -124,6 +120,7 @@ def main():
                         raise RuntimeError('HiTrace 未确认开始采集')
                     time.sleep(.05)
                 time.sleep(.4)
+                read_conditions(shell, dest / 'conditions-pre-launch.txt', initial_conditions, idle_since=settled)
                 before = time.monotonic_ns()
                 launch = hdc('shell', 'date +%s%3N && ' + shlex.join(start))
                 after = time.monotonic_ns()
