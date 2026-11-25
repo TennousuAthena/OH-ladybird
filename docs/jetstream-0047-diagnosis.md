@@ -1,12 +1,30 @@
 # 0047 JetStream 2.2 标签崩溃复测
 
+## 冻结主机及 API 26 平板单项结论
+
+冻结 macOS Qt Release（d8ecca134，全套构建输入、Mach-O 依赖和未定义符号通过非 Sanitizer 检查）完成了 JetStream 2.2 的 bomb-workers。独占平板 JS14TabletDiag 上，0047 诊断包先遇到冻结 Qt 平台插件的窗口标题按钮异常。复用项目已验证的移动设备 Qt 修复后，页面完成资源准备并进入子项。WebContent PID 7353 随即报告 Rust 在 AK/Rust/src/region.rs 第 45 行断言列存储的地址空间映射失败。nativespawn 记录该 PID 以信号 6 退出。
+
+冻结 JS 解析器会在每个解析线程首次使用工作区时预留 16 GiB 连续虚拟地址。0054 在 OHOS 上先预留 32 MiB，首次装不下的分配使用剩余预算建立第二段，已交给调用方的数据保持原址，单个解析作业继续使用原有 16 GiB 总上限。修前日志记录了 MAP_FAILED，缺少 errno 和映射名。根因判断还依据同一平板、同一 Qt 插件和同一日志配置下仅更换引擎库的前后对照。
+
+修后两次独立冷进程均记录 enter、leave 和 suite-complete。再用未加阶段打点的锁定 JetStreamDriver.js，冻结主机和修后平板均回传 valid=true，子项列表均只有 bomb-workers。64 项主机 AK 单元测试通过，包括跨段后原引用有效、向量继续增长及回收预算。诊断包经过 SDK 验签，证书链和 profile 与原 0047 一致。这些回执只用于兼容性验证；原真机无效轮保持缺项。本轮独占平板的故障与先前 2in1 的阶段及信号相符，后者缺少同一条 Rust panic 正文。
+
+从仓库根目录执行以下命令可复测主机单项。第一条在独立终端运行，第二组读取该轮的新 URL。平板复测使用同一 URL，通过独占实例的反向端口映射打开。正常结束的阶段文件应包含唯一一对 enter:bomb-workers、leave:bomb-workers，末项为 suite-complete。
+
+    python3 scripts/diagnose-jetstream.py --output build/js14-new-run
+
+    build="$PWD/build/release14/frozen-02"
+    QT_PLUGIN_PATH="$build/deps/arm64-osx-dynamic/Qt6/plugins" LADYBIRD_SOURCE_DIR="$build/src" \
+      "$build/native/bin/Ladybird.app/Contents/MacOS/Ladybird" --temporary-profile --test-mode "$(cat build/js14-new-run/url.txt)?test=bomb-workers"
+
+本机产物为 `build/jetstream-0047-diagnosis/supervision14-3OKXVI/tablet-fixed.hap`。完整前后包差异、两个平台的标准驱动回执、分阶段时间及原始日志哈希见[监督 #14 证据](evidence/jetstream-0047/supervision14.json)。
+
 ## 监督 #14 服务输出
 
 2026-11-25 在独占 API 26 平板 JS14TabletDiag 实测，最初的诊断包两次在创建首个 RequestServer 时返回 16010003，AppMgr 记录 StartChildProcess 29201。冻结原包在同一实例取得 NativeReady。诊断专用 stderr 描述符改用 AF_LOCAL 流式 socketpair 后，父进程成功接收 RequestServer、Compositor 和 WebContent 的 bootstrap、入口及故障前末条日志。显式输出捕获仍走原管道。固定标签为 LBService，必须按正文的 childPid 配对故障事件。
 
 OHOS 诊断构建可启用 CMake 选项 `OH_LADYBIRD_SERVICE_HILOG=ON`。普通浏览器启动服务时由父进程持有 stderr 管道读端，从服务 bootstrap 到退出均使用固定标签 `LBService`。HiLog 行头属于父进程的转发线程，正文中的 `role` 和 `childPid` 来自启动回执。核对故障线程时使用系统故障事件的 PID/TID。服务正文以 public 文本写入，所以该选项默认关闭。显式请求测试框架捕获输出的调用方继续独占 stdout/stderr 管道。
 
-冻结源码的 `dbgln` 在 OHOS 分支用 `write(STDERR_FILENO, ...)`，`warnln` 经 `outln(stderr, ...)` 输出。主机模拟子进程通过这两类写入接口输出两行，再写入无换行尾段并中止。父端在子进程退出后读到全部三段。本项检查使用替代 HiLog 接收端，系统投递仍需在独占模拟器核验。
+冻结源码的 `dbgln` 在 OHOS 分支用 `write(STDERR_FILENO, ...)`，`warnln` 经 `outln(stderr, ...)` 输出。主机模拟子进程通过这两类写入接口输出两行，再写入无换行尾段并中止。父端在子进程退出后读到全部三段。这项主机检查使用替代 HiLog 接收端。独占平板的系统投递已由本节的 LBService 与退出记录核验。
 
 本机目录 `build/jetstream-0047-diagnosis/service-hilog/` 保存 `service-hilog.hap`、`hap-delta.json` 和 `verify/`。诊断包 SHA-256 为 `65ac0d2f5e193c81c4178469cf4b9f186564e43258af0b3cb3ec00c077013882`。与冻结 0047 签名包逐项比对，差异为 `libs/arm64-v8a/liblagom-webview.so` 和 `.pages.info`，SDK 验签通过，证书链与 profile 逐字节一致。
 

@@ -1,0 +1,187 @@
+diff --git a/AK/Rust/src/zone.rs b/AK/Rust/src/zone.rs
+index 559c56cc..2d806c7b 100644
+--- a/AK/Rust/src/zone.rs
++++ b/AK/Rust/src/zone.rs
+@@ -14,7 +14,7 @@
+ //! A `ZoneVec` is a list in a zone that grows like a `Vec`. The data in a zone is plain: nothing in a zone is dropped,
+ //! so a zone and its lists do not hold types that have to be dropped (see `PLAIN`).
+ 
+-use core::cell::{Cell, RefCell};
++use core::cell::{Cell, OnceCell, RefCell};
+ use core::ffi::CStr;
+ use core::fmt;
+ use core::hash::{Hash, Hasher};
+@@ -27,6 +27,8 @@ use crate::region::Region;
+ 
+ /// Memory for the data of one job. What it gives out lives until the zone is reset, which needs the zone to itself.
+ pub struct Zone {
++    overflow: OnceCell<Box<Zone>>,
++    name: &'static CStr,
+     region: RefCell<Region>,
+     /// Where the memory of the region starts, once it has some.
+     base: Cell<NonNull<u8>>,
+@@ -62,8 +64,14 @@ impl Zone {
+     /// The limit is not a budget: a zone that is asked for more panics. The owner of a zone makes the limit far
+     /// above what its jobs may use, and stops a job that uses too much (see `used()`).
+     pub fn new(limit: usize, name: &'static CStr) -> Self {
+-        let region = Region::new(limit, name);
++        Self::with_initial_reservation(limit, limit, name)
++    }
++
++    pub fn with_initial_reservation(limit: usize, initial: usize, name: &'static CStr) -> Self {
++        let region = Region::new(limit.min(initial), name);
+         Self {
++            overflow: OnceCell::new(),
++            name,
+             base: Cell::new(region.base()),
+             region: RefCell::new(region),
+             usable: Cell::new(0),
+@@ -74,21 +82,25 @@ impl Zone {
+ 
+     /// How many bytes the zone has given out since it was last reset.
+     pub fn used(&self) -> usize {
+-        self.used.get()
++        self.used.get() + self.overflow.get().map_or(0, |zone| zone.used())
+     }
+ 
+     /// How many bytes of memory the zone has taken from the system.
+     pub fn memory(&self) -> usize {
+-        self.region.borrow().committed()
++        self.region.borrow().committed() + self.overflow.get().map_or(0, |zone| zone.memory())
+     }
+ 
+     /// Drops all the data in the zone. The zone keeps its memory.
+     pub fn reset(&mut self) {
++        self.overflow.take();
+         self.used.set(0);
+     }
+ 
+     /// Gives memory back to the system: all that is past the data and past the first `keep` bytes.
+     pub fn trim(&mut self, keep: usize) {
++        if let Some(extra) = self.overflow.get_mut() {
++            extra.trim(keep.saturating_sub(self.used.get()));
++        }
+         let region = self.region.get_mut();
+         region.decommit_past(self.used.get().max(keep.min(region.reserved())));
+         self.usable.set(region.committed().min(self.limit));
+@@ -98,9 +110,15 @@ impl Zone {
+     /// as for `reset()`, so this is for a zone that holds only the data of one step at a time.
+     pub fn scope<R>(&mut self, job: impl for<'zone> FnOnce(&'zone Zone) -> R) -> R {
+         let mark = self.used.get();
++        let overflow_mark = self.overflow.get().map(|zone| zone.used.get());
+         let result = job(self);
+         // NB: `job` cannot return what borrows from the zone, so nothing refers to the data past the mark.
+         self.used.set(mark);
++        if let Some(mark) = overflow_mark {
++            self.overflow.get().unwrap().used.set(mark);
++        } else {
++            self.overflow.take();
++        }
+         result
+     }
+ 
+@@ -121,12 +139,22 @@ impl Zone {
+     /// Gives out `size` bytes at a multiple of `align`, which is a power of two and at most 4096.
+     #[inline]
+     fn take(&self, size: usize, align: usize) -> NonNull<u8> {
++        if let Some(extra) = self.overflow.get() {
++            return extra.take(size, align);
++        }
+         // NB: The region starts at a multiple of 4096, so an offset that is aligned is an address that is aligned.
+         let start = self.used.get().next_multiple_of(align);
+         let end = start
+             .checked_add(size)
+             .expect("the data of a zone fits in the address space");
+         if end > self.usable.get() {
++            if end > self.region.borrow().reserved() && self.region.borrow().reserved() < self.limit {
++                let remaining = self.limit - self.used.get();
++                return self
++                    .overflow
++                    .get_or_init(|| Box::new(Self::new(remaining, self.name)))
++                    .take(size, align);
++            }
+             self.grow(end);
+         }
+         self.used.set(end);
+@@ -150,6 +178,13 @@ impl Zone {
+         if len == 0 {
+             return None;
+         }
++        if let Some(extra) = self.overflow.get() {
++            let offset = first.addr().get().checked_sub(extra.base.get().addr().get())?;
++            if offset >= extra.used.get() {
++                return None;
++            }
++            return unsafe { extra.grow_in_place(first, len, new_len) };
++        }
+         // NB: The slice is memory of the region, so it starts at or after the base.
+         let start = first.addr().get() - self.base.get().addr().get();
+         if start + len * size_of::<T>() != self.used.get() {
+@@ -160,6 +195,9 @@ impl Zone {
+             .and_then(|size| start.checked_add(size))
+             .expect("the data of a zone fits in the address space");
+         if end > self.usable.get() {
++            if end > self.region.borrow().reserved() && self.region.borrow().reserved() < self.limit {
++                return None;
++            }
+             self.grow(end);
+         }
+         self.used.set(end);
+@@ -739,6 +777,40 @@ impl<'zone, T> IntoIterator for ZoneVec<'zone, T> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn small_reservation_preserves_slices_and_the_total_budget() {
++        let initial = crate::region::page_size();
++        let mut zone = Zone::with_initial_reservation(4 * initial, initial, c"test");
++        zone.scope(|zone| {
++            let prefix = zone.alloc_slice_fill(initial, 7u8);
++            let suffix = zone.alloc_slice_fill(3 * initial, 9u8);
++            assert_eq!(zone.used(), 4 * initial);
++            assert!(prefix.iter().all(|byte| *byte == 7));
++            assert!(suffix.iter().all(|byte| *byte == 9));
++        });
++        assert_eq!(zone.used(), 0);
++        assert!(zone.overflow.get().is_none());
++        zone.alloc_slice_fill(4 * initial, 3u8);
++        assert_eq!(zone.used(), 4 * initial);
++        zone.reset();
++        zone.trim(0);
++        assert_eq!(zone.memory(), 0);
++    }
++
++    #[test]
++    fn a_vector_can_cross_the_initial_reservation_and_grow_again() {
++        let page = crate::region::page_size();
++        let mut zone = Zone::with_initial_reservation(16 * page, page, c"test");
++        zone.scope(|zone| {
++            let mut values = ZoneVec::with_capacity_in(page / 4, zone);
++            for index in 0..page as u32 {
++                values.push(index);
++            }
++            assert!(values.iter().copied().eq(0..page as u32));
++        });
++        assert!(zone.overflow.get().is_none());
++    }
++
+     #[test]
+     fn a_zone_takes_no_memory_before_it_gives_some_out() {
+         let mut zone = Zone::new(1 << 20, c"test");
+diff --git a/Libraries/LibJS/Rust/src/work_zone.rs b/Libraries/LibJS/Rust/src/work_zone.rs
+index a2669c36..fc66ade9 100644
+--- a/Libraries/LibJS/Rust/src/work_zone.rs
++++ b/Libraries/LibJS/Rust/src/work_zone.rs
+@@ -33,7 +33,11 @@ thread_local! {
+ pub(crate) fn with_work_zone<R>(job: impl for<'zone> FnOnce(&'zone Zone) -> R) -> R {
+     let mut zone = SPARE_ZONE.take().unwrap_or_else(|| {
+         ak::add_idle_thread_memory_release(release_idle_memory);
+-        Zone::new(LIMIT, c"JS parse work")
++        if cfg!(target_env = "ohos") {
++            Zone::with_initial_reservation(LIMIT, 32 * 1024 * 1024, c"JS parse work")
++        } else {
++            Zone::new(LIMIT, c"JS parse work")
++        }
+     });
+     let mut size = 0;
+     let result = zone.scope(|zone| {

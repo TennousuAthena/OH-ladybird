@@ -1,0 +1,214 @@
+{
+  "fullArchive": "build/jetstream-0047-diagnosis/supervision14-3OKXVI",
+  "frozenHostCommit": "d8ecca1344ade9afc29c14992333cc32b5cabc9d",
+  "packages": {
+    "tablet-fixed.hap": {
+      "sha256": "5a70c74b93f66ec0ac4c8daa2943b9729f57c61983600ac35530abe7a9a2bdd6",
+      "comparedTo": "tablet-log.hap",
+      "changed": [
+        "libs/arm64-v8a/liblagom-web.so",
+        ".pages.info"
+      ]
+    },
+    "tablet-log.hap": {
+      "sha256": "2ec2d683ff939640d8930b8db08b997736fa1e7bb259be21851cc5f6a1d7032f",
+      "comparedTo": "socket-log.hap",
+      "changed": [
+        "libs/arm64-v8a/libqohos.so"
+      ]
+    }
+  },
+  "before": [
+    "11-25 14:50:27.283  6007  7354 I A00000/moe.kiwi.ladybird/LBService: role=WebContent childPid=7353 thread '<unnamed>' (7534) panicked at AK/Rust/src/region.rs:45:9:",
+    "11-25 14:50:27.283  6007  7354 I A00000/moe.kiwi.ladybird/LBService: role=WebContent childPid=7353 assertion `left != right` failed: mapping address space for a column failed",
+    "11-25 14:50:27.533  7314  7314 W C02C11/nativespawn/APPSPAWN: [appspawn_service.c:140]moe.kiwi.ladybird with pid 7353 exit with signal:6"
+  ],
+  "trials": {
+    "host": {
+      "url": "http://127.0.0.1:54100/216059141a664c15bad2306475a26b77/JetStream2.2/index.html?test=bomb-workers",
+      "phases": [
+        {
+          "hostTime": 1795588972.772064,
+          "phase": "document"
+        },
+        {
+          "hostTime": 1795588972.799488,
+          "phase": "initialize"
+        },
+        {
+          "hostTime": 1795588972.819793,
+          "phase": "prefetch-complete"
+        },
+        {
+          "hostTime": 1795588972.820794,
+          "phase": "fetch-complete"
+        },
+        {
+          "hostTime": 1795588972.824193,
+          "phase": "prepare-complete"
+        },
+        {
+          "hostTime": 1795588972.825257,
+          "phase": "start"
+        },
+        {
+          "hostTime": 1795588972.831497,
+          "phase": "enter:bomb-workers"
+        },
+        {
+          "hostTime": 1795588982.072065,
+          "phase": "leave:bomb-workers"
+        },
+        {
+          "hostTime": 1795588982.073406,
+          "phase": "suite-complete"
+        }
+      ]
+    },
+    "tablet": {
+      "url": "http://127.0.0.1:55007/b4a23dc4e514427499588a1732e431b5/JetStream2.2/index.html?test=bomb-workers",
+      "phases": [
+        {
+          "hostTime": 1795589425.6193159,
+          "phase": "document"
+        },
+        {
+          "hostTime": 1795589425.8323,
+          "phase": "initialize"
+        },
+        {
+          "hostTime": 1795589427.0113301,
+          "phase": "prefetch-complete"
+        },
+        {
+          "hostTime": 1795589427.022104,
+          "phase": "fetch-complete"
+        },
+        {
+          "hostTime": 1795589427.034444,
+          "phase": "prepare-complete"
+        },
+        {
+          "hostTime": 1795589427.048942,
+          "phase": "start"
+        },
+        {
+          "hostTime": 1795589427.0759249,
+          "phase": "enter:bomb-workers"
+        }
+      ]
+    },
+    "fixed1": {
+      "url": "http://127.0.0.1:63979/2e41b4068b854423b1418a0578489c8e/JetStream2.2/index.html?test=bomb-workers",
+      "phases": [
+        {
+          "hostTime": 1795590036.384371,
+          "phase": "document"
+        },
+        {
+          "hostTime": 1795590036.542675,
+          "phase": "initialize"
+        },
+        {
+          "hostTime": 1795590037.596597,
+          "phase": "prefetch-complete"
+        },
+        {
+          "hostTime": 1795590037.616111,
+          "phase": "fetch-complete"
+        },
+        {
+          "hostTime": 1795590037.632869,
+          "phase": "prepare-complete"
+        },
+        {
+          "hostTime": 1795590037.6456609,
+          "phase": "start"
+        },
+        {
+          "hostTime": 1795590037.668394,
+          "phase": "enter:bomb-workers"
+        },
+        {
+          "hostTime": 1795590070.640328,
+          "phase": "leave:bomb-workers"
+        },
+        {
+          "hostTime": 1795590070.654665,
+          "phase": "suite-complete"
+        }
+      ]
+    },
+    "fixed2": {
+      "url": "http://127.0.0.1:64897/9fd0b94d660b4df78827807e0a0b4f54/JetStream2.2/index.html?test=bomb-workers",
+      "phases": [
+        {
+          "hostTime": 1795590076.0874372,
+          "phase": "document"
+        },
+        {
+          "hostTime": 1795590076.268225,
+          "phase": "initialize"
+        },
+        {
+          "hostTime": 1795590076.4428868,
+          "phase": "prefetch-complete"
+        },
+        {
+          "hostTime": 1795590076.454943,
+          "phase": "fetch-complete"
+        },
+        {
+          "hostTime": 1795590076.489648,
+          "phase": "prepare-complete"
+        },
+        {
+          "hostTime": 1795590076.546206,
+          "phase": "start"
+        },
+        {
+          "hostTime": 1795590076.622185,
+          "phase": "enter:bomb-workers"
+        },
+        {
+          "hostTime": 1795590103.756978,
+          "phase": "leave:bomb-workers"
+        },
+        {
+          "hostTime": 1795590103.772105,
+          "phase": "suite-complete"
+        }
+      ]
+    }
+  },
+  "standardDriver": {
+    "host": {
+      "runId": "1e599ca193184c40b9af3ad7b16873ee",
+      "suite": "JetStream2.2",
+      "valid": true,
+      "tests": [
+        "bomb-workers"
+      ],
+      "driverSha256": "a63af21a2bee1b32034e94324c0f75bcf1ccb826e13d7d2ce30aaac3c1591aa1"
+    },
+    "tablet": {
+      "runId": "7a303e2d15ff4276872e87d6f3158fd6",
+      "suite": "JetStream2.2",
+      "valid": true,
+      "tests": [
+        "bomb-workers"
+      ],
+      "driverSha256": "a63af21a2bee1b32034e94324c0f75bcf1ccb826e13d7d2ce30aaac3c1591aa1"
+    }
+  },
+  "sha256": {
+    "build-inputs.json": "98ca3b81d0aa1c6c36efe1b3e3fe5a7f23d50e823d4bbfcb8cef91c734bd004f",
+    "tablet/initial-startup.log": "2a4e6156026758c20bd34342e1d0d0c39330e273874248525b93d3c4f348cfe0",
+    "tablet/qt-hilog.txt": "71370a9d172c80f0a1aadcf4bf4a4991c6df6286d661b34617c5899b8f312ee2",
+    "tablet/pre-fix-startup.log": "10ce75e051ac40f4fbb945111ceb88a175a922b3b881e5408bec7702f3a8939d",
+    "fixed1/startup.log": "a08c414fdc57f541b06cfd5f22ba4208b92084b9ffd74465d4e19e668043d70d",
+    "fixed2/startup.log": "43105b26ceddd1727480be54c49b5c62d8e01799c322dad18d66b4015c791e65",
+    "zone-tests.log": "a42c669d285757f7c453d0a2bff871bef197af7b27aedf50787b3639011f4f26",
+    "verify-fixed/signature.log": "61b5bf2a66d8b484547d003a1c5b1e84c2f89a02496f2cb6aa004a9f8313d003"
+  }
+}
