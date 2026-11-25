@@ -12,6 +12,21 @@ import uuid
 from pathlib import Path
 
 
+def host_load_sample():
+    sample = {'unixTime': time.time()}
+    try:
+        sample['oneMinute'], sample['fiveMinutes'], sample['fifteenMinutes'] = os.getloadavg()
+    except (OSError, AttributeError) as error:
+        sample['error'] = str(error)
+    return sample
+
+
+def finish_host_load(load):
+    load['after'] = host_load_sample()
+    before, after = (load[key].get('oneMinute') for key in ('before', 'after'))
+    load['markedRise'] = None if before is None or after is None else after - before >= max(1.0, 0.25 * before)
+
+
 def restore_prompt_visible(regions):
     labels = {region['text'].strip() for region in regions}
     return ('Ladybird quit unexpectedly' in labels or
@@ -180,9 +195,10 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
     initial_conditions = setup_conditions
     idle_after_exit = setup_conditions['lastRefresh'] if setup_conditions is not None else None
     refresh = None
+    pending_load = None
 
     def finish_row(aborted=False):
-        nonlocal refresh
+        nonlocal refresh, pending_load
         evidence, refresh = refresh, None
         try:
             if evidence is not None:
@@ -200,6 +216,9 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
             row.update(valid=False, refreshError=str(exc))
             raise
         finally:
+            if pending_load is not None:
+                finish_host_load(pending_load)
+                pending_load = None
             (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
     if manage_port:
         if port in hdc('fport', 'ls').split():
@@ -235,6 +254,9 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     url += f'&mirror={args.mirror}&port={args.mirror_port}&pair={pair+1}&browser={browser}'
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
                 rows.append(row)
+                if args.suite == 'mirror':
+                    row['page'] = args.mirror
+                    pending_load = row['hostLoadAverage'] = {'before': host_load_sample()}
                 conditions = (scroll_check(directory / 'conditions.txt') if gated else
                               read_conditions(shell, directory / 'conditions.txt', initial_conditions, idle_since=idle_after_exit))
                 if initial_conditions is None:
@@ -439,7 +461,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 finish_row()
                 print(row, flush=True)
     except BaseException:
-        if refresh is not None:
+        if refresh is not None or pending_load is not None:
             row['valid'] = False
             finish_row(aborted=True)
         raise
