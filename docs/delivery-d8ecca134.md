@@ -69,6 +69,8 @@ Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。�
 
 ### 无音频基准模式
 
+**音频测试前置条件。** 2026-11-25 香港时间，AudioPolicy 的最高优先输出在 22:33:09 为内置扬声器 SPEAKER（`resume35/entry-routes.txt`），22:41:41 为 FreeClip 2 的 BLUETOOTH_A2DP（`resume35/audio37-1795617701/policy-routes.txt`），22:56:11 又为 SPEAKER（`resume37/standby-1795618570/routes.txt`）。原件均位于 `build/acceptance-24-holder/`。这三次快照只能确定采样时的优先路由。用户在场做视频或 OHAudio 测试前，请先确认耳机状态，可将耳机关机或带离设备，再回读可用输出、最高优先输出和各路 MUSIC 静音状态。耳机成为优先输出时，播放可能从耳机发声。测试期间没有操作耳机或更改蓝牙设置。
+
 Speedometer 3.1 的默认 20 套、MotionMark 1.2 的默认 8 项、三份镜像和两种滚动页均通过七个指定表达式的静态筛查。JetStream 2.2 有 15 个子项引用命中资源，完整套件不能使用这项豁免。逐文件命中位置、命令与冻结版本见[页面审计](browserbench-audio-37.md)。
 
 双侧暖进程 Speedometer（提交 `e3fb2f6`）和程序化滚动（`76c5e35`）已接入逐臂只读渲染流守卫。每臂在开始前、运行中和结束后检查渲染流归属、最高优先输出和项目窗口，归档并比较前后路由及音量原表。要求输出为 SPEAKER，允许零流或已核实的原有暂停音乐流。现场记录的音乐进程 PID 为 29893，session 为 100013，状态为 STOPPED/PAUSED。出现其他渲染流或证据缺失时，该臂中止。采样之间可能出现的短暂流属于轮询的观测边界。正式成绩须有对应真机回执。
