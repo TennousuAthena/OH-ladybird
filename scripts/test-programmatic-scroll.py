@@ -1,5 +1,6 @@
 """Host-only tests for the page receipt and OS fence metric."""
 import copy
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import runpy
@@ -8,6 +9,8 @@ import subprocess
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from urllib.request import urlopen
 import uuid
 
@@ -17,6 +20,43 @@ collector = runpy.run_path(str(Path(__file__).with_name('measure-programmatic-sc
 
 
 class ProgrammaticScrollTest(unittest.TestCase):
+    def test_audio_failure_releases_page_and_modified_page_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pages = root/'pages'
+            pages.mkdir()
+            page = pages/collector['fixture'].name
+            shutil.copyfile(collector['fixture'],page)
+            http = collector['scroll_server'](pages,root/'results')
+            rid = uuid.uuid4().hex
+            checkpoint = Mock()
+            http.active = (rid,checkpoint,root)
+            with collector['performance']['serving'](http) as port:
+                page.write_bytes(b'<audio>')
+                with urlopen(f'http://127.0.0.1:{port}/{page.name}?run={rid}',timeout=3) as response:
+                    self.assertEqual(response.read(),collector['fixture'].read_bytes())
+                checkpoint.side_effect = RuntimeError('route changed')
+                with urlopen(f'http://127.0.0.1:{port}/scroll-return/{rid}',timeout=3) as response:
+                    self.assertEqual(response.status,204)
+                self.assertEqual(json.loads((root/'audio-abort.json').read_bytes())['reason'],'route changed')
+            with self.assertRaises(ValueError):
+                collector['scroll_server'](pages,root/'invalid-results')
+
+    def test_failed_post_guard_never_commits_arm(self):
+        @contextmanager
+        def failing_guard(**kwargs):
+            yield Mock()
+            raise ValueError('post route changed')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            capture = collector['capture']
+            http = SimpleNamespace(server_port=1)
+            with patch.dict(capture.__globals__,renderer_guard=failing_guard,measure_arm=Mock(return_value={})):
+                with self.assertRaisesRegex(ValueError,'post route changed'):
+                    capture(SimpleNamespace(device='host',hdc='unused'),'ladybird',root/'arm',{},root,http)
+            self.assertIsNone(http.active)
+            self.assertFalse((root/'arm/arm.json').exists())
+
     def test_presented_metric(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -60,8 +100,10 @@ class ProgrammaticScrollTest(unittest.TestCase):
             shutil.copyfile(collector['fixture'],pages/'scroll-comparison.html')
             results = root/'results'
             p = collector['performance']
-            with p['serving'](p['server'](pages,results)) as port:
-                rid=uuid.uuid4().hex
+            http = collector['scroll_server'](pages,results)
+            rid=uuid.uuid4().hex
+            http.active = (rid,lambda:None,root)
+            with p['serving'](http) as port:
                 url=f'http://127.0.0.1:{port}/scroll-comparison.html?run={rid}'
                 profile=root/'profile'
                 command=['/Applications/Chromium.app/Contents/MacOS/Chromium','--headless',
@@ -105,7 +147,31 @@ class ProgrammaticScrollTest(unittest.TestCase):
                             time.sleep(.1)
                         rec=p['read'](results/(rid+'.json'))
                         self.assertTrue(rec['trusted'])
+                        self.assertEqual(p['read'](root/'served-page.json')['sha256'],collector['PAGE_SHA256'])
                         self.assertEqual((rec['runId'],rec['samples'],rec['begin']['y'],rec['end']['y']), (rid,180,480,3360))
+                        interrupted = uuid.uuid4().hex
+                        checkpoint = Mock()
+                        parked_url = 'data:text/html,<title>Project</title>Parked'
+                        call('Page.navigate',url=parked_url)
+                        http.active = (interrupted,checkpoint,root)
+                        interrupted_url = url.replace(rid,interrupted)
+                        call('Page.navigate',url=interrupted_url)
+                        for _ in range(100):
+                            ready = call('Runtime.evaluate',expression="document.querySelector('#start')?.textContent")
+                            if interrupted[-8:] in (ready['result'].get('value') or ''): break
+                            time.sleep(.05)
+                        self.assertIn(interrupted[-8:],ready['result'].get('value') or '')
+                        for event in ('mousePressed','mouseReleased'):
+                            call('Input.dispatchMouseEvent',type=event,x=35,y=15,button='left',clickCount=1)
+                        self.assertTrue(call('Runtime.evaluate',expression="document.querySelector('#start').disabled")['result']['value'])
+                        checkpoint.side_effect = RuntimeError('project renderer appeared')
+                        for _ in range(100):
+                            title = call('Runtime.evaluate',expression='document.title')['result'].get('value')
+                            if title == 'Project': break
+                            time.sleep(.05)
+                        self.assertEqual(title,'Project')
+                        self.assertTrue((root/'audio-abort.json').is_file())
+                        self.assertFalse((results/(interrupted+'.json')).exists())
                 finally:
                     (results/('return-'+rid)).touch()
                     child.terminate()

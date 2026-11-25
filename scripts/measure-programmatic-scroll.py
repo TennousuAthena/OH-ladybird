@@ -1,5 +1,8 @@
 """Collect OS PresentFence measurements of page-driven scrolling in two project windows."""
 import argparse
+from functools import partial
+import hashlib
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -13,10 +16,15 @@ import uuid
 
 from command_timing import Timeline
 from mirror_project import project_arm
+from renderer_guard import renderer_guard
 
 HERE = Path(__file__).resolve().parent
 fixture = HERE.parent / 'probes/browser/scroll-comparison.html'
 performance = runpy.run_path(str(HERE/'final-performance.py'))
+from audited_speedometer import EXPRESSIONS
+from serve import MediaHandler
+
+PAGE_SHA256 = '4c17ff19ca71d3d0bd8fac7b9e6bd2b1c533975e7ee117e6779840531ae56b80'
 conditions = runpy.run_path(str(HERE/'media-measure/conditions.py'))
 guard = runpy.run_path(str(HERE/'input_guard.py'))
 project_surface = runpy.run_path(str(HERE/'collect-browser-scroll.py'))['project_surface']
@@ -56,10 +64,68 @@ def presented(receipt, rid, browser, trace, node, directory):
                 start=start, end=stop, traceClockOffsetSeconds=offset, refreshHz=sorted({f['refreshHz'] for f in frames}))
 
 
-def capture(args, browser, directory, baseline, results, port):
+def scroll_server(pages, results):
+    body = (pages/fixture.name).read_bytes()
+    digest = hashlib.sha256(body).hexdigest()
+    hits = [term for term in EXPRESSIONS if term.encode() in body]
+    save(pages.parent/'static-audit.json', dict(page=fixture.name, sha256=digest, expressions=EXPRESSIONS, hits=hits,
+                                              auditedRevision='52241efab697ab2f2faf12211cb9dde154248093'))
+    require(not hits and digest == PAGE_SHA256, '滚动页面哈希或无音频静态审计不符')
+    results.mkdir()
+
+    class Handler(MediaHandler):
+        def do_GET(self):
+            active = self.server.active
+            if active is None:
+                return self.send_error(404)
+            rid, checkpoint, directory = active
+            if self.path == '/scroll-return/'+rid:
+                marker = results/('return-'+rid)
+                while not marker.exists() and self.server.active is active:
+                    try:
+                        checkpoint()
+                    except Exception as error:
+                        save(directory/'audio-abort.json', dict(reason=str(error)))
+                        break
+                    time.sleep(.1)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path != '/scroll-comparison.html?run='+rid:
+                return self.send_error(404)
+            checkpoint()
+            self.send_response(200)
+            self.send_header('Content-Type','text/html; charset=utf-8')
+            self.send_header('Content-Length',str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            save(directory/'served-page.json',dict(runId=rid, sha256=digest, bytes=len(body)))
+
+    http = ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=pages,results_dir=results))
+    http.active = None
+    return http
+
+
+def capture(args, browser, directory, baseline, results, http):
     directory.mkdir()
-    bundle, ability, surface, _ = BROWSERS[browser]
     rid = uuid.uuid4().hex
+    with renderer_guard(device=args.device, hdc=args.hdc, directory=directory/'renderer-guard') as audio:
+        def checkpoint():
+            audio.checkpoint()
+            require(not (directory/'audio-abort.json').exists(),'音频守卫已中止页面')
+        http.active = (rid, checkpoint, directory)
+        try:
+            checkpoint()
+            row = measure_arm(args,browser,directory,baseline,results,http.server_port,rid,checkpoint)
+            checkpoint()
+        finally:
+            http.active = None
+    save(directory/'arm.json',row)
+    return row
+
+
+def measure_arm(args, browser, directory, baseline, results, port, rid, checkpoint):
+    bundle, ability, surface, _ = BROWSERS[browser]
     timeline = Timeline(directory,args.device)
     prefix = [str(args.hdc),'-t',args.device]
     def hdc(*cmd):
@@ -77,6 +143,7 @@ def capture(args, browser, directory, baseline, results, port):
     row['package'] = performance['snapshot'](args,directory/'package-before',bundle)
     if browser == 'ladybird':
         require(row['package']['updateTime']==args.install_time, '已安装普通包发生变化')
+    checkpoint()
     with project_arm(args.project,args.device,shell,bundle,ability,browser,url,rid,row,results,protected_windows=protected):
         pid, wid = row['browserPid'], row['projectWindow']
         def focused(label):
@@ -89,6 +156,7 @@ def capture(args, browser, directory, baseline, results, port):
             require(list(map(int,matches[0].split('[')[1].split(']')[0].split()))==row['screenRect'], '项目窗口矩形变化')
             return matches[0].split()[0]
         for attempt in range(8):
+            checkpoint()
             time.sleep(.6)
             remote = f'/data/local/tmp/scroll-{rid}.jpeg'
             shot = directory/f'button-{attempt}.jpeg'
@@ -107,6 +175,9 @@ def capture(args, browser, directory, baseline, results, port):
         x,y,width,height = row['screenRect']
         require(x<=left<right<=x+width and y<=top<bottom<=y+height, '按钮不在项目窗口内')
         name = focused('before')
+        served = read(directory/'served-page.json')
+        require(served['runId']==rid and served['sha256']==PAGE_SHA256,'本轮实际发布页面缺少审计绑定')
+        row['fixtureSha256'] = served['sha256']
         tree = shell('hidumper','-s','RenderService','-a','RSTree')
         (directory/'render-tree.txt').write_text(tree)
         node = project_surface(tree,name,surface,pid)
@@ -119,10 +190,16 @@ def capture(args, browser, directory, baseline, results, port):
                 require(proc.poll() is None,'轨迹提前退出')
                 def dispatch():
                     focused('click')
+                    checkpoint()
                     return shell(*command)
                 guard['guarded_input'](dispatch,args.device,command,target=pid,
                     power=lambda:shell('hidumper','-s','PowerManagerService','-a','-s'))
-                require(proc.wait(timeout=30)==0,'轨迹录制失败')
+                deadline = time.monotonic()+30
+                while proc.poll() is None:
+                    checkpoint()
+                    require(time.monotonic()<deadline,'轨迹录制超时')
+                    time.sleep(.1)
+                require(proc.returncode==0,'轨迹录制失败')
             finally:
                 if proc.poll() is None:
                     proc.terminate()
@@ -136,10 +213,10 @@ def capture(args, browser, directory, baseline, results, port):
         receipt = read(results/(rid+'.json'))
         row['scroll'] = presented(receipt,rid,browser,trace,node,directory)
         row.update(viewport=receipt['viewport'],dpr=receipt['dpr'],brightness=before['brightness'])
+    checkpoint()
     power(shell,directory/'conditions-returned.txt',before)
     require(performance['snapshot'](args,directory/'package-after',bundle)==row['package'],'包身份或显示条件变化')
     guard['request']('checkpoint',device=args.device)
-    save(directory/'arm.json',row)
     return row
 
 
@@ -169,6 +246,7 @@ def main():
     pages.mkdir()
     shutil.copyfile(fixture,pages/fixture.name)
     results = root/'results'
+    http = scroll_server(pages,results)
     timeline = Timeline(root,args.device)
     def hdc(*cmd):
         result = timeline.run([str(args.hdc),'-t',args.device,*cmd],timeout=35)
@@ -177,10 +255,10 @@ def main():
     require(hdc('shell','param get const.product.model').strip()=='HAD-W32','设备型号不符')
     baseline = conditions['read_conditions'](lambda *cmd:hdc('shell',shlex.join(cmd)),root/'conditions.txt',None)
     summary = dict(protocol='programmatic-scroll-present-v1',normalHapSha256=digest,requestedPairs=args.pairs,complete=False,
-                   fixtureSha256=performance['digest'](pages/fixture.name),pairs=[])
+                   fixtureSha256=PAGE_SHA256,pairs=[])
     reference = None
     save(root/'programmatic-summary.json',summary)
-    with performance['serving'](performance['server'](pages,results)) as port:
+    with performance['serving'](http) as port:
         endpoint = f'tcp:{port}'
         require(endpoint not in hdc('fport','ls').split(),'转发端口已被占用')
         hdc('rport',endpoint,endpoint)
@@ -189,7 +267,7 @@ def main():
                 rows = {}
                 for side in (('ladybird','system') if pair%2 else ('system','ladybird')):
                     try:
-                        rows[side] = capture(args,side,root/f'{pair}-{side}',baseline,results,port)
+                        rows[side] = capture(args,side,root/f'{pair}-{side}',baseline,results,http)
                     except Exception as error:
                         save(root/f'{pair}-{side}'/'failure.json',dict(error=str(error)))
                         raise
