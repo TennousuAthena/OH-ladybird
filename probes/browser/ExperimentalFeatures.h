@@ -164,7 +164,9 @@ static void show_experimental_features(QWidget* window)
 
 static void install_experimental_features(QWidget* window)
 {
-    auto* menu = window->findChild<QMenu*>(QStringLiteral("OHOSBrowserMenu"));
+    auto* menu = window->findChild<QMenu*>(QStringLiteral("LadybirdMenu"));
+    if (!menu)
+        menu = window->findChild<QMenu*>(QStringLiteral("OHOSBrowserMenu"));
     if (!menu || menu->property("experimentalFeaturesInstalled").toBool())
         return;
     menu->setProperty("experimentalFeaturesInstalled", true);

@@ -36,6 +36,13 @@ static void write_fixture(char const* name, QByteArray bytes)
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    QWidget browser_window;
+    QMenu browser_menu(&browser_window);
+    browser_menu.setObjectName(QStringLiteral("LadybirdMenu"));
+    install_performance_options(&browser_window);
+    install_performance_options(&browser_window);
+    assert(browser_menu.actions().size() == 1);
+    assert(browser_menu.actions().first()->objectName() == QStringLiteral("OHOSPerformanceOptionsAction"));
     auto previous = QDir::currentPath();
     QTemporaryDir directory;
     assert(directory.isValid() && QDir::setCurrent(directory.path()));

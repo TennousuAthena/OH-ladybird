@@ -291,7 +291,9 @@ static void show_performance_options(QWidget* window)
 
 static void install_performance_options(QWidget* window)
 {
-    auto* menu = window->findChild<QMenu*>(QStringLiteral("OHOSBrowserMenu"));
+    auto* menu = window->findChild<QMenu*>(QStringLiteral("LadybirdMenu"));
+    if (!menu)
+        menu = window->findChild<QMenu*>(QStringLiteral("OHOSBrowserMenu"));
     if (!menu || menu->property("performanceOptionsInstalled").toBool())
         return;
     menu->setProperty("performanceOptionsInstalled", true);
