@@ -46,6 +46,7 @@ function checkVariant(variant, profile, manifest) {
     let declared = null;
     if (manifest) {
         const permissions = (manifest.module.requestPermissions || []).map(entry => entry.name);
+        // LibJS uses the ACL for an application's own engine. This variant does not use the JitFort interface.
         if (permissions.includes('ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY') || permissions.includes('ohos.permission.kernel.ALLOW_USE_JITFORT_INTERFACE'))
             throw new Error('LibJS 变体清单含无关的 JitFort 权限');
         declared = permissions.includes(permission);

@@ -63,7 +63,7 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
 0047 普通包首次运行 JetStream 2.2 时，截图在本轮 URL 下显示 “This tab crashed”，网页没有回传成绩。页内初始化时序已修正，采集器增加同一 WebContent 的退出证据归档；原轮的故障信号与调用栈仍未知。原始截图位于 build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/early-inspection.jpeg。详见 [JetStream 诊断](jetstream-0047-diagnosis.md)。
 
-0047 使用解释器。已复核上述 HAP 哈希、验签回执及签名 profile；该 debug profile 的 allowed-acls 为空，不含 ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY。该结果仅回答签名授权问题，进程内的系统安全模式及实际分配结果须另取真机回执。精简记录在 build/accept-closeout-11/0047-jit-signing.json。
+0047 使用解释器。验签回执表明该 debug profile 的 allowed-acls 为空，因而也没有自带 LibJS 所需的 `ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY`。签名授权和网页进程实际启用情况需分别核对。精简记录在 `build/accept-closeout-11/0047-jit-signing.json`。后续候选 9c1009cd 查询的是旧权限名，仅证明其无授权回退和网页执行行为。
 
 该主机记录已归为 Sanitizer 诊断，原收益结论撤回。Qt 浏览器已用同一构建完成 Speedometer 3.1 的 JIT 开关三对。开启／关闭的总分比分别为 0.848、1.169、0.968，中位数 0.968。主机同期有编译负载，三对结果跨过 1，尚无法据此给出鸿蒙设备的收益预测。各子项、执行顺序和机器码核验见[主机 JIT 对照](speedometer-jit12.md)。
 

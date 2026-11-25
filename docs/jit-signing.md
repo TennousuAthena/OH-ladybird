@@ -6,7 +6,14 @@
 
 华为《受限开放权限列表》（本机文档 `restricted-permissions.md` 第 455–490 行）把应用自带 JavaScript 引擎列为 `ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY` 的适用场景，设备范围为 PC/2in1 和平板。授权变体因此只面向 2in1 和平板。应用已有手机分发时需拆分包体，并在权限申请中注明。第 492–510 行描述系统 JS 引擎的 FORT 权限，第 742 行起描述更新 FORT 内存的另一项权限。本项目授权变体只申请自带引擎所需的一项。早期候选 9c1009cd 验证的是未授权时的用户界面和解释器回退。
 
-应用持有人可在 AGC 申请时提供包名、自带 LibJS 的业务场景、默认关闭与用户确认流程、支持设备，以及坚盾守护模式下的回退说明。获批后下载与应用及设备分发范围匹配的 profile。尚未在有权限的签名下验证。用户可在实际生效后自行评估鸿蒙设备上的性能。[华为受限开放权限列表](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/restricted-permissions)
+应用持有人可按以下清单准备 AGC 申请。
+
+1. 使用已完成实名认证的个人或企业开发者账号，选择与待签名 HAP 一致的应用和包名。
+2. 权限选择 `ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY`，支持设备只勾选 PC/2in1 和平板。已有手机分发的应用在备注中说明分包方式。
+3. 在业务说明中写明网页进程使用自带 LibJS 执行网页脚本，JIT 默认关闭，用户确认风险后手动开启，重启时重新检查授权与安全模式。坚盾守护模式或代码安装失败时使用解释器。
+4. 华为权限目录给出的预计审核时间为三个工作日内反馈。获批后下载与应用及设备分发范围匹配的 profile，再按下节重签。
+
+尚未在有权限的签名下验证。用户可在实际生效后自行评估鸿蒙设备上的性能。[华为受限开放权限列表](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/restricted-permissions)
 
 ## 使用获批的签名配置
 

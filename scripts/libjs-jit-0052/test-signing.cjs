@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const { checkVariant } = require('../verify-jit-signing.cjs');
 
 const writable = 'ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY';
+// A system-engine grant alone must never qualify a LibJS signing profile.
 const systemEngine = 'ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY';
 const supported = ['2in1', 'tablet'];
 const mobile = [...supported, 'phone'];
