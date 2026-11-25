@@ -20,16 +20,16 @@
 
 唯一持机者与旧只读轮询交接排他锁，负责核窗和收尾，全程不操作蓝牙。按本次连接获取地址、端口、窗口身份和包身份。交接和主机核包预留 5–10 分钟。[上次交还待办](delivery-d8ecca134.md)
 
-在主机 Bash 设置本次无线目标 DEVICE。以下命令绑定 #54 新签名双包，从仓库物理路径生成绝对 HAP 路径，核对两份完整哈希后才继续。
+在主机 Bash 设置本次无线目标 DEVICE。以下取包命令绑定 #58 正式双包；完整路径和 SHA-256 已逐项与 `build/release58.WJ3dbzYU/pair/verified-pair.json`、HAP 实物及 SDK 验签回执核对。
 
 ~~~bash
 test -n "$DEVICE" || exit 1
 export DEVICE ROOT="$(pwd -P)" SDK=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony
-export REAL_HDC="$SDK/toolchains/hdc" PAIR="$ROOT/build/release54.ROdAiDe4/pair"
+export REAL_HDC="$SDK/toolchains/hdc" PAIR="$ROOT/build/release58.WJ3dbzYU/pair"
 HAP_FILE=hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap
 export NORMAL="$PAIR/ohos-browser/$HAP_FILE" GPU="$PAIR/ohos-browser-webgl-shared-gpu/$HAP_FILE"
-export NORMAL_SHA=e36939d127dd23db73bd73799432f9773c1b412960d1548e1bf529e60ae8c520
-export GPU_SHA=96dad9bcebcf6538692e944eea371e2c8b7afa7f9a857ef54343f5cc3e014957
+export NORMAL_SHA=a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc
+export GPU_SHA=aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81
 export ENTRY_HAP="$ROOT/build/final-release-24.GJOwYW/pair/ohos-browser-webgl-shared-gpu/$HAP_FILE"
 export ENTRY_SHA=2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27
 echo "$ENTRY_SHA  $ENTRY_HAP" | shasum -a 256 -c - || exit 1
@@ -374,11 +374,23 @@ exit
 python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 ~~~
 
-## #54 新包已验签，真机冷启与 Go 对照待测
+## #58 正式双包的冷启与 Go 真机复核
 
 使用步骤 1 的新签名 HAP 和本次安装身份，在新会话、新目录分别做 **Ladybird 冷启动呈现 5 次**（逐次留新 PID 与呈现回执）和 **Go 镜像页暖进程导航 5 对**（新项目页、同条件配对、保全系统原六窗）。两项分别报告有效次数与缺失回执。欢迎页到达、可信点击与可核验的首帧呈现分别记录。新包冷启与 Go 实绩均留空，待取得对应哈希的真机原件后填写。
 
 旧真机回执仍按 `build/final-release-24.GJOwYW/pair` 的签名包归档：普通包 `8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92`，GPU 包 `2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27`。已归档的普通包 Go 五对和冷启动记录只归属该旧普通包。
+
+此前 #54 签名双包位于 `build/release54.ROdAiDe4/pair`。普通 `e36939d127dd23db73bd73799432f9773c1b412960d1548e1bf529e60ae8c520`、GPU `96dad9bcebcf6538692e944eea371e2c8b7afa7f9a857ef54343f5cc3e014957` 对应 [#57 模拟器复核](release57-offline-functional.md)。#58 的 JIT、内存、文件和 GPU IME 分别绑定本轮实际安装哈希与回执。[双包成员对照](release58-member-evidence.md)
+
+## #58 公共文件另存与替换（两包各测）
+
+在普通包和 GPU 包各自的测试时段，用独立项目目录和本轮随机文件名准备两份内容不同的短附件 A、B。运行前保存安装身份和 A、B 的预期字节数与 SHA-256。各包执行以下三步，分别保存选择器原图、回调 URI、下载状态、目标长度、哈希和 inode。
+
+1. 首次另存 A，回读公共目标并逐字节比对 A。
+2. 用 B 选择刚创建的同名目标，先取消覆盖，核对 A 的字节和文件身份仍与首次回读一致。
+3. 再次选择该目标，确认系统显示 Replace 后才点替换。核对回调 URI 与 A 完全一致，最终公共文件逐字节等于 B，并归档本轮临时文件清单。若返回另一个 URI（例如无扩展名的新文件），单列为新建；若保存失败，保留 A 的最终字节、实际错误正文和对应进程日志。
+
+全程只对本轮自建文件执行替换和清理。主机故障注入与前一批模拟器的结果单独归档；本批真机各项以本包实测回执填写。[公共另存为原件与源码边界](emulator-public-save-54.md)
 
 ## #56 HAD-W32 真机布局复核（新普通包、新 GPU 包均待测）
 
