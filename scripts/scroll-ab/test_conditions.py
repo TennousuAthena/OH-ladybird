@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from swipe_pairs import verify_conditions
 
@@ -53,14 +53,31 @@ class ConditionsReplay(unittest.TestCase):
         hap.write_bytes(b'fixture')
         report.write_text(json.dumps({'baseSha256': hashlib.sha256(hap.read_bytes()).hexdigest()}))
         args = ['measure', 'restore', 'normal', 'fixture', '--package-dir', str(packages), '--conditions', str(self.proof)]
-        def dump(argv, **kwargs):
+        installer = Mock()
+        def transport(argv, **kwargs):
+            if argv[0] == 'bash':
+                self.assertEqual(Path(argv[1]).name, 'install-browser-preserving-settings.sh')
+                timeline, = Path(argv[-1]).parent.glob('gate-*/command-timing.jsonl')
+                self.assertEqual(len(timeline.read_text().splitlines()), 3)
+                installer(argv)
+                return subprocess.CompletedProcess(argv, 0)
             self.assertEqual(argv[1:4], ['-t', 'fixture', 'shell'])
-            return self.shell(*argv[4:])
-        with patch.object(sys, 'argv', args), patch('subprocess.check_output', dump), patch('subprocess.run') as installer:
+            return subprocess.CompletedProcess(argv, 0, self.shell(*argv[4:]), '')
+        with patch.object(sys, 'argv', args), patch('subprocess.run', transport):
             self.assertEqual(self.observe(1301, current=True), 0)
             args[-1] = str(self.root / 'idle/1301000/result.json')
             measure.main()
             self.assertEqual(installer.call_count, 1)
+            timeline, = packages.rglob('command-timing.jsonl')
+            rows = list(map(json.loads, timeline.read_text().splitlines()))
+            services = ['PowerManagerService', 'BatteryService', 'DisplayPowerManagerService'] * 2
+            self.assertEqual([row['commandType'] for row in rows], ['hidumper -s ' + name for name in services])
+            self.assertEqual(len({row['receipt'] for row in rows}), len(services))
+            for row, service in zip(rows, services):
+                self.assertEqual(row['device'], 'fixture')
+                self.assertEqual(row['returnCode'], 0)
+                self.assertLessEqual(row['hostMonotonicStartNs'], row['hostMonotonicEndNs'])
+                self.assertEqual(json.loads((timeline.parent / row['receipt']).read_text())['stdout'], self.shell(service))
             installer.reset_mock()
             self.battery = self.battery.replace('pluggedType: 1', 'pluggedType: 0')
             with patch('time.time', return_value=1500), self.assertRaises(InterruptedError):

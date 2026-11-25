@@ -15,6 +15,7 @@ from volume import VolumeSession
 from decoder import output_instances, read_decoder_log, service_instances
 
 HERE = Path(__file__).resolve().parent
+Timeline = runpy.run_path(str(HERE.parent / 'command_timing.py'))['Timeline']
 BROWSERS = [('moe.kiwi.ladybird', 'QAbility'), ('com.huawei.hmos.browser', 'MainAbility')]
 
 
@@ -129,9 +130,10 @@ def run(args):
     if args.action != 'restore':
         directory.mkdir(parents=True, exist_ok=False)
     prefix = [args.hdc, '-t', args.device, 'shell']
+    timeline = Timeline(directory, args.device)
 
     def command(script):
-        reply = subprocess.run([*prefix, script], capture_output=True, text=True, timeout=30, check=True)
+        reply = timeline.run([*prefix, script], timeout=30)
         if '[Fail]' in reply.stdout + reply.stderr:
             raise RuntimeError(reply.stdout + reply.stderr)
         return reply.stdout.strip()
@@ -191,6 +193,8 @@ def run(args):
 
     if shell('param', 'get', 'const.product.model') != 'HAD-W32':
         raise ValueError('设备型号不匹配')
+    if args.action == 'mute':
+        shell('date', '+%s%3N')
     def toggle_mute(key):
         if key != '22':
             raise RuntimeError('音量状态无法用静音键还原，请核查恢复记录')

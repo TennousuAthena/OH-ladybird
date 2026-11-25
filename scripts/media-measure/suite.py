@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import runpy
 import shlex
 import signal
 import subprocess
@@ -55,8 +56,9 @@ def main():
     if args.plan:
         return 0
     hdc = str(args.sdk / 'toolchains/hdc')
+    timeline = runpy.run_path(str(HERE.parent / 'command_timing.py'))['Timeline'](out, args.device)
     def device(*cmd):
-        reply = subprocess.run([hdc, '-t', args.device, *cmd], text=True, capture_output=True, check=True, timeout=40)
+        reply = timeline.run([hdc, '-t', args.device, *cmd], timeout=40)
         if '[Fail]' in reply.stdout + reply.stderr:
             raise RuntimeError(reply.stdout + reply.stderr)
         return reply.stdout.strip()

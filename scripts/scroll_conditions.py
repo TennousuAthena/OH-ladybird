@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 import runpy
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -46,8 +45,9 @@ def checkpoint(path, destination, *, after_input=False, settled_exit=None, shell
     if state.get('unexplainedSince') is not None:
         raise InterruptedError('等待五分钟空闲回执')
     if shell is None:
+        timeline = runpy.run_path(str(Path(__file__).with_name('command_timing.py')))['Timeline'](destination.parent, state['device'])
         def shell(*command):
-            return subprocess.check_output([HDC, '-t', state['device'], 'shell', *command], text=True, timeout=30)
+            return timeline.run([HDC, '-t', state['device'], 'shell', *command], timeout=30).stdout
     try:
         fields = conditions['read_conditions'](shell, destination, None)
         if fields['lastScreenOff'] != state['lastScreenOff'] or state['brightness'] not in (None, fields['brightness']):

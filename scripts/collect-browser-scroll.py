@@ -20,8 +20,9 @@ def main():
     dest = args.output_dir
     dest.mkdir(parents=True,exist_ok=False)
     prefix = [args.hdc, '-t', args.device]
+    timeline = runpy.run_path(str(Path(__file__).with_name('command_timing.py')))['Timeline'](dest, args.device)
     def hdc(*command):
-        r = subprocess.run([*prefix,*map(str,command)],capture_output=True,text=True,check=True,timeout=30)
+        r = timeline.run([*prefix,*map(str,command)], timeout=30)
         if '[Fail]' in r.stdout+r.stderr:raise RuntimeError(r.stdout+r.stderr)
         return r.stdout
     bundle, surface = ('com.huawei.hmos.browser', 'RosenWeb') if args.browser == 'system' else ('moe.kiwi.ladybird', 'Surface')
@@ -40,7 +41,7 @@ def main():
     def device_time():
         return int(hdc('shell', 'date', '+%s%3N').strip()) / 1000
     check = runpy.run_path(str(Path(__file__).with_name('scroll_conditions.py')))['active_check']
-    with trace.open('w') as log:
+    with trace.open('w') as log, timeline.interval('hitrace', trace) as event:
         tags = 'graphic window app' if args.browser == 'ladybird' and args.frame_ids else 'graphic window'
         proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 10 ' + tags], stdout=log, stderr=log)
         try:
@@ -54,7 +55,14 @@ def main():
             if proc.wait(timeout=60):
                 raise RuntimeError('hitrace 采集失败')
         finally:
-            if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            event['returnCode'] = proc.returncode
     sync_pattern = re.compile(r'([0-9]+[.][0-9]+): tracing_mark_write: trace_event_clock_sync: realtime_ts=([0-9]+)')
     with trace.open() as stream:
         sync = next((match for line in stream if (match := sync_pattern.search(line))), None)

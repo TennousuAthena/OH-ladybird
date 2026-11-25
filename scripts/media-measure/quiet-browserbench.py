@@ -104,7 +104,8 @@ class Session:
         write_record(self.out / 'recovery.json', self.record)
 
     def hdc(self, *args):
-        result = subprocess.run([self.record['hdc'], '-t', self.record['device'], *args], capture_output=True, text=True, check=True, timeout=40)
+        timeline = measure.Timeline(self.out, self.record['device'])
+        result = timeline.run([self.record['hdc'], '-t', self.record['device'], *args], timeout=40)
         if '[Fail]' in result.stdout + result.stderr:
             raise RuntimeError(result.stdout + result.stderr)
         return result.stdout.strip()

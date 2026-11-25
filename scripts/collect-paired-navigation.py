@@ -29,6 +29,7 @@ def visible_suite_crash(regions, port, run_id, suite):
 
 
 condition_tools = runpy.run_path(str(Path(__file__).resolve().parent / 'media-measure' / 'conditions.py'))
+Timeline = runpy.run_path(str(Path(__file__).with_name('command_timing.py')))['Timeline']
 read_conditions = condition_tools['read_conditions']
 
 
@@ -124,14 +125,16 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
     output.mkdir(parents=True, exist_ok=False)
     browsers = {'ladybird': ('moe.kiwi.ladybird', 'QAbility'), 'system': ('com.huawei.hmos.browser', 'MainAbility')}
     port = 'tcp:' + str(args.port)
+    timeline = Timeline(output, args.device)
 
     def hdc(*command):
-        reply = subprocess.run([args.hdc, '-t', args.device, *map(str, command)], capture_output=True, text=True, timeout=30, check=True)
+        reply = timeline.run([args.hdc, '-t', args.device, *map(str, command)], timeout=30)
         if '[Fail]' in reply.stdout + reply.stderr:
             raise RuntimeError(reply.stdout + reply.stderr)
         return reply.stdout
 
     gated = bool(os.environ.get('OH_LADYBIRD_SCROLL_CONDITIONS'))
+    hdc('shell', 'date +%s%3N')
     if gated:
         scroll_check = runpy.run_path(str(Path(__file__).with_name('scroll_conditions.py')))['active_check']
     def shell(*command):
@@ -214,6 +217,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     rid = entry.split('/')[1]
                 directory = output / (str(pair + 1) + '-' + browser)
                 directory.mkdir()
+                timeline = Timeline(directory, args.device)
                 input_index = 0
                 url = f'http://127.0.0.1:{args.port}/benchmark-launcher.html?run={rid}&suite={args.suite}'
                 if args.suite == 'mirror':
@@ -424,6 +428,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
             finish_row(aborted=True)
         raise
     finally:
+        timeline = Timeline(output, args.device)
         if mirror_port:
             hdc('fport', 'rm', mirror_port, mirror_port)
         if manage_port:

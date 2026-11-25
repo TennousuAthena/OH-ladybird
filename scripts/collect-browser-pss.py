@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import runpy
 import subprocess
 import time
 from pathlib import Path
@@ -35,9 +36,10 @@ def main():
     args = parser.parse_args()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=False)
+    timeline = runpy.run_path(str(Path(__file__).with_name('command_timing.py')))['Timeline'](out, args.device)
 
     def capture(filename, *command):
-        result = subprocess.run([args.hdc, '-t', args.device, 'shell', *command], capture_output=True, text=True, timeout=30)
+        result = timeline.run([args.hdc, '-t', args.device, 'shell', *command], timeout=30, check=False)
         (out / filename).write_text(result.stdout + result.stderr)
         result.check_returncode()
         return result.stdout

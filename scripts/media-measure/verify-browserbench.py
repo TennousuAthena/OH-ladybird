@@ -99,6 +99,8 @@ class Fixture:
         return subprocess.CompletedProcess(argv, 0, data, '' if isinstance(data,str) else b'')
 
     def shell(self, words):
+        if words == ['date', '+%s%3N']:
+            return '1795593840188'
         if words == ['param','get','const.product.model']:
             return 'HAD-W32'
         if words == [self.reader]:
@@ -225,6 +227,12 @@ class Fixture:
             assert main(['restore','--output',str(output)]) == 0
         assert self.keys == [22,22] and not self.muted and self.active is None and self.address is None and self.reader is None
         assert json.loads((output/'recovery.json').read_text())['finished']
+        volume_rows = list(map(json.loads, (output/'volume/command-timing.jsonl').read_text().splitlines()))
+        assert sum(row['commandType'] == 'media-mute-key' and row.get('returnCode') == 0 for row in volume_rows) == 2
+        assert {'audio-policy-volume', 'audio-policy-routes'} <= {row['commandType'] for row in volume_rows}
+        for row in volume_rows:
+            if 'receipt' in row:
+                assert (output / 'volume' / row['receipt']).is_file()
         if browser:
             for suite in ([suite_name] if suite_name else entry['TREES']):
                 rows = json.loads((output/suite/'summary.json').read_text())
