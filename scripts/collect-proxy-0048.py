@@ -112,7 +112,8 @@ def main():
             result['visible']=any(matches[0]['receipt'] in item['text'].replace(' ','') for item in ocr['regions'])
             return result['visible']
         wait_for(visible_receipt)
-        result['processes']=pids()
+        if pids() != result['processes']:
+            raise RuntimeError('页面回执与 OCR 核对期间浏览器或 RequestServer PID 改变')
         save()
 
     model = results['model'] = shell('param','get','const.product.model')
@@ -214,7 +215,9 @@ def main():
         records=events()[1:]
         expected=[('proxy','proxy',None),('origin','proxy','proxy'),('origin','direct','direct')]
         phases=results['phases']
-        results['routesPassed']=[(e['event'],e['phase'],e.get('route')) for e in records]==expected and len({phases[p]['receipt']['receipt'] for p in phases})==2
+        results['routesPassed']=(all(e['run']==ready['run'] for e in records)
+                                 and [(e['event'],e['phase'],e.get('route')) for e in records]==expected
+                                 and len({phases[p]['receipt']['receipt'] for p in phases})==2)
         results['sameBrowser']=browser==phases['direct']['processes']['browser']
         results['sameRequestServers']=phases['proxy']['processes']['requestServers']==phases['direct']['processes']['requestServers']
         process_check = results['sameBrowser'] and results['sameRequestServers']
