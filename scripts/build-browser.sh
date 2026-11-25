@@ -144,9 +144,10 @@ case "$browser_preset" in
         ffmpeg_prefix=$(sed -n 's/^OHOS_FFMPEG_PREFIX:PATH=//p' "$package_build/CMakeCache.txt")
         python3 "$probe_root/scripts/check-browser-platform-package.py" "$hap" \
             --qt "$OH_LADYBIRD_QT_OHOS_PREFIX" --ffmpeg "$ffmpeg_prefix" > "$evidence/platform.json"
-        python3 "$probe_root/scripts/verify-release-thinlto.py" "$hap" "$native_build" \
+        python3 "$probe_root/scripts/verify-release-thinlto.py" --final-release "$hap" "$native_build" \
             "$package_build/libqt_widgets_probe.so" "$evidence/symbols" \
-            --llvm-bin "$OHOS_SDK_ROOT/native/llvm/bin" > "$evidence/symbols.json"
+            --llvm-bin "$OHOS_SDK_ROOT/native/llvm/bin" > "$evidence/symbols.json.tmp"
+        mv "$evidence/symbols.json.tmp" "$evidence/symbols.json"
         printf 'Verified release evidence: %s\n' "$evidence"
         ;;
 esac

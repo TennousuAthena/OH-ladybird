@@ -22,3 +22,11 @@ bash scripts/build-browser-release-pair.sh "$PWD/build/final-release-01"
 - `platform.json` 记录 Qt 平台插件、四个 FFmpeg 库的来源和加载内容校验。
 - `symbols.json` 记录包内库哈希，并关联引擎、服务、入口及启动器的 ELF Build ID 和旁路符号哈希。第三方预编译库只记录包内哈希。
 - `symbols/*.debug` 用于主机符号化。取崩溃记录中的模块相对 PC，用 SDK 的 `llvm-addr2line -Cfi -e symbols/libqt_widgets_probe.so.debug 0x模块内偏移` 解析。先核对模块 Build ID。
+
+## 入口库与独立符号复核
+
+Hvigor 单独编译 Qt 模板的 N-API 入口 `libentry.so`。此前即使外层启动器为 Release，入口最终生效的选项仍为 `-O0`。普通版和 GPU 版的正式预设现在为该目标设置 `-O2 -g` 和 `NDEBUG`，维持现有 HAP 调试签名。Rust 工具链探针继续复用已有 Cargo release 路径，保留用于导出的 DWARF。
+
+正式入口自动以 `--final-release` 校验入口目标实际编译命令、Rust 探针的 Cargo release 构建规则及其 release 目录产物。逐个包内 ELF 检查调试节与静态符号表；动态符号仍用于运行时加载。对本项目重建的库，逐一比较包内和符号来源的 Build ID、加载内容 SHA-256，再导出带行号的独立符号。报告额外用包内导出函数地址验证入口及 Rust 的源码行。未提供符号来源的预编译依赖记录包内 SHA-256；不承诺这些依赖能还原源码行。
+
+Mac 离线复核复用了上述 `b1740eea` 候选的已编译引擎、启动器、Rust release 探针和签名配置，在独立目录用新生成的入口模板重编并打包。新候选 SHA-256 为 `f0bf548d4106508a74d3a606a0e895382f5ac3b46b6b62bb7f020db0e74bb8ea`，通过 SDK 验签、98 个 ARM64 库与 152 项资源检查。63 份独立符号匹配，另 35 个库记录包内哈希。入口函数 `RegisterEntryModule` 的模块地址 `0x1af4` 解析到 `hello.cpp:56`，Rust 函数 `ohos_rust_probe` 的 `0x16060` 解析到 `lib.rs:5`。旧入口的 `-O0` 和只去掉 DWARF、仍含静态符号表的入口样本均被拒绝。普通和 GPU 预设分别配置并比对入口模板，本次仅重打普通候选。证据在 `build/final-symbols.YApYIX/verified-symbols.json`、`package/`、`negative.log` 和 `symtab-negative.log`（后三项位于同一复核目录）。
