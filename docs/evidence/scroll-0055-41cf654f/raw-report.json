@@ -1,0 +1,316 @@
+{
+  "bridgeMs": {
+    "clientRequestToRs": {
+      "max": 0.531,
+      "median": 0.099,
+      "min": 0.055,
+      "n": 227,
+      "p95": 0.223
+    },
+    "nativeFlushEndToRs": {
+      "max": 37.471,
+      "median": 12.747,
+      "min": 2.638,
+      "n": 227,
+      "p95": 24.994
+    },
+    "nativeFlushEndToStage9": {
+      "max": 0.658,
+      "median": 0.277,
+      "min": 0.226,
+      "n": 227,
+      "p95": 0.487
+    }
+  },
+  "browserPid": 39253,
+  "compositorMarkers": {
+    "LB12": 1462
+  },
+  "compositorPids": [
+    39772
+  ],
+  "eventTypes": {
+    "tracing_mark_write": 208674
+  },
+  "exclusions": {
+    "listOutsideTraceOrAmbiguous": 133,
+    "nextRequestWithoutUniqueFrame": 45,
+    "noUniqueSuccessfulFlush": 46,
+    "noUniqueTargetReceipt": 28,
+    "supersededOrSkipped": 46,
+    "unpairedCallbacks": 17
+  },
+  "frameChainSha256": "e3d1169228bc1285f46115912c3310b79f3756220ab4418944aab0d8feb1aeff",
+  "frameTimeline": false,
+  "gapOverlap": {
+    "bitmapDelivery": {
+      "ms": {
+        "max": 3.743,
+        "median": 0.13,
+        "min": 0,
+        "n": 227,
+        "p95": 0.341
+      },
+      "percentOfGap": 1.404
+    },
+    "hubDispatch": {
+      "ms": {
+        "max": 0.179,
+        "median": 0.034,
+        "min": 0,
+        "n": 227,
+        "p95": 0.073
+      },
+      "percentOfGap": 0.304
+    },
+    "hubToQt": {
+      "ms": {
+        "max": 1.232,
+        "median": 0.085,
+        "min": 0.05,
+        "n": 227,
+        "p95": 0.361
+      },
+      "percentOfGap": 1.061
+    },
+    "paint": {
+      "ms": {
+        "max": 2.83,
+        "median": 1.315,
+        "min": 1.049,
+        "n": 227,
+        "p95": 2.058
+      },
+      "percentOfGap": 10.824
+    },
+    "raster": {
+      "ms": {
+        "max": 17.643,
+        "median": 7.586,
+        "min": 0,
+        "n": 227,
+        "p95": 12.286
+      },
+      "percentOfGap": 58.726
+    },
+    "submit": {
+      "ms": {
+        "max": 0.047,
+        "median": 0.007,
+        "min": 0,
+        "n": 227,
+        "p95": 0.01
+      },
+      "percentOfGap": 0.056
+    },
+    "submitToPublish": {
+      "ms": {
+        "max": 0.036,
+        "median": 0.013,
+        "min": 0,
+        "n": 227,
+        "p95": 0.017
+      },
+      "percentOfGap": 0.101
+    },
+    "uncovered": {
+      "ms": {
+        "max": 17.163,
+        "median": 1.349,
+        "min": 0.047,
+        "n": 227,
+        "p95": 3.378
+      },
+      "percentOfGap": 13.459
+    },
+    "waitForPaint": {
+      "ms": {
+        "max": 6.481,
+        "median": 1.721,
+        "min": 0.932,
+        "n": 227,
+        "p95": 2.89
+      },
+      "percentOfGap": 14.065
+    }
+  },
+  "inputSha256": "6bd5290f1166f6e6fa1f4f55098648030b16f20b137297c990a021fdb8f3aa74",
+  "interval": [
+    329669.2584621906,
+    329675.83846211433
+  ],
+  "joinedFrames": 318,
+  "originalTraceSha256": "6bd5290f1166f6e6fa1f4f55098648030b16f20b137297c990a021fdb8f3aa74",
+  "pageGpu": false,
+  "paintingBackend": "CPU",
+  "pairedGapMs": {
+    "max": 37.035,
+    "median": 12.345,
+    "min": 2.288,
+    "n": 227,
+    "p95": 24.448
+  },
+  "preparePhasesInsideGapMs": {},
+  "preparePhasesMs": {},
+  "prepareWithoutPhaseInsideGapMs": {
+    "max": 17.643,
+    "median": 7.586,
+    "min": 0,
+    "n": 227,
+    "p95": 12.286
+  },
+  "prepareWithoutPhaseMs": {
+    "max": 24.804,
+    "median": 8.09,
+    "min": 6.574,
+    "n": 318,
+    "p95": 13.534
+  },
+  "rsStreams": [
+    [
+      1952,
+      "__qt_vsync_0x5b6b6162e0_1_RequestNextVSync"
+    ]
+  ],
+  "runId": "41cf654f6e7d4b93a7e61711d1852916",
+  "segmentsMs": {
+    "bitmapSendToReceive": {
+      "max": 4.418,
+      "median": 0.1375,
+      "min": 0.09,
+      "n": 318,
+      "p95": 0.95
+    },
+    "callbackToSurface": {
+      "max": 7.634,
+      "median": 2.285,
+      "min": 0.173,
+      "n": 55,
+      "p95": 6.804
+    },
+    "displayListSendToReceive": {
+      "max": 0.384,
+      "median": 0.3805,
+      "min": 0.377,
+      "n": 2,
+      "p95": 0.384
+    },
+    "flushReturnToNextNativeRequest": {
+      "max": 37.035,
+      "median": 12.404,
+      "min": 2.288,
+      "n": 272,
+      "p95": 29.26
+    },
+    "gapUncovered": {
+      "max": 17.163,
+      "median": 1.349,
+      "min": 0.047,
+      "n": 227,
+      "p95": 3.378
+    },
+    "hubReceiptToAccept": {
+      "max": 0.266,
+      "median": 0.035,
+      "min": 0.015,
+      "n": 318,
+      "p95": 0.099
+    },
+    "hubSendToQtReceive": {
+      "max": 3.339,
+      "median": 0.095,
+      "min": 0.05,
+      "n": 318,
+      "p95": 0.606
+    },
+    "nativeRequestToCallback": {
+      "max": 16.815,
+      "median": 14.418,
+      "min": 1.209,
+      "n": 248,
+      "p95": 16.129
+    },
+    "paintToFlushQueue": {
+      "max": 0.425,
+      "median": 0.048,
+      "min": 0.037,
+      "n": 316,
+      "p95": 0.073
+    },
+    "pixelCopy": {
+      "max": 4.238,
+      "median": 1.5659999999999998,
+      "min": 1.249,
+      "n": 272,
+      "p95": 2.944
+    },
+    "qtPaint": {
+      "max": 5.523,
+      "median": 1.325,
+      "min": 1.049,
+      "n": 316,
+      "p95": 2.058
+    },
+    "rasterPrepare": {
+      "max": 24.804,
+      "median": 8.09,
+      "min": 6.574,
+      "n": 318,
+      "p95": 13.534
+    },
+    "receiptToPaint": {
+      "max": 6.481,
+      "median": 1.771,
+      "min": 0.932,
+      "n": 316,
+      "p95": 3.098
+    },
+    "requestMinusPaintStart": {
+      "max": 5.603,
+      "median": 1.3805,
+      "min": 1.098,
+      "n": 272,
+      "p95": 2.12
+    },
+    "submit": {
+      "max": 0.047,
+      "median": 0.007,
+      "min": 0.004,
+      "n": 318,
+      "p95": 0.011
+    },
+    "submittedToPublish": {
+      "max": 0.061,
+      "median": 0.013,
+      "min": 0.009,
+      "n": 318,
+      "p95": 0.017
+    },
+    "surfaceWork": {
+      "max": 7.425,
+      "median": 3.0119999999999996,
+      "min": 2.085,
+      "n": 272,
+      "p95": 5.322
+    },
+    "webRecord": {
+      "max": 0.752,
+      "median": 0.6435,
+      "min": 0.535,
+      "n": 2,
+      "p95": 0.752
+    }
+  },
+  "webPids": [
+    39912
+  ],
+  "window": {
+    "differsFromSaved": false,
+    "earlyVsyncActive": false,
+    "highRefreshWindow": false,
+    "pid": 39253,
+    "saved": false,
+    "softwareWindowVsync": true,
+    "strideCopyRequested": false
+  }
+}

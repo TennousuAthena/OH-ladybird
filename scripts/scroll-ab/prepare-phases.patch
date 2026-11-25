@@ -1,0 +1,132 @@
+diff --git a/Services/Compositor/Rust/src/core/presenting.rs b/Services/Compositor/Rust/src/core/presenting.rs
+index 63bf7cb1..6517ea9e 100644
+--- a/Services/Compositor/Rust/src/core/presenting.rs
++++ b/Services/Compositor/Rust/src/core/presenting.rs
+@@ -466,7 +466,8 @@ impl CompositorCore {
+         let frame_id = libcompositing_rust::scroll_trace::stamp();
+         let list_id = display_list.as_ref().map_or(0, |list| list.id());
+         libcompositing_rust::scroll_trace::mark(24, context_id.0, list_id, frame_id);
+-        let prepared_frame = presenting.prepare_frame(&environment, pending_frame, display_list.as_ref(), frame_inputs);
++        let prepared_frame = presenting.prepare_frame(&environment, pending_frame, display_list.as_ref(), frame_inputs,
++            |stage| libcompositing_rust::scroll_trace::mark(stage, context_id.0, list_id, frame_id));
+         libcompositing_rust::scroll_trace::mark(25, context_id.0, list_id, frame_id);
+         #[cfg(target_env = "ohos")]
+         let prepared = if started != 0 { ohos_page_paint_timestamp() } else { 0 };
+diff --git a/Services/Compositor/Rust/src/presenting/layers.rs b/Services/Compositor/Rust/src/presenting/layers.rs
+index c88ac3ab..7b07ecc0 100644
+--- a/Services/Compositor/Rust/src/presenting/layers.rs
++++ b/Services/Compositor/Rust/src/presenting/layers.rs
+@@ -1542,11 +1542,15 @@ impl ContextPresenting {
+         layer_update: &mut LayerUpdate,
+         live_content: &LiveContent,
+         paints_ui_overlays: bool,
++        mark: impl Fn(u32),
+     ) -> (IntRect, Vec<FfiSublayer>) {
+         env.raster.start_raster_cache_frame(env.context_id);
+         // A store can miss the damage of several frames, which joined can reach part of what a composited effect reads.
+         damage_rect = layer_update.damage_grown_over_what_composited_effects_read(damage_rect);
++        mark(46);
+         let rects_painted_straight = self.raster_tiles_of_layers(env, surface, frame, layer_update);
++        mark(47);
++        mark(48);
+ 
+         // The overlay goes into the surface the window server shows the overlays from, so it is worked out first,
+         // expecting presenting to the window server to succeed.
+@@ -1588,6 +1592,8 @@ impl ContextPresenting {
+             );
+         }
+ 
++        mark(49);
++        mark(50);
+         self.composite_frame_from_layers(
+             env,
+             surface,
+@@ -1597,6 +1603,7 @@ impl ContextPresenting {
+             &rects_painted_straight,
+             paints_ui_overlays,
+         );
++        mark(51);
+         if !layer_update.shown_by_window_server() {
+             self.layers.window_server.did_paint_compositor_overlays_into_store();
+         }
+diff --git a/Services/Compositor/Rust/src/presenting/mod.rs b/Services/Compositor/Rust/src/presenting/mod.rs
+index b1b023f0..5f9e959d 100644
+--- a/Services/Compositor/Rust/src/presenting/mod.rs
++++ b/Services/Compositor/Rust/src/presenting/mod.rs
+@@ -754,6 +754,7 @@ impl ContextPresenting {
+         pending_frame: PendingFrame,
+         display_list: Option<&Rc<DisplayList>>,
+         frame_inputs: Option<FrameInputs>,
++        mark: impl Fn(u32),
+     ) -> Option<PreparedFrame> {
+         if self.is_present_blocked() {
+             self.queue_present_frame(pending_frame);
+@@ -772,12 +773,16 @@ impl ContextPresenting {
+                 .as_ref()
+                 .filter(|_| self.presents_to_client),
+         );
++        mark(40);
+         let live_content = self.live_content(env, display_list);
++        mark(41);
+         let frame = FrameToPaint {
+             display_list,
+             frame_inputs: &frame_inputs,
+         };
++        mark(42);
+         let mut frame_damage = self.frame_damage_for(env, &pending_frame, &frame, &live_content);
++        mark(43);
+         let mut damage_rect = frame_damage.rect_in_raster_device_pixels;
+         let window_server_shows_every_layer = frame_damage.layers.window_server_shows_every_layer();
+         let frame_was_presented_within_same_viewport_rect = self.presented_frame == Some(pending_frame.viewport_rect);
+@@ -862,7 +867,10 @@ impl ContextPresenting {
+             frame_damage.layers.hold_every_layer_in_frame();
+             damage_rect = self.raster_rect();
+         }
+-        let Some((bitmap_id, store)) = self.backing_stores.acquire_render_target() else {
++        mark(44);
++        let target = self.backing_stores.acquire_render_target();
++        mark(45);
++        let Some((bitmap_id, store)) = target else {
+             self.queue_present_frame(pending_frame);
+             return None;
+         };
+@@ -876,6 +884,7 @@ impl ContextPresenting {
+             &mut frame_damage.layers,
+             &live_content,
+             true,
++            &mark,
+         );
+         // The other stores miss all of what this one now holds.
+         if painted_rect != repaint_rect {
+@@ -885,6 +894,7 @@ impl ContextPresenting {
+             });
+             self.store_damage.add_damage_to_other_stores(bitmap_id, painted_rect);
+         }
++        mark(52);
+         self.remember_painted_frame(
+             env,
+             pending_frame.viewport_rect,
+@@ -893,6 +903,7 @@ impl ContextPresenting {
+             &live_content,
+             frame_damage.layers,
+         );
++        mark(53);
+         self.sublayers_of_latest_frame = sublayers.clone();
+         self.latest_frame_was_presented_without_store_below_sublayers = false;
+         Some(PreparedFrame {
+@@ -958,6 +969,7 @@ impl ContextPresenting {
+             &mut frame_damage.layers,
+             &live_content,
+             true,
++            |_| {},
+         );
+         self.remember_painted_frame(
+             env,
+@@ -1020,6 +1032,7 @@ impl ContextPresenting {
+                 &mut frame_damage.layers,
+                 &live_content,
+                 false,
++                |_| {},
+             );
+         });
+         true

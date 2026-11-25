@@ -1,0 +1,77 @@
+{
+  "frameChainSha256": "e3d1169228bc1285f46115912c3310b79f3756220ab4418944aab0d8feb1aeff",
+  "originalTraceSha256": "6bd5290f1166f6e6fa1f4f55098648030b16f20b137297c990a021fdb8f3aa74",
+  "receipt": {
+    "browser": "ladybird",
+    "runId": "41cf654f6e7d4b93a7e61711d1852916",
+    "windowRefresh0050": {
+      "changedSettings": [],
+      "end": {
+        "differsFromSaved": false,
+        "earlyVsyncActive": false,
+        "highRefreshWindow": false,
+        "pid": 39253,
+        "saved": false,
+        "softwareWindowVsync": true,
+        "strideCopyRequested": false
+      },
+      "requested": "off",
+      "runId": "41cf654f6e7d4b93a7e61711d1852916",
+      "settingsAfter": {
+        "browser-experimental.json": {
+          "present": true,
+          "sha256": "e936bc6d16fcc917f166d59b70fddd94e4a7cad9f1d8a07541329f399deb65c1"
+        },
+        "browser-performance-options.json": {
+          "present": true,
+          "sha256": "1e9e0c99656e48350bb3a821dc38f1cefaaf6793de77b3b58b2b17e31265619d"
+        }
+      },
+      "settingsBefore": {
+        "browser-experimental.json": {
+          "present": true,
+          "sha256": "e936bc6d16fcc917f166d59b70fddd94e4a7cad9f1d8a07541329f399deb65c1"
+        },
+        "browser-performance-options.json": {
+          "present": true,
+          "sha256": "1e9e0c99656e48350bb3a821dc38f1cefaaf6793de77b3b58b2b17e31265619d"
+        }
+      },
+      "start": {
+        "differsFromSaved": false,
+        "earlyVsyncActive": false,
+        "highRefreshWindow": false,
+        "pid": 39253,
+        "saved": false,
+        "softwareWindowVsync": true,
+        "strideCopyRequested": false
+      },
+      "verified": true
+    }
+  },
+  "settings": {
+    "diagnosticRunId": "41cf654f6e7d4b93a7e61711d1852916",
+    "frameTimelineDiagnostic": false,
+    "pageGpuPaintingEffective": false,
+    "paintingBackendRequested": "CPU"
+  },
+  "summary": {
+    "acquired": 271,
+    "end": 329675.83846211433,
+    "fps": 43.085379104230284,
+    "intervalFps": 41.03343512623141,
+    "matched": 271,
+    "node": 168590351269923,
+    "over33ms": 51,
+    "over66ms": 1,
+    "p50Ms": 16.696500009857118,
+    "p95Ms": 50.002000003587455,
+    "pid": 39253,
+    "refreshHz": [
+      60
+    ],
+    "start": 329669.2584621906,
+    "surface": "Surface",
+    "valid": true
+  }
+}
