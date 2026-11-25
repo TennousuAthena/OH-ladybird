@@ -2,7 +2,7 @@
 
 更新于 2026-11-25。本轮以 d8ecca134 为冻结基线。普通和 GPU 候选在 HAD-W32 各完成十次冷启动，两包均验证中文输入法、单指与双指手势、PDF 和 HTTPS。0047 普通候选五对滚动呈现帧率中位数为 43.87 FPS，系统浏览器为 113.20 FPS。0047 在 JetStream 2.2 首轮显示标签崩溃，尚无该包的有效分数。最终优化选择和包含全部改动的双包验收仍在进行。详见[分包真机回执](device-batch-regression.md)、[性能对照](ohos-performance-comparison.md)与[移动设备适配](mobile-adaptation-0045.md)。
 
-HAD-W32 上的普通候选包 `9c1009cd` 已验证 JIT 默认关闭、手动确认和重启后提示缺少 ACL。网页继续使用解释器，验后两份设置逐字节恢复。此包即使取得 ACL 仍缺少可启用的代码分配路径。用户已取消 Mac JIT 性能对照，实际收益留待获授权后由用户在鸿蒙设备上评估。[开关真机记录](javascript-jit-settings.md) · [签名变体](jit-signing.md) · [主机对照取消记录](host-release14.md)
+HAD-W32 上普通包 3544f092 已验证默认关闭、请求开启后因缺少自带引擎 ACL 回退、网页继续执行和两份设置恢复。手动确认框在旧包 9c1009cd 上验证。0056 分配器已集成，持有 ACL 的签名仍待真机验证。用户取消 Mac JIT 性能对照。[真机记录](javascript-jit-settings.md) · [授权签名](jit-signing.md)
 
 下面保留 2026-11-17 及更早的阶段记录。原始[开发计划](plan.md)与[性能待优化清单](performance-optimization-backlog.md)供历史对照。
 

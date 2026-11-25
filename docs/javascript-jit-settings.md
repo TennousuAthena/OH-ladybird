@@ -11,6 +11,12 @@
 
 主机测试在临时目录创建旧格式的两个设置文件，点击真实 Qt 控件并注入 WebContent 回执。实际设备引擎结果可与同 PID 的 `OHLadybird.NativeReady` 对照。
 
+## 0056 普通包真机复验
+
+HAD-W32 候选包 SHA-256 为 3544f092e41fafa580799fa3759636a27ef7c70658fbae9a2c5683e3d73df04c。包内 liblagom-web.so 使用 ALLOW_WRITABLE_CODE_MEMORY，普通签名未声明、未获授该权限。默认 WebContent PID 3443 回报 disabled。回放此前已确认的开启配置并重启后，PID 3746 回报 requested=true、active=false、reason=acl-denied，同轮 HTTP 页面回传 sum=5050。手动点击确认框的证据来自旧包。
+
+恢复后的两份设置与安装前逐字节相同。包内权限名见 build/had-fixed16.qkvvEaA5/jit17-link.json，启动状态及恢复哈希见同目录 jit17/result.json，页面回传见 jit17/on/http.json。授权签名下实际执行、最终普通包和 GPU 包仍待验证。
+
 ## HAD-W32 候选普通包
 
 2026 年 11 月 25 日，签名包 `9c1009cd0081855726c241d2346f759c030a54dfb725a35edb6b08e9503af73a` 覆盖安装后，两个用户设置文件与安装前逐字节相同。此前候选 82e6f5e9 的启动回执正确，但真实菜单缺少性能设置入口。提交 636567c 兼容上游窗口菜单名，修复后的包已在同一台设备上点开。

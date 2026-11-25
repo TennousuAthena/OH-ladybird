@@ -9,7 +9,7 @@
 | 视频硬解 | 0046 将 FFmpeg 的 h264_ohcodec 与 hevc_ohcodec 接入 MediaServer 的网页视频解码路径，保留软解回退。普通和 GPU 构建入口均启用 OHCodec。 | ARM64 已编译。待用同一签名包静音实播，对比实际解码器、帧数、丢帧和 CPU，覆盖跳转、前后台与 AV1 回退。 |
 | 音频输出 | 已接入 AudioServer 混音到 OHAudio 双声道 48 kHz 浮点播放流。ARM64 链接记录在 build/ohaudio-link2.log，目标库依赖 libohaudio.so。 | 在系统媒体音量为零或已静音时播放已知样本，核对音频服务流状态、写入回调、采样帧、暂停与恢复。 |
 | 网页保持亮屏（LibWakeLock） | 0053 将网页请求与释放接入 0041 的窗口保持亮屏接口。主机 8 个网页用例通过，涵盖隐藏、导航、跨源策略及媒体共用窗口。 | 最终包须同时取得网页 sentinel 和实际窗口状态的回执，并验证最后一个持有者释放后恢复原值。[网页测试与复现](web-screen-wake-lock.md) |
-| JavaScript 即时编译 | 0052 编入 JIT 代码，设置默认关闭。普通签名缺少 ACL。设置控件、旧设置读取和状态回执已做主机测试；当前 OHOS 分配器在授权后的实际启用仍待实现和验证。 | 同一包验证关闭、开启被拒绝、重启后设置及 WebContent 报告一致。授权正例须有适用于自带 LibJS 的签名和可用分配器。[签名与验收](jit-signing.md) |
+| JavaScript 即时编译 | 0052 提供用户开关，0056 提供授权代码分配路径。普通包 3544f092 已验证默认关闭和请求开启后的解释器回退。 | 授权签名正例、最终双包复验仍待验证。[设备证据](javascript-jit-settings.md) · [签名](jit-signing.md) |
 | 游戏手柄（LibGamepad） | 上游 SDLGamepadSource 经 SDL3 取输入。SDK 的 GameControllerKit 提供 OH_GameDevice_GetAllDeviceInfos、设备监视和 OH_GamePad 按钮与轴回调。当前没有物理手柄端到端证据。 | 交叉核对系统设备标识、连接事件、网页 navigator.getGamepads()、按键与双轴变化及拔出事件。虚拟摇杆样本单独标注。 |
 | 输入法 | 0045 修复首次触摸网页输入框时的小艺输入法连接。 | 普通候选实测三次组合，以及删除、切焦和重入，最终两框为“我我”和“你好”。见 ime-0045/events.json，地址栏截图见 ime/。 |
 | 剪贴板 | 网页通过 UI IPC 到 QClipboard，鸿蒙 Qt 插件的 qohosplatformclipboard.cpp 接入系统 Pasteboard。 | 主机离屏 Qt 已回读临时标记。HAD-W32 跨应用复制粘贴列为人工项。SDK 的 OH_Pasteboard_GetData 需读权限；SetData 可写回统一数据，但接口无法将来源身份、变更计数、跨设备来源与延迟数据提供者一并恢复。无人值守期间保留原剪贴板。人工复验可在专用测试账户中从网页复制唯一中英文标记，在系统文本框粘贴，再反向操作并核对正文。 |
