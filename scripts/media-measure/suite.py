@@ -27,6 +27,7 @@ def main():
     parser.add_argument('--codec-service')
     parser.add_argument('--volume-method', choices=('toggle','levels'), default='toggle')
     parser.add_argument('--plan', action='store_true', help='只校验样本并写入矩阵')
+    parser.add_argument('--rounds', type=int, choices=range(1, 11), default=1, help='完整媒体矩阵的轮数，偶数轮反转执行顺序')
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -40,9 +41,11 @@ def main():
     (pages / 'media.html').write_bytes((HERE / 'media.html').read_bytes())
     for codec in ('h264', 'hevc', 'av1'):
         (pages / (codec + '.mp4')).symlink_to(samples / (codec + '.mp4'))
-    cases = [dict(browser=browser, hardware=mode, codec=codec) for codec in ('h264','hevc','av1')
+    matrix = [dict(browser=browser, hardware=mode, codec=codec) for codec in ('h264','hevc','av1')
              for browser, mode in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
-    write_record(out / 'plan.json', dict(samples=clips, cases=cases))
+    cases = [dict(**case, round=number) for number in range(1, args.rounds + 1)
+             for case in (matrix if number % 2 else reversed(matrix))]
+    write_record(out / 'plan.json', dict(samples=clips, rounds=args.rounds, cases=cases))
     if args.plan:
         return 0
     hdc = str(args.sdk / 'toolchains/hdc')
@@ -85,7 +88,8 @@ def main():
             try:
                 threading.Thread(target=http.serve_forever, daemon=True).start()
                 for case in cases:
-                    folder = out / ('-'.join(filter(None, case.values())))
+                    name = '-'.join(filter(None, (case['browser'], case['hardware'], case['codec'])))
+                    folder = out / (f"{case['round']}-{name}" if args.rounds > 1 else name)
                     recovery = [*common, 'restore', '--output', str(folder)]
                     write_record(out / 'current.json', dict(case=case, restore=recovery))
                     cmd = [*common, '--volume-parent', str(volume_dir / 'volume-session.json'), '--page', url+'/media.html', '--results', str(results), '--output', str(folder),
