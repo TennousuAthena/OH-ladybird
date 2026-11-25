@@ -1,5 +1,16 @@
 # HAD-W32 浏览器性能对照方法
 
+## 最终包内存告警单次采样（11 月 25 日）
+
+两版均在测试页可见、像素匹配时按进程采样。下表为可归属的 8 个进程的 PSS 之和；每格只有一次观测。日志记录两版均收到 level 0 并分派缓存清理。告警后缺少新页面回执，故页面恢复仍待验证。
+
+| 最终包 SHA-256 前缀 | 告警前 KiB | 告警后 KiB | 差值 KiB |
+| --- | ---: | ---: | ---: |
+| 普通 8efa6cab | 602250 | 602348 | +98 |
+| GPU 2b89d444 | 618522 | 618624 | +102 |
+
+原件位于 `build/acceptance-24-holder/live/functional/{normal,gpu}/memory/summary.json`。各次采样历时 1.856–2.262 秒。此处覆盖内存告警场景，最终包对系统浏览器及 0047 的五对页面 PSS 对照仍缺样本。
+
 最终包对系统浏览器、最终包对 0047 的离线验收见[汇总命令与采集索引格式](final-performance-report.md)。
 
 无线 HDC 已通过 bm dump -a 查实系统浏览器为 com.huawei.hmos.browser，Ladybird 为 moe.kiwi.ladybird。原始包名记录在 build/upstream-device-browser-bundles.txt。本文为测量协议，基线数据待采集。
