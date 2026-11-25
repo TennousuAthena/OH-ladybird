@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Responsive 56</title>
+<style>
+  body { font: 18px sans-serif; margin: 0; }
+  main { position: fixed; bottom: 12px; left: 12px; }
+  input { width: 150px; height: 32px; font: inherit; }
+</style>
+<main>Birch · Birch · Birch<br><input aria-label="Probe here" placeholder="Probe here">
+<div id="size"></div><div id="box"></div><div id="receipt">WAIT56</div></main>
+<script>
+const field = document.querySelector('input');
+function measure() {
+  const rect = field.getBoundingClientRect();
+  size.textContent = 'VIEW56 ' + innerWidth + ' x ' + devicePixelRatio.toFixed(4);
+  box.textContent = 'BOX56 ' + [rect.x,rect.y,rect.width,rect.height].map(Math.round).join(' ');
+}
+addEventListener('resize', measure); measure();
+field.addEventListener('click', event => {
+  const rect = field.getBoundingClientRect();
+  if (event.isTrusted && event.clientX >= rect.left && event.clientX < rect.right &&
+      event.clientY >= rect.top && event.clientY < rect.bottom && document.activeElement === field)
+    receipt.textContent = 'Hit ' + event.clientX + ',' + event.clientY + ' Box ' +
+      [rect.x,rect.y,rect.width,rect.height].map(Math.round).join(',');
+});
+</script>
