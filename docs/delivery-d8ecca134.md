@@ -10,3 +10,11 @@
 | 响应式、平板与手机 | 主机 Qt 有多尺寸矩阵，HAD-W32 自由窗口验证六种几何。平板模拟器进入欢迎页，横竖屏切换保留进程。手机模拟器能安装并显示能力提示，当前手机镜像缺少网页服务所需的原生子进程能力。 | 最终包上复测窗口、标题栏、系统外观、避让区和旋转。手机网页浏览依赖替代进程架构，本轮已交付方案。[窗口设计](ohos-responsive-window.md) · [手机与平板实测及进程方案](mobile-adaptation-0045.md) · [2in1 模拟器外观](had-appearance-titlebar.md) |
 
 真机测试使用无线 HDC。接电、熄屏策略、媒体音量、亮度与前台在各轮记录中单独核对。最终交还需在所有设备测试退出后回读；之前的恢复回执只覆盖其所属轮次。[设备记录](device-acceptance-d8ecca134.md) · [恢复清单](closeout12-recovery.md)
+
+### 启动图标与重新打包
+
+本轮最终双包从移植仓库提交 `3778770` 的干净检出构建，使用该提交已跟踪的 Ladybird 图标。主工作区中用户修改的 `CMakeLists.txt` 和新图标目录 `assets/harmonyos/launcher/` 保留在原处，未进入这次双包。若要发布新图标，先在自己的分支审阅并一并提交 CMake 中的图标映射和该目录的资源，再从包含这份提交的工作树运行下列命令，选择一个新的输出目录。
+
+    bash scripts/build-browser-release-pair.sh "$PWD/build/release-with-launcher-icons"
+
+重新打包后，两份签名 HAP 都会有新的 SHA-256。请按各版的 `package/package.sha256` 识别新包，覆盖安装后核对桌面图标与启动画面。
