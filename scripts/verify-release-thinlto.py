@@ -39,12 +39,16 @@ def main():
 
     entry_library = args.launcher.parent / 'harmonyos-build/entry/build/default/intermediates/cmake/default/obj/arm64-v8a/libentry.so'
     owned = {args.launcher.name: args.launcher, entry_library.name: entry_library}
+    probe = args.launcher.parent / 'toolchain-probe'
+    if probe.is_dir():
+        for path in (probe / 'libohos_platform_probe.so', probe / 'cargo/aarch64-unknown-linux-ohos/release/libohos_rust_probe.so'):
+            if not path.is_file():
+                raise ValueError(f'Missing release toolchain probe: {path}')
+            owned[path.name] = path
     services = {'lib' + name + '.so' for name in ('WebContent', 'Compositor', 'ImageDecoder', 'RequestServer',
                                                    'MediaServer', 'AudioServer', 'VideoDecoderServer')}
     for path in args.native.rglob('*.so'):
         if path.name in owned:
-            if digest(path) == digest(owned[path.name]):
-                continue
             raise ValueError(f'Ambiguous native library {path.name}')
         owned[path.name] = path
     if args.symbols.exists():
