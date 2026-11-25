@@ -288,7 +288,7 @@ class Device:
         clicks = dict(pid=pid, run=run, events=[])
 
         def click(control, x, y, observed):
-            current = focused_window(self.shell, pid)
+            current = focused_window(self.shell, pid, qt_dialog=True)
             if current != observed:
                 with (self.out/'focus-retries.jsonl').open('a') as log:
                     print(json.dumps(dict(control=control, pid=pid, run=run, observed=observed, current=current)), file=log)
@@ -306,7 +306,7 @@ class Device:
             stack.callback(self.shell, 'rm', '-f', remote)
             for attempt in range(8):
                 time.sleep(.5)
-                observed = focused_window(self.shell, pid)
+                observed = focused_window(self.shell, pid, qt_dialog=True)
                 if not observed:
                     continue
                 left, top, width, height = observed[1]
@@ -320,26 +320,29 @@ class Device:
                 visible = []
                 for row in data['regions']:
                     x1, y1, x2, y2 = row['bounds']
-                    if not (left <= x1 < x2 <= left + width and top <= y1 < y2 <= top + height):
+                    if not (left <= (x1+x2)/2 < left + width and top <= (y1+y2)/2 < top + height):
                         continue
                     word = ''.join(row['text'].split())
                     visible.append(word)
                     matched = anchor in word
                     if label == 'settings-off':
-                        matched = re.fullmatch(r'[•·]?Java(?:Script|seript)即时编译[（(](?:JIT|JT|uT)[）)]', word) is not None
+                        matched = re.fullmatch(r'[^a-zA-Z]{0,2}Ja[a-z]{5,10}.{1}时编.{1}[（(][a-z0-9]{2,3}[）)]', word, re.I) is not None
                     elif label == 'jit-consent':
                         matched = word == anchor
                     if matched:
                         matches.append(((x1 + x2)/2, (y1 + y2)/2))
                 words = ''.join(visible)
-                if label == 'settings-off' and not all(term in words for term in ('性能优化（实验性）', '本次启动请求关闭')):
+                write(self.out/(label+'-focus.json'), dict(observed=observed, texts=visible, matches=matches))
+                if label == 'settings-requested' and anchor in words and not press and focused_window(self.shell, pid, qt_dialog=True) == observed:
+                    return
+                if label == 'settings-off' and not all(term in words for term in ('性能优化（实验性）', '本次启动请求关闭', str(report['webContentJit']['pid']))):
                     continue
                 if label == 'jit-consent' and not all(term in words for term in ('可执行内存','风险','签名权限','取消')):
                     continue
                 if len(matches) == 1:
                     if press and click(label, *matches[0], observed):
                         return
-                    if not press and focused_window(self.shell, pid) == observed:
+                    if not press and focused_window(self.shell, pid, qt_dialog=True) == observed:
                         return
             raise ValueError(label + ' 未找到唯一控件或状态 ' + anchor)
 
