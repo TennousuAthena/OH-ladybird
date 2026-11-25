@@ -21,13 +21,14 @@ page = 'render-pixels/index.html'
 required = {'中文字体', '缺字回退', 'jpg', 'png', 'webp', 'avif', '实例化', '纹理采样'}
 
 
-def host(browser):
+def host(browser, webgl):
     with tempfile.TemporaryDirectory() as profile:
         process = subprocess.run([
             browser, '--headless', '--no-first-run', '--disable-background-networking',
-            '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--allow-file-access-from-files',
+            *(['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if webgl == 'on' else ['--disable-webgl']),
+            '--allow-file-access-from-files',
             '--user-data-dir=' + profile, '--virtual-time-budget=10000', '--dump-dom',
-            (pages / page).as_uri()], capture_output=True, text=True, timeout=60)
+            (pages / page).as_uri() + '?webgl=' + webgl], capture_output=True, text=True, timeout=60)
         match = re.search(r'<pre id="results">([^<]+)</pre>', process.stdout)
         if process.returncode or not match:
             raise RuntimeError('浏览器未完成测试\n' + process.stderr[-2000:])
@@ -97,9 +98,9 @@ def main():
     options = [args.device, args.hap, args.conditions, args.output_dir]
     if any(options) and not all(options):
         parser.error('设备采集需要 --device、--hap、--conditions 和全新的 --output-dir')
-    results = device(args) if args.device else host(args.browser)
+    results = device(args) if args.device else host(args.browser, args.webgl)
     print(json.dumps(results, indent=2, ensure_ascii=False))
-    expected = required if not args.device or args.webgl == 'on' else required.difference({'实例化', '纹理采样'}).union({'普通包关闭WebGL'})
+    expected = required if args.webgl == 'on' else required.difference({'实例化', '纹理采样'}).union({'普通包关闭WebGL'})
     return 0 if isinstance(results, dict) and results.keys() == expected and all(value is True for value in results.values()) else 1
 
 
