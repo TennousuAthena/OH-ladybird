@@ -1,0 +1,209 @@
+diff --git a/src/plugins/platforms/ohos/qarkui/vsync.cpp b/src/plugins/platforms/ohos/qarkui/vsync.cpp
+index 6f64a95..92cb85a 100644
+--- a/src/plugins/platforms/ohos/qarkui/vsync.cpp
++++ b/src/plugins/platforms/ohos/qarkui/vsync.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include <cstdint>
+ #include <dlfcn.h>
++#include <cstdio>
+ #include <functional>
+ #include <map>
+ #include <memory>
+@@ -31,6 +32,17 @@ namespace QArkUi {
+ 
+ namespace {
+ 
++void traceReceiver(unsigned stage, VsyncId id, quint64 serial = 0)
++{
++    static void *lib = dlopen("libhitrace_ndk.z.so", RTLD_NOW | RTLD_LOCAL);
++    static auto enabled = lib ? reinterpret_cast<bool (*)()>(dlsym(lib, "OH_HiTrace_IsTraceEnabled")) : nullptr;
++    static auto count = lib ? reinterpret_cast<void (*)(const char *, int64_t)>(dlsym(lib, "OH_HiTrace_CountTrace")) : nullptr;
++    if (!enabled || !count || !enabled()) return;
++    char name[80];
++    snprintf(name, sizeof(name), "LB12/%u/%llu/0", stage, static_cast<unsigned long long>(id.value() + 1));
++    count(name, serial);
++}
++
+ VsyncId generateVsyncId()
+ {
+     static std::uint64_t lastIdValue = 0;
+@@ -51,7 +63,7 @@ public:
+     static QOhosVSyncRegistry &instance();
+ 
+     std::function<void()> create(
+-        ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc);
++        ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc, quint64 &receiver);
+ 
+ private:
+     static void frameCallback(long long timestamp, void *userData);
+@@ -78,13 +90,15 @@ QOhosVSyncRegistry &QOhosVSyncRegistry::instance()
+ void QOhosVSyncRegistry::frameCallback(long long, void *userData)
+ {
+     auto vsyncId = VsyncId(reinterpret_cast<std::uintptr_t>(userData));
++    traceReceiver(31, vsyncId);
+     instance().m_notifyFrameReadyFromAnyThread(vsyncId);
+ }
+ 
+ std::function<void()> QOhosVSyncRegistry::create(
+-    ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc)
++    ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc, quint64 &receiver)
+ {
+     auto vsyncId = generateVsyncId();
++    receiver = vsyncId.value() + 1;
+     auto vsyncName = generateVSyncName(nativeWindow, vsyncId);
+ 
+     std::uint64_t surfaceId = 0;
+@@ -127,7 +141,8 @@ std::function<void()> QOhosVSyncRegistry::create(
+                     std::ignore = m_registry.erase(vsyncId);
+                 }));
+ 
+-    return [vsyncId, contextWithDeleter]() {
++    return [vsyncId, contextWithDeleter, serial = quint64{}]() mutable {
++        traceReceiver(30, vsyncId, ++serial);
+         callArkUiOrFailOnErrorResult(
+             Q_OHOS_NAMED_FUNC(::OH_NativeVSync_RequestFrame),
+             contextWithDeleter->vsync.get(), &QOhosVSyncRegistry::frameCallback,
+@@ -165,9 +180,9 @@ QOhosVSyncRegistry::QOhosVSyncRegistry()
+ }
+ 
+ std::function<void()> makeVSyncFrameRequester(
+-    ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc)
++    ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc, quint64 &receiver)
+ {
+-    return QOhosVSyncRegistry::instance().create(nativeWindow, std::move(vsyncFrameReadyFunc));
++    return QOhosVSyncRegistry::instance().create(nativeWindow, std::move(vsyncFrameReadyFunc), receiver);
+ }
+ 
+ }
+diff --git a/src/plugins/platforms/ohos/qarkui/vsync.h b/src/plugins/platforms/ohos/qarkui/vsync.h
+index 549c180..1276048 100644
+--- a/src/plugins/platforms/ohos/qarkui/vsync.h
++++ b/src/plugins/platforms/ohos/qarkui/vsync.h
+@@ -13,7 +13,7 @@ QT_BEGIN_NAMESPACE
+ namespace QArkUi {
+ 
+ std::function<void()> makeVSyncFrameRequester(
+-    ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc);
++    ::OHNativeWindow *nativeWindow, std::function<void()> vsyncFrameReadyFunc, quint64 &receiver);
+ 
+ }
+ 
+diff --git a/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp b/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp
+index 3eff52e..5fec445 100644
+--- a/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformbackingstore.cpp
+@@ -178,7 +178,7 @@ std::vector<::Region::Rect> makeOhosRegionRectsForFlush(
+ 
+ std::function<void()> makeVSyncFrameRequestFunc(
+     QtOhos::QThreadSafeRef<QWindow> qWindowRef, ::OHNativeWindow *nativeWindow,
+-    QOhosConsumer<QWindow *> qtThreadFlushFunc)
++    QOhosConsumer<QWindow *> qtThreadFlushFunc, quint64 &receiver)
+ {
+     auto sharedQtThreadFlushFunc = QtOhos::moveToSharedPtr(std::move(qtThreadFlushFunc));
+     return QtOhos::evalInJsThread(
+@@ -192,7 +192,7 @@ std::function<void()> makeVSyncFrameRequestFunc(
+                                 [sharedQtThreadFlushFunc](QWindow &qWindow) {
+                                     (*sharedQtThreadFlushFunc)(&qWindow);
+                                 });
+-                            })));
++                            }, receiver)));
+ 
+             return [sharedFrameRequestFunc]() {
+                 (*sharedFrameRequestFunc)();
+@@ -246,9 +246,14 @@ void QOhosPlatformBackingStore::flush(QWindow *window, const QRegion &region, co
+         return;
+     }
+ 
+-    m_windowContextManager
+-        .getOrCreateWindowContext(window, surface->nativeWindow())
+-        .flushData().updateDirtyRegionAndScheduleFlush(region, offset);
++    auto &context = m_windowContextManager.getOrCreateWindowContext(window, surface->nativeWindow());
++    auto callback = frameTimelineCallback(window);
++    auto tokens = callback ? window->property("ohosFrameTimelinePendingTokens").toMap() : QVariantMap{};
++    context.flushData().updateDirtyRegionAndScheduleFlush(region, offset);
++    if (window->property("ohosSoftwareFlushVsyncEnabled").toBool() && !tokens.isEmpty()) {
++        frameTimelineRecord(callback, tokens, 13, window->property("ohosScrollReceiver").toULongLong());
++        frameTimelineRecord(callback, tokens, 14, window->property("ohosScrollRequest").toULongLong());
++    }
+ }
+ 
+ void QOhosPlatformBackingStore::resize(const QSize &size, const QRegion &staticContents)
+@@ -406,16 +411,31 @@ QOhosPlatformBackingStore::WindowContextManager::getOrCreateWindowContext(
+         const bool vsyncEnabled = m_vsyncEnabled
+             && (!immediateRequested || window->property("ohosImmediateFlushFallback").toBool());
+         window->setProperty("ohosSoftwareFlushVsyncEnabled", vsyncEnabled);
++        window->setProperty("ohosEarlyVsyncActive", vsyncEnabled && qEnvironmentVariableIntValue("OH_LADYBIRD_EARLY_VSYNC") == 1);
+         if (vsyncEnabled) {
+             auto weakQtFlushFunc = QtOhos::makeWeakPtr(m_flushFunc);
+             auto qWindowRef = QtOhos::makeQThreadSafeRef(window);
+-            flushFunc = makeVSyncFrameRequestFunc(
++            quint64 receiver = 0;
++            const bool early = qEnvironmentVariableIntValue("OH_LADYBIRD_EARLY_VSYNC") == 1;
++            auto pending = std::make_shared<bool>(false);
++            auto request = makeVSyncFrameRequestFunc(
+                 qWindowRef, nativeWindow,
+-                [weakQtFlushFunc](QWindow *qWindow) {
++                [weakQtFlushFunc, guard = std::weak_ptr<bool>(pending)](QWindow *qWindow) {
++                    auto alive = guard.lock();
++                    if (!alive) return;
++                    *alive = false;
+                     auto sharedQtThreadFlushFunc = weakQtFlushFunc.lock();
+                     if (sharedQtThreadFlushFunc)
+                         (*sharedQtThreadFlushFunc)(qWindow);
+-                });
++                }, receiver);
++            window->setProperty("ohosScrollReceiver", QVariant::fromValue(receiver));
++            flushFunc = [request = std::move(request), pending, early, window, serial = quint64{}]() mutable {
++                if (early && std::exchange(*pending, true)) return;
++                ++serial;
++                if (frameTimelineCallback(window))
++                    window->setProperty("ohosScrollRequest", QVariant::fromValue(serial));
++                request();
++            };
+         } else {
+             flushFunc = [window, flushFunc = m_flushFunc]() {
+                 (*flushFunc)(window);
+@@ -429,6 +449,13 @@ QOhosPlatformBackingStore::WindowContextManager::getOrCreateWindowContext(
+     return *(handlerIter->second);
+ }
+ 
++void QOhosPlatformBackingStore::WindowContextManager::requestAheadIfReady(QWindow *window)
++{
++    auto found = m_windowContexts.find(window);
++    if (found != m_windowContexts.end() && window->property("ohosSoftwareFlushVsyncEnabled").toBool())
++        found->second->flushData().requestAhead();
++}
++
+ bool QOhosPlatformBackingStore::scroll(const QRegion &area, int dx, int dy)
+ {
+     Q_GUI_EXPORT void qt_scrollRectInImage(QImage &img, const QRect &rect, const QPoint &offset);
+@@ -454,6 +481,8 @@ void QOhosPlatformBackingStore::beginPaint(const QRegion &region)
+     bool imageWasResized = previousImageSize != m_image.size();
+     if (imageWasResized)
+         m_windowContextManager = WindowContextManager(m_vsyncEnabled, m_flushFunc);
++    else if (!m_reinitializeContextManager && !region.isEmpty() && qEnvironmentVariableIntValue("OH_LADYBIRD_EARLY_VSYNC") == 1)
++        m_windowContextManager.requestAheadIfReady(window());
+ }
+ 
+ void QOhosPlatformBackingStore::flushImmediate(QWindow *window)
+diff --git a/src/plugins/platforms/ohos/qohosplatformbackingstore.h b/src/plugins/platforms/ohos/qohosplatformbackingstore.h
+index 7d79866..8e32b31 100644
+--- a/src/plugins/platforms/ohos/qohosplatformbackingstore.h
++++ b/src/plugins/platforms/ohos/qohosplatformbackingstore.h
+@@ -64,6 +64,7 @@ public:
+ 
+         void updateDirtyRegionAndScheduleFlush(const QRegion &region, const QPoint &rootWindowOffset);
+         std::pair<QRegion, QPoint> fetchAndReset();
++        void requestAhead() { m_flushRequestFunc(); }
+ 
+     private:
+         std::function<void()> m_flushRequestFunc;
+@@ -91,6 +92,7 @@ public:
+         WindowContextManager(bool vsyncEnabled, std::shared_ptr<std::function<void(QWindow *)>> flushImmediateFunc);
+ 
+         WindowContext &getOrCreateWindowContext(QWindow *window, ::OHNativeWindow *nativeWindow);
++        void requestAheadIfReady(QWindow *window);
+ 
+     private:
+         std::unordered_map<QWindow *, std::unique_ptr<WindowContext>> m_windowContexts;

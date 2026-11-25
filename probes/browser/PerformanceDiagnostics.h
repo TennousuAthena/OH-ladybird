@@ -298,6 +298,7 @@ static void begin_performance_measurement()
                 if (auto* handle = window->windowHandle()) {
                     auto policy = handle->property("ohosSoftwareFlushVsyncEnabled");
                     if (policy.isValid()) item["nativeWindowVsyncEnabled"] = policy.toBool();
+                    if (handle->property("ohosEarlyVsyncActive").isValid()) item["earlyVsyncActive"] = handle->property("ohosEarlyVsyncActive").toBool();
                     item["nativeWindowSubmitFallback"] = handle->property("ohosImmediateFlushFallback").toBool();
                     item["nativeWindowSubmitFaultConsumed"] = handle->property("ohosWindowSubmitFaultConsumed").toBool();
                     item["nativeWindowGpuImageSharingBackend"] = handle->property("ohosGpuImageSharingGlBackingStore").toBool();

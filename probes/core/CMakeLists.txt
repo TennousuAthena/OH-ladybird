@@ -45,7 +45,7 @@ endif()
 if(OH_LADYBIRD_ENABLE_PAGE_GPU)
     target_compile_definitions(ohos_native_process PRIVATE OHOS_SKIA_GLES)
 endif()
-target_link_libraries(ohos_native_process PRIVATE child_process ipc_capi dl)
+target_link_libraries(ohos_native_process PRIVATE child_process ipc_capi dl hitrace_ndk.z)
 # rust-toolchain.toml is the single source of the pinned Rust release.
 file(STRINGS "${probe_root}/rust-toolchain.toml" rust_channel_line REGEX "^channel = \"[^\"]+\"$" LIMIT_COUNT 1)
 string(REGEX REPLACE "^channel = \"([^\"]+)\"$" "\\1" rust_pinned_channel "${rust_channel_line}")
@@ -231,6 +231,7 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                             TARGET_DIRECTORY LibWeb APPEND PROPERTY INCLUDE_DIRECTORIES "${probe_root}/platform/ohos")
                         # Apply upstream ELF Rust symbol isolation to OHOS as
                         # well, without classifying the platform as Linux.
+                        target_link_libraries(LibCompositing PRIVATE ohos_native_process)
                         target_link_options(LibCompositing PRIVATE "LINKER:--exclude-libs=liblibcompositing_rust.a")
                         target_link_options(LibWeb PRIVATE
                             "LINKER:--exclude-libs=liblibweb_content_blocker_rust.a:libSDL3.a:libxml2.a"

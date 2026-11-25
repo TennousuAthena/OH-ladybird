@@ -87,6 +87,7 @@ def analyze(data, pid, compositor_pids):
         for name, value in values.items():
             require(value >= 0, 'Negative segment duration'); segments[name].append(value)
         row.update({'result': 'submitted', 'segmentsNs': values, 'copiedBytes': chain[7]['aux'],
+                    'usedContiguousCopy': chain[7]['status'] == 1,
                     'nativeSubmissionNs': chain[8]['ns'], 'nativeOperationStartNs': chain[5]['ns']})
         rows.append(row); complete.append(row)
     counts = {n: sum(r['result'] == n for r in rows) for n in ('submitted', 'unmatched', 'superseded', 'incomplete')}

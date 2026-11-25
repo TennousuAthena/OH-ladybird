@@ -1,0 +1,312 @@
+diff --git a/Libraries/LibCompositing/Rust/src/lib.rs b/Libraries/LibCompositing/Rust/src/lib.rs
+index da25bd5a..3e243d54 100644
+--- a/Libraries/LibCompositing/Rust/src/lib.rs
++++ b/Libraries/LibCompositing/Rust/src/lib.rs
+@@ -13,6 +13,7 @@ mod rust_demangle;
+ #[path = "../../../RustPanic.rs"]
+ mod rust_panic;
+ 
++pub mod scroll_trace;
+ pub mod animation_timing;
+ pub mod css_pixels;
+ pub mod display_list;
+diff --git a/Libraries/LibCompositing/Rust/src/scroll_trace.rs b/Libraries/LibCompositing/Rust/src/scroll_trace.rs
+new file mode 100644
+index 00000000..8e435492
+--- /dev/null
++++ b/Libraries/LibCompositing/Rust/src/scroll_trace.rs
+@@ -0,0 +1,17 @@
++#[cfg(target_env = "ohos")]
++unsafe extern "C" {
++    safe fn LadybirdScrollTraceStamp() -> u64;
++    safe fn LadybirdScrollTrace(stage: u32, context: u64, related: u64, identity: u64);
++}
++pub fn stamp() -> u64 {
++    #[cfg(target_env = "ohos")]
++    return LadybirdScrollTraceStamp();
++    #[cfg(not(target_env = "ohos"))]
++    0
++}
++pub fn mark(stage: u32, context: u64, related: u64, identity: u64) {
++    #[cfg(target_env = "ohos")]
++    LadybirdScrollTrace(stage, context, related, identity);
++    #[cfg(not(target_env = "ohos"))]
++    let _ = (stage, context, related, identity);
++}
+diff --git a/Libraries/LibWeb/Rust/src/painting/presentation.rs b/Libraries/LibWeb/Rust/src/painting/presentation.rs
+index 60775f81..dc276700 100644
+--- a/Libraries/LibWeb/Rust/src/painting/presentation.rs
++++ b/Libraries/LibWeb/Rust/src/painting/presentation.rs
+@@ -864,6 +864,7 @@ fn post_frame_through(
+                             viewport_rect,
+                         )
+                     });
++                libcompositing_rust::scroll_trace::mark(22, context_id.0, display_list_id, update.output.recording_trace);
+                 let message = UpdateDisplayList {
+                     context_id,
+                     display_list,
+diff --git a/Libraries/LibWeb/Rust/src/painting/record/mod.rs b/Libraries/LibWeb/Rust/src/painting/record/mod.rs
+index 7e6da2fe..8ac1dbfc 100644
+--- a/Libraries/LibWeb/Rust/src/painting/record/mod.rs
++++ b/Libraries/LibWeb/Rust/src/painting/record/mod.rs
+@@ -84,6 +84,7 @@ pub struct RecordingOutput {
+     pub(crate) resources: crate::painting::display_list_resources::DisplayListResources,
+     /// The display list's id, which a recording that repeats the one published last shares with it.
+     pub display_list_id: u64,
++    pub(crate) recording_trace: u64,
+     /// What the compositor clears the surface with below the display list, for a top-level traversable.
+     pub surface_clear_color: Option<libgfx_rust::Color>,
+     /// What the display list is stamped with for async scrolling, but for the keyboard scroll state, which each frame
+diff --git a/Libraries/LibWeb/Rust/src/painting/record/traversal.rs b/Libraries/LibWeb/Rust/src/painting/record/traversal.rs
+index 9c0e0e81..fcbe852d 100644
+--- a/Libraries/LibWeb/Rust/src/painting/record/traversal.rs
++++ b/Libraries/LibWeb/Rust/src/painting/record/traversal.rs
+@@ -38,6 +38,8 @@ pub(crate) fn record_display_list(
+     window: Option<Arc<RecordedWindow>>,
+     trace: bool,
+ ) -> RecordingResult {
++    let identity = libcompositing_rust::scroll_trace::stamp();
++    libcompositing_rust::scroll_trace::mark(20, 0, 0, identity);
+     scratch.begin_recording(source.frame().paintable_row_capacity());
+     macro_rules! record {
+         ($observer:ty) => {
+@@ -49,6 +51,9 @@ pub(crate) fn record_display_list(
+     } else {
+         record!(super::trace::NoTrace)
+     };
++    let mut result = result;
++    result.output.recording_trace = identity;
++    libcompositing_rust::scroll_trace::mark(21, 0, 0, identity);
+     scratch.clear_temporary_caches();
+     result
+ }
+@@ -256,6 +261,7 @@ fn record_display_list_impl<O: Observer>(
+         vector_image_ids_by_request: Vec::new(),
+         resources: Default::default(),
+         display_list_id: 0,
++        recording_trace: 0,
+         surface_clear_color: None,
+         async_scrolling_metadata: None,
+         record_notes,
+diff --git a/Libraries/LibWebView/CompositorPresentationClient.cpp b/Libraries/LibWebView/CompositorPresentationClient.cpp
+index 63c6583d..daa3eb72 100644
+--- a/Libraries/LibWebView/CompositorPresentationClient.cpp
++++ b/Libraries/LibWebView/CompositorPresentationClient.cpp
+@@ -53,10 +53,10 @@ void CompositorPresentationClient::did_allocate_backing_stores(Web::CompositorCo
+         async_presented_bitmap_ready_to_paint(context_id, bitmap_ids[0]);
+ }
+ 
+-void CompositorPresentationClient::did_present_frame(Web::CompositorContextId context_id, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio)
++void CompositorPresentationClient::did_present_frame(Web::CompositorContextId context_id, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio, u64 frame_id)
+ {
+ #ifdef AK_OS_OHOS
+-    Ladybird::OHOS::LadybirdFrameTimelineReceipt(context_id.value(), bitmap_id);
++    Ladybird::OHOS::LadybirdFrameTimelineReceipt(context_id.value(), bitmap_id, frame_id);
+ #endif
+     auto web_content_client = WebContentClient::client_for_compositor_context_id(context_id);
+     if (web_content_client.has_value()) {
+diff --git a/Libraries/LibWebView/CompositorPresentationClient.h b/Libraries/LibWebView/CompositorPresentationClient.h
+index 93374bc3..1e8ba4b5 100644
+--- a/Libraries/LibWebView/CompositorPresentationClient.h
++++ b/Libraries/LibWebView/CompositorPresentationClient.h
+@@ -42,7 +42,7 @@ private:
+     virtual void did_allocate_backing_stores(Web::CompositorContextId, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores) override;
+     virtual void did_add_backing_stores(Web::CompositorContextId, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores) override;
+     virtual void did_retire_backing_stores(Web::CompositorContextId, Vector<i32> bitmap_ids) override;
+-    virtual void did_present_frame(Web::CompositorContextId, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio) override;
++    virtual void did_present_frame(Web::CompositorContextId, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio, u64 frame_id) override;
+     virtual void did_present_frame_in_remote_layer(Web::CompositorContextId, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, double device_pixel_ratio) override;
+     virtual void did_consume_input_event(Web::CompositorContextId, u64 event_id) override;
+     virtual void did_update_compositor_layers(Web::CompositorContextId, Compositing::CompositorLayersDescription) override;
+diff --git a/Services/Compositor/CompositorPresentationClient.ipc b/Services/Compositor/CompositorPresentationClient.ipc
+index 6db41808..7ff9e6d9 100644
+--- a/Services/Compositor/CompositorPresentationClient.ipc
++++ b/Services/Compositor/CompositorPresentationClient.ipc
+@@ -8,7 +8,7 @@ endpoint CompositorPresentationClient
+     did_allocate_backing_stores(Web::CompositorContextId context_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores) =|
+     did_add_backing_stores(Web::CompositorContextId context_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores) =|
+     did_retire_backing_stores(Web::CompositorContextId context_id, Vector<i32> bitmap_ids) =|
+-    [RustSender] did_present_frame(Web::CompositorContextId context_id, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio) =|
++    [RustSender] did_present_frame(Web::CompositorContextId context_id, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, i32 bitmap_id, double device_pixel_ratio, u64 frame_id) =|
+     [RustSender] did_present_frame_in_remote_layer(Web::CompositorContextId context_id, Gfx::IntRect content_rect, Gfx::IntRect damage_rect, double device_pixel_ratio) =|
+     did_take_frame_snapshot(u64 request_id, Optional<Gfx::ShareableBitmap> snapshot) =|
+     [RustSender] did_hold_synchronized_resize_frame(u64 remote_layer_id, u64 token) =|
+diff --git a/Services/Compositor/Rust/src/core/messages.rs b/Services/Compositor/Rust/src/core/messages.rs
+index 98d50269..cca99d02 100644
+--- a/Services/Compositor/Rust/src/core/messages.rs
++++ b/Services/Compositor/Rust/src/core/messages.rs
+@@ -247,6 +247,7 @@ impl MessagesFromWebContent<'_> {
+             properties,
+             ..
+         } = message.display_list;
++
+         let storage = match raster
+             .receive_display_list_chunks(packed_chunks, &packed_chunk_sizes)
+             .and_then(|sent| chunks_of_list_sent_whole(sent, &chunks_in_paint_order))
+@@ -545,6 +546,7 @@ impl compositor_web_content_server::Stub for MessagesFromWebContent<'_> {
+     }
+ 
+     fn update_display_list(&mut self, message: UpdateDisplayList) -> Result<(), Misbehavior> {
++        libcompositing_rust::scroll_trace::mark(23, message.context_id.0, message.display_list.properties.id, message.display_list.properties.id);
+         let started_at = std::time::Instant::now();
+         let SharedDisplayList {
+             chunks_in_paint_order,
+diff --git a/Services/Compositor/Rust/src/core/presenting.rs b/Services/Compositor/Rust/src/core/presenting.rs
+index 3962ea1c..63bf7cb1 100644
+--- a/Services/Compositor/Rust/src/core/presenting.rs
++++ b/Services/Compositor/Rust/src/core/presenting.rs
+@@ -50,6 +50,7 @@ impl Drop for FrameTrace {
+ /// A frame submitted to the GPU, which is delivered once its work is done, or once it is scheduled where the window
+ /// server waits for it.
+ pub(crate) struct PendingAsyncPresent {
++    frame_id: u64,
+     #[cfg(target_env = "ohos")]
+     trace: Option<Box<FrameTrace>>,
+     token: u64,
+@@ -72,6 +73,7 @@ pub(crate) struct PendingAsyncPresent {
+ 
+ // What delivering a frame needs of its pending present.
+ struct Delivery {
++    frame_id: u64,
+     #[cfg(target_env = "ohos")]
+     trace: Option<Box<FrameTrace>>,
+     context_id: CompositorContextId,
+@@ -461,7 +463,11 @@ impl CompositorCore {
+         let started = ohos_page_paint_timestamp();
+         #[cfg(target_env = "ohos")]
+         let trace_begin = LadybirdFrameTimelineNow();
++        let frame_id = libcompositing_rust::scroll_trace::stamp();
++        let list_id = display_list.as_ref().map_or(0, |list| list.id());
++        libcompositing_rust::scroll_trace::mark(24, context_id.0, list_id, frame_id);
+         let prepared_frame = presenting.prepare_frame(&environment, pending_frame, display_list.as_ref(), frame_inputs);
++        libcompositing_rust::scroll_trace::mark(25, context_id.0, list_id, frame_id);
+         #[cfg(target_env = "ohos")]
+         let prepared = if started != 0 { ohos_page_paint_timestamp() } else { 0 };
+         if let Some(presentation_id) = bound_presentation
+@@ -503,7 +509,9 @@ impl CompositorCore {
+         // the frame.
+         let sublayers = (!prepared_frame.sublayers.is_empty())
+             .then(|| self.raster.build_sublayers(context_id, &prepared_frame.sublayers));
++        libcompositing_rust::scroll_trace::mark(26, context_id.0, token, frame_id);
+         self.async_presents.borrow_mut().push(PendingAsyncPresent {
++            frame_id,
+             #[cfg(target_env = "ohos")]
+             trace: trace.map(|trace| {
+                 LadybirdFrameTimelineSubmitted(&trace.0);
+@@ -553,6 +561,7 @@ impl CompositorCore {
+             return None;
+         }
+         Some(Delivery {
++            frame_id: present.frame_id,
+             #[cfg(target_env = "ohos")]
+             trace: present.trace.take(),
+             context_id: present.context_id,
+@@ -640,10 +649,12 @@ impl CompositorCore {
+             if let Some(trace) = delivery.trace.as_ref() {
+                 LadybirdFrameTimelinePublish(&trace.0);
+             }
++            libcompositing_rust::scroll_trace::mark(27, context_id.0, delivery.bitmap_id as u64, delivery.frame_id);
+             log_presented_frame();
+             self.host.post_to_presentation(
+                 presentation,
+                 compositor_presentation_client::messages::DidPresentFrame {
++                    frame_id: delivery.frame_id,
+                     context_id,
+                     content_rect: delivery.viewport_rect,
+                     damage_rect: delivery.damage_rect,
+@@ -767,6 +778,9 @@ impl CompositorCore {
+     pub(super) fn cancel_pending_async_presents_for_context(&self, context_id: CompositorContextId) {
+         for present in self.async_presents.borrow_mut().iter_mut() {
+             if present.context_id == context_id {
++                if !present.was_cancelled && !present.was_delivered {
++                    libcompositing_rust::scroll_trace::mark(28, context_id.0, present.bitmap_id as u64, present.frame_id);
++                }
+                 present.was_cancelled = true;
+             }
+         }
+diff --git a/Services/Hub/HubClient.ipc b/Services/Hub/HubClient.ipc
+index 71f8f5fd..4877e6a2 100644
+--- a/Services/Hub/HubClient.ipc
++++ b/Services/Hub/HubClient.ipc
+@@ -347,7 +347,7 @@ endpoint HubClient
+     view_add_backing_stores(u64 view_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores) =|
+     view_retire_backing_stores(u64 view_id, Vector<i32> bitmap_ids) =|
+     view_present_backing_store(u64 view_id, u64 page_id, i32 bitmap_id, Gfx::IntSize size, double device_pixel_ratio) =|
+-    view_accept_presented_backing_store(u64 view_id, i32 bitmap_id, Gfx::IntRect damage_rect) =|
++    view_accept_presented_backing_store(u64 view_id, i32 bitmap_id, Gfx::IntRect damage_rect, u64 frame_id) =|
+     view_keep_front_backing_store_as_backup(u64 view_id) =|
+     view_clear_backup_backing_store(u64 view_id) =|
+     view_clear_backing_stores(u64 view_id) =|
+diff --git a/Services/Hub/View.cpp b/Services/Hub/View.cpp
+index e0eee223..870c013a 100644
+--- a/Services/Hub/View.cpp
++++ b/Services/Hub/View.cpp
+@@ -5,6 +5,9 @@
+  */
+ 
+ #include <Hub/Application.h>
++#ifdef AK_OS_OHOS
++#    include <OhosFrameTimeline.h>
++#endif
+ #include <Hub/ConnectionFromUI.h>
+ #include <Hub/View.h>
+ #include <LibWebView/PageTranslation.h>
+@@ -718,8 +721,13 @@ void View::push_state_to_ui()
+ 
+ void View::did_accept_presented_backing_store(i32 bitmap_id, Gfx::IntRect damage_rect)
+ {
++    u64 frame_id = 0;
++#ifdef AK_OS_OHOS
++    frame_id = Ladybird::OHOS::LadybirdScrollCurrentId(bitmap_id);
++    Ladybird::OHOS::LadybirdScrollTrace(32, view_id(), static_cast<u64>(bitmap_id), frame_id);
++#endif
+     if (auto* ui = ConnectionFromUI::the())
+-        ui->async_view_accept_presented_backing_store(view_id(), bitmap_id, damage_rect);
++        ui->async_view_accept_presented_backing_store(view_id(), bitmap_id, damage_rect, frame_id);
+ }
+ 
+ void View::did_create_remote_layer(Compositing::RemoteLayerHostHandle host_handle)
+diff --git a/UI/Qt/HubConnection.cpp b/UI/Qt/HubConnection.cpp
+index 73aa083f..b8071e74 100644
+--- a/UI/Qt/HubConnection.cpp
++++ b/UI/Qt/HubConnection.cpp
+@@ -6,6 +6,9 @@
+ 
+ #include <AK/JsonValue.h>
+ #include <LibCore/Process.h>
++#ifdef AK_OS_OHOS
++#    include <OhosFrameTimeline.h>
++#endif
+ #include <LibGamepad/SDLGamepadSource.h>
+ #include <LibWebView/CrashReportOutbox.h>
+ #include <LibWebView/MicrophoneAuthorizer.h>
+@@ -126,10 +129,14 @@ void HubConnection::view_present_backing_store(u64 view_id, u64 page_id, i32 bit
+         RemoteView::release_backing_store_to_page(page_id, bitmap_id);
+ }
+ 
+-void HubConnection::view_accept_presented_backing_store(u64 view_id, i32 bitmap_id, Gfx::IntRect damage_rect)
++void HubConnection::view_accept_presented_backing_store(u64 view_id, i32 bitmap_id, Gfx::IntRect damage_rect, [[maybe_unused]] u64 frame_id)
+ {
+-    if (auto* view = RemoteView::find(view_id))
++    if (auto* view = RemoteView::find(view_id)) {
++#ifdef AK_OS_OHOS
++        Ladybird::OHOS::LadybirdScrollQtReceipt(view->backing_stores_page_id(), bitmap_id, frame_id);
++#endif
+         view->did_accept_backing_store(bitmap_id, damage_rect);
++    }
+ }
+ 
+ void HubConnection::view_keep_front_backing_store_as_backup(u64 view_id)
+diff --git a/UI/Qt/HubConnection.h b/UI/Qt/HubConnection.h
+index b4eeba82..888994cd 100644
+--- a/UI/Qt/HubConnection.h
++++ b/UI/Qt/HubConnection.h
+@@ -171,7 +171,7 @@ private:
+     virtual void view_add_backing_stores(u64 view_id, Vector<i32> bitmap_ids, Vector<Gfx::SharedImage> backing_stores) override;
+     virtual void view_retire_backing_stores(u64 view_id, Vector<i32> bitmap_ids) override;
+     virtual void view_present_backing_store(u64 view_id, u64 page_id, i32 bitmap_id, Gfx::IntSize size, double device_pixel_ratio) override;
+-    virtual void view_accept_presented_backing_store(u64 view_id, i32 bitmap_id, Gfx::IntRect damage_rect) override;
++    virtual void view_accept_presented_backing_store(u64 view_id, i32 bitmap_id, Gfx::IntRect damage_rect, u64 frame_id) override;
+     virtual void view_keep_front_backing_store_as_backup(u64 view_id) override;
+     virtual void view_clear_backup_backing_store(u64 view_id) override;
+     virtual void view_clear_backing_stores(u64 view_id) override;

@@ -24,11 +24,13 @@ def profile(path, node, producer, receiver_prefix, queue_id):
     frames = present.pop('frames')
     stacks = collections.defaultdict(list)
     samples = collections.defaultdict(list)
+    owners = collections.defaultdict(collections.Counter)
     pending = {}
     received = {}
     half_period_comparisons = []
     flush_end = None
     release = {}
+    qt_callback = None
     event = re.compile(r'^\s*(.+?-\d+)\s+\(\s*(\d+)\).*? (\d+\.\d+): tracing_mark_write: ([BE])\|\d+\|([^|]*)')
     for line in path.open():
         match = event.match(line)
@@ -41,6 +43,7 @@ def profile(path, node, producer, receiver_prefix, queue_id):
                 start, metric = stacks[thread].pop()
                 if metric:
                     samples[metric].append(stamp - start)
+                    owners[metric][pid + '/' + thread] += 1
                 if metric == 'producerFlush':
                     flush_end = stamp
             continue
@@ -72,12 +75,18 @@ def profile(path, node, producer, receiver_prefix, queue_id):
                 if stream in received:
                     samples['callbackPeriod'].append(stamp - received[stream])
                 received[stream] = stamp
+                if receiver_prefix == '__qt_vsync_':
+                    qt_callback = stamp
             elif name.startswith('Release Fence ') and name.endswith(' has signaled'):
                 release[thread] = stamp
             elif name == 'NativeWindowFlushBuffer':
                 metric = 'producerFlush'
                 if thread in release:
-                    samples['releaseToFlushStart'].append(stamp - release.pop(thread))
+                    signaled = release.pop(thread)
+                    samples['releaseToFlushStart'].append(stamp - signaled)
+                    if qt_callback is not None and qt_callback <= signaled and thread.startswith('QtMainThread-'):
+                        samples['qtCallbackToReleaseSignaled'].append(signaled - qt_callback)
+                        qt_callback = None
             elif name.startswith('vkQueueSubmit'):
                 metric = 'vkSubmit'
         if pid == '1952' and name in ('RenderFrame', 'DoDirectComposition'):
@@ -86,7 +95,8 @@ def profile(path, node, producer, receiver_prefix, queue_id):
     return dict(present=present, vsyncSteps=dict(collections.Counter(b['vsync'] - a['vsync'] for a, b in zip(frames, frames[1:]))),
                 refreshHz=dict(collections.Counter(frame['refreshHz'] for frame in frames)),
                 waitsOverHalfAdvertisedPeriod=sum(half_period_comparisons), comparedWaits=len(half_period_comparisons),
-                stages={key: summary(values) for key, values in sorted(samples.items())})
+                stages={key: summary(values) for key, values in sorted(samples.items())},
+                completedScopesByPidThread=dict(owners))
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ class OhosFrontendFrameTimeline {
 public:
     OhosFrontendFrameTimeline()
     {
-        if (!QCoreApplication::instance()->property("ohosFrameTimelineEnabled").toBool()) return;
+        m_diagnostic = QCoreApplication::instance()->property("ohosFrameTimelineEnabled").toBool();
         static void* library = dlopen("libohos_native_process.so", RTLD_NOW | RTLD_LOCAL);
         if (!library) return;
         m_token_for = reinterpret_cast<Token>(dlsym(library, "LadybirdFrameTimelineToken"));
@@ -35,7 +35,8 @@ public:
     }
     void end_paint(QWidget const& widget, uint64_t token)
     {
-        if (!m_enabled) return;
+        if (!m_enabled || (!m_diagnostic && !token && !m_was_traced)) return;
+        m_was_traced = token != 0;
         if (token) m_event(token, 3, m_now(), 0, 0);
         if (auto* window = widget.window()->windowHandle()) {
             window->setProperty("ohosFrameTimelineCallback", QVariant::fromValue<qulonglong>(reinterpret_cast<quintptr>(m_event)));
@@ -54,7 +55,7 @@ private:
     Token m_token_for { nullptr };
     Now m_now { nullptr };
     Event m_event { nullptr };
-    bool m_enabled { false };
+    bool m_enabled { false }, m_diagnostic { false }, m_was_traced { false };
     uint64_t m_pending_token { 0 }, m_content_token { 0 }, m_context { 0 };
 };
 }

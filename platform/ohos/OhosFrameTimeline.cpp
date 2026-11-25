@@ -2,6 +2,7 @@
 #include "OhosFrameTimeline.h"
 #include "ServicePolicy.h"
 #include <atomic>
+#include <hitrace/trace.h>
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -12,6 +13,9 @@
 
 namespace Ladybird::OHOS {
 namespace {
+constexpr uint64_t trace_bit = uint64_t { 1 } << 63;
+struct CurrentFrame { uint64_t context, identity; int bitmap; };
+thread_local CurrentFrame current_frame {};
 constexpr unsigned sample_stride = 30;
 constexpr unsigned sample_limit = 24;
 std::atomic<int> configured { -1 };
@@ -33,6 +37,7 @@ struct State {
     std::map<uint64_t, std::pair<int, uint64_t>> latest_receipts;
     std::vector<Frame> compositor_frames;
     std::vector<Receipt> receipts;
+    std::map<uint64_t, uint64_t> sampled_trace_ids;
     std::vector<Event> events;
     unsigned published_samples { 0 }, capacity_drops { 0 };
     int compositor { 0 };
@@ -46,6 +51,26 @@ uint64_t monotonic_ns()
     clock_gettime(CLOCK_MONOTONIC, &time);
     return static_cast<uint64_t>(time.tv_sec) * 1000000000 + time.tv_nsec;
 }
+}
+
+uint64_t LadybirdScrollTraceStamp()
+{
+    if (!OH_HiTrace_IsTraceEnabled()) return 0;
+    static std::atomic<uint64_t> previous { 0 };
+    uint64_t stamp = monotonic_ns();
+    auto last = previous.load(std::memory_order_relaxed);
+    do {
+        if (stamp <= last) stamp = last + 1;
+    } while (!previous.compare_exchange_weak(last, stamp, std::memory_order_relaxed));
+    return stamp;
+}
+void LadybirdScrollTrace(unsigned stage, uint64_t context, uint64_t related, uint64_t identity)
+{
+    if (!identity || !OH_HiTrace_IsTraceEnabled()) return;
+    char name[112];
+    snprintf(name, sizeof(name), "LB12/%u/%llu/%llu", stage,
+        static_cast<unsigned long long>(context), static_cast<unsigned long long>(related));
+    OH_HiTrace_CountTrace(name, static_cast<int64_t>(identity));
 }
 
 bool LadybirdConfigureFrameTimeline(bool enabled, uint64_t start)
@@ -114,8 +139,10 @@ void LadybirdFrameTimelineResetReceipts()
     if (!LadybirdFrameTimelineEnabled()) return;
     auto& s = state(); std::lock_guard lock(s.mutex); s.receipt_counts.clear(); s.latest_receipts.clear();
 }
-void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap)
+void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap, uint64_t frame_id)
 {
+    current_frame = { context, frame_id, bitmap };
+    LadybirdScrollTrace(1, context, static_cast<uint64_t>(bitmap), frame_id);
     if (!LadybirdFrameTimelineEnabled()) return;
     auto& s = state(); std::lock_guard lock(s.mutex);
     Key key { context, bitmap };
@@ -124,22 +151,43 @@ void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap)
     uint64_t token = 0, ns = monotonic_ns();
     if (ns >= warmup_end.load() && occurrence % sample_stride == 0 && s.receipts.size() < sample_limit) {
         token = ++s.next_token;
+        if (frame_id) s.sampled_trace_ids.emplace(token, frame_id);
         s.receipts.push_back({ token, context, occurrence, ns, bitmap, s.compositor });
         s.events.push_back({ token, ns, 0, 1, 0 });
     }
     s.latest_receipts[context] = { bitmap, token };
 }
+uint64_t LadybirdScrollCurrentId(int bitmap)
+{
+    return current_frame.bitmap == bitmap ? current_frame.identity : 0;
+}
+void LadybirdScrollQtReceipt(uint64_t page, int bitmap, uint64_t identity)
+{
+    current_frame = { page, identity, bitmap };
+    LadybirdScrollTrace(29, page, static_cast<uint64_t>(bitmap), identity);
+}
 uint64_t LadybirdFrameTimelineToken(uint64_t context, int bitmap)
 {
-    if (!LadybirdFrameTimelineEnabled()) return 0;
-    auto& s = state(); std::lock_guard lock(s.mutex);
-    auto found = s.latest_receipts.find(context);
-    return found != s.latest_receipts.end() && found->second.first == bitmap ? found->second.second : 0;
+    if (LadybirdFrameTimelineEnabled()) {
+        auto& s = state(); std::lock_guard lock(s.mutex);
+        auto found = s.latest_receipts.find(context);
+        if (found != s.latest_receipts.end() && found->second.first == bitmap && found->second.second)
+            return found->second.second;
+    }
+    return current_frame.context == context && current_frame.bitmap == bitmap && current_frame.identity
+        ? trace_bit | current_frame.identity : 0;
 }
 void LadybirdFrameTimelineEvent(uint64_t token, int stage, uint64_t ns, uint64_t aux, int status)
 {
-    if (!LadybirdFrameTimelineEnabled() || !token || !ns || stage < 2 || stage > 12) return;
+    if (token & trace_bit) {
+        LadybirdScrollTrace(stage, status, aux, token & ~trace_bit);
+        return;
+    }
+    if (!LadybirdFrameTimelineEnabled() || !token || !ns || stage < 2 || stage > 14) return;
     auto& s = state(); std::lock_guard lock(s.mutex);
+    if (auto found = s.sampled_trace_ids.find(token); found != s.sampled_trace_ids.end())
+        LadybirdScrollTrace(stage, status, aux, found->second);
+    if (stage > 12) return;
     if (s.events.size() >= 4096) { ++s.capacity_drops; return; }
     if (token > s.next_token) { ++s.capacity_drops; return; }
     s.events.push_back({ token, ns, aux, stage, status });

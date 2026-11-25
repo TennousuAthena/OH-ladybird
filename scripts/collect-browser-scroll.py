@@ -14,6 +14,7 @@ def main():
     parser.add_argument('--browser', choices=['ladybird','system'], required=True)
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--frame-ids', action='store_true')
     args = parser.parse_args()
     dest = args.output_dir
     dest.mkdir(parents=True,exist_ok=False)
@@ -38,7 +39,8 @@ def main():
     def device_time():
         return int(hdc('shell', 'date', '+%s%3N').strip()) / 1000
     with trace.open('w') as log:
-        proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 10 graphic window'], stdout=log, stderr=log)
+        tags = 'graphic window app' if args.browser == 'ladybird' and args.frame_ids else 'graphic window'
+        proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 10 ' + tags], stdout=log, stderr=log)
         try:
             time.sleep(1.5)
             start_wall = device_time()
@@ -63,6 +65,9 @@ def main():
     summary = json.loads(output.read_bytes())
     frames = summary.pop('frames')
     summary.update(pid=pid, surface=surface, start=start, end=end, refreshHz=sorted({frame['refreshHz'] for frame in frames}))
+    if args.frame_ids and args.browser == 'ladybird':
+        subprocess.run([sys.executable, str(Path(__file__).parent / 'scroll-ab/frame_chain.py'), str(trace),
+                        '--pid', str(pid), '--interval', str(start), str(end), '--output', str(dest/'frame-chain.json')], check=True)
     summary['intervalFps'] = sum(start <= frame['waitEndSeconds'] <= end for frame in frames) / (end - start)
     (dest/'summary.json').write_text(json.dumps(summary, indent=2))
     print(summary)

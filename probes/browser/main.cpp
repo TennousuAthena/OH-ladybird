@@ -120,6 +120,7 @@ static void observe_browser_window()
                 item["fontHeight"] = window->fontMetrics().height();
                 auto policy = handle->property("ohosSoftwareFlushVsyncEnabled");
                 if (policy.isValid()) item["nativeWindowVsyncEnabled"] = policy.toBool();
+                if (handle->property("ohosEarlyVsyncActive").isValid()) item["earlyVsyncActive"] = handle->property("ohosEarlyVsyncActive").toBool();
                 item["nativeWindowSubmitFallback"] = handle->property("ohosImmediateFlushFallback").toBool();
                 item["nativeWindowSubmitFaultConsumed"] = handle->property("ohosWindowSubmitFaultConsumed").toBool();
                 item["nativeWindowGpuImageSharingBackend"] = handle->property("ohosGpuImageSharingGlBackingStore").toBool();
@@ -195,6 +196,20 @@ int main(int argc, char** argv)
     QByteArray initial_url("about:blank");
     for (int index = 1; index < argc; ++index) {
         QByteArray argument(argv[index]);
+        if (argument == "--performance-early-vsync=on" || argument == "--performance-early-vsync=off") {
+            if (s_report.contains("earlyVsyncRequested")) return 2;
+            bool enabled = argument.endsWith("=on");
+            if (!qputenv("OH_LADYBIRD_EARLY_VSYNC", enabled ? "1" : "0")) return 2;
+            s_report["earlyVsyncRequested"] = enabled;
+            continue;
+        }
+        if (argument == "--performance-stride-copy=on" || argument == "--performance-stride-copy=off") {
+            if (s_report.contains("strideCopyRequested")) return 2;
+            bool enabled = argument.endsWith("=on");
+            if (!qputenv("OH_LADYBIRD_STRIDE_COPY", enabled ? "1" : "0")) return 2;
+            s_report["strideCopyRequested"] = enabled;
+            continue;
+        }
         if (argument.startsWith("--diagnostic-run-id=")) {
             auto id = argument.mid(sizeof("--diagnostic-run-id=") - 1);
             if (s_report.contains("diagnosticRunId") || id.size() != 32) return 2;
@@ -299,6 +314,11 @@ int main(int argc, char** argv)
             s_frame_scheduling_override = argument.endsWith("=on") ? 1 : 0;
             continue;
         }
+        if (argument == "--performance-high-refresh=on" || argument == "--performance-high-refresh=off") {
+            if (s_high_refresh_window_override >= 0) return 2;
+            s_high_refresh_window_override = argument.endsWith("=on") ? 1 : 0;
+            continue;
+        }
         if (argument == "--performance-hardware-video=on" || argument == "--performance-hardware-video=off") {
             if (s_hardware_video_override >= 0) return 2;
             s_hardware_video_override = argument.endsWith("=on") ? 1 : 0;
@@ -350,6 +370,7 @@ int main(int argc, char** argv)
     if (s_performance_measure_ms != 30000 && s_performance_mode.isEmpty()) return 2;
     if (s_performance_options_check && !s_diagnostic_snapshots) return 2;
     if (s_hardware_video_override >= 0 && (s_reset_performance_test_settings || s_performance_options_check)) return 2;
+    if (s_high_refresh_window_override >= 0 && (s_reset_performance_test_settings || s_performance_options_check)) return 2;
     if (s_native_compositor_ipc && (s_performance_mode.isEmpty() || s_native_image_probe >= 0
         || s_performance_window_check || s_performance_options_check || s_reset_performance_test_settings)) return 2;
     if (s_reset_performance_test_settings && (!s_diagnostic_snapshots || s_performance_options_check || s_performance_window_check || !s_performance_mode.isEmpty() || s_explicit_initial_url)) return 2;

@@ -32,6 +32,10 @@ Ladybird 的 104 次 acquire 中匹配 103 次呈现，平均 27.57 fps，关联
 
 ## 主机与交叉编译边界
 
+使用 `--painting high-refresh` 在软件窗口 VSync 路径采集开启组，对照组使用相同参数并追加 `--high-refresh-window off`。两组均可加 `--scroll`。采集器给每轮 Ladybird 传入唯一的 `--diagnostic-run-id` 和一次性参数 `--performance-high-refresh=on|off`，记录启动、结束时的保存值、有效值和两者是否有差异。首尾分别计算 `browser-performance-options.json` 和 `browser-experimental.json` 的原始字节 SHA-256，明确缺失单独记录。changedSettings 为空代表两次快照相同，文件状态变化或无法核实均使验证失败。
+
+每个 Ladybird 行的 `windowRefresh0050` 保存 run ID、请求值、前后哈希、首尾 PID、启动器实际值、用户保存值与软件窗口 VSync 状态。报告 run ID 不匹配、进程变化、窗口绕过 VSync 或哈希变化时该轮不能通过。此处有效值指启动器配置与窗口提交路径；实际呈现刷新档位见滚动样本的 `scroll.refreshHz`。
+
 - 主机输入为 `scroll-ladybird-trace/trace.txt`（SHA-256 `4f5b2f07a7afd7bea5650a35b2e677b45d5ff156a28560d6efefe1db26918816`）与 `scroll-system-probe/trace.txt`（`ac1a504f74bd1655b8080c492a0c7a7001b1ac3af181a906dc744c2b05af2ef8`）。
 - 基于移植仓库 `8f165a5` 和冻结 Qt `025bdad181de241e81bf853c8a2d7bf3d19261a9`，在独立源树重放 4 个已提交 Qt 补丁与 0050，并比对重放后的改动源文件。
 - 读取现有 Qt 和普通包 Ninja 参数，独立编译改动的 Qt VSync 与浏览器启动器翻译单元，复用只读生成头、未改对象和依赖，重新链接 `libqohos.so` 和 `libqt_widgets_probe.so`。两者均为 AArch64 ELF；插件保留原生 RequestFrame 依赖，可选刷新率 API 通过运行时符号查询调用。

@@ -6,6 +6,7 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QLabel>
+#include "ScrollReleaseDefaults.h"
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
@@ -46,6 +47,7 @@ static int s_partial_repaint_override = -1;
 static int s_batched_readback_override = -1;
 static int s_page_gpu_override = -1;
 static int s_frame_scheduling_override = -1;
+static int s_high_refresh_window_override = -1;
 static int s_hardware_video_override = -1;
 static int s_gpu_image_sharing_override = -1;
 static int s_gpu_image_sharing_fault = 0;
@@ -72,6 +74,10 @@ static QJsonObject saved_performance_options()
     }
     for (auto const& option : performance_options) {
         auto key = QString::fromUtf8(option.key);
+        if (key == QStringLiteral("highRefreshWindow") && !saved.contains(key)) {
+            result[key] = option.available && default_high_refresh_window;
+            continue;
+        }
         result[key] = option.available && saved[key].isBool() && saved[key].toBool()
             && (key != QStringLiteral("pageGpuPainting") || gpu_consent)
             && (key != QStringLiteral("javascriptJit") || jit_consent);
@@ -133,12 +139,21 @@ static void configure_performance_options()
     s_requested_performance_options = s_active_performance_options;
     s_active_performance_options.remove("javascriptJit");
     qputenv("OH_LADYBIRD_JS_JIT_REQUESTED", s_requested_performance_options["javascriptJit"].toBool() ? "1" : "0");
+    if (s_high_refresh_window_override >= 0) {
+        s_active_performance_options["highRefreshWindow"] = s_high_refresh_window_override == 1;
+        s_requested_performance_options["highRefreshWindow"] = s_high_refresh_window_override == 1;
+        s_report["highRefreshWindowCommandLineOverride"] = s_high_refresh_window_override == 1;
+    }
     if (s_hardware_video_override >= 0) {
         s_requested_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1;
         s_active_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1 && hardware_video_available;
         s_report["hardwareVideoDecodeCommandLineOverride"] = s_hardware_video_override == 1;
     }
     qputenv("OH_LADYBIRD_HIGH_REFRESH_WINDOW", s_active_performance_options["highRefreshWindow"].toBool() ? "1" : "0");
+    if (!s_report.contains("earlyVsyncRequested"))
+        qputenv("OH_LADYBIRD_EARLY_VSYNC", default_early_vsync ? "1" : "0");
+    if (!s_report.contains("strideCopyRequested"))
+        qputenv("OH_LADYBIRD_STRIDE_COPY", default_stride_copy ? "1" : "0");
     qputenv("OH_LADYBIRD_HARDWARE_VIDEO_DECODE", s_active_performance_options["hardwareVideoDecode"].toBool() ? "1" : "0");
     // A saved sharing preference never implicitly enables GPU painting or
     // bypasses its consent. Keep the saved value for the user's next restart.
@@ -151,7 +166,7 @@ static void configure_performance_options()
     s_report["performanceOptionsActive"] = s_active_performance_options;
     s_report["performanceOptionsRequested"] = s_requested_performance_options;
     s_report["gpuImageSharingDependencySatisfied"] = s_active_performance_options["pageGpuPainting"].toBool();
-    s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0 || s_hardware_video_override >= 0;
+    s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0 || s_hardware_video_override >= 0 || s_high_refresh_window_override >= 0;
     s_report["performanceOptionsFilePresent"] = QFile::exists(QString::fromUtf8(performance_options_path));
 }
 

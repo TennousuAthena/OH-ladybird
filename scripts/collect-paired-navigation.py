@@ -82,14 +82,28 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     parser.add_argument('--browser', choices=('ladybird', 'system'), help='仅采集指定浏览器的独立样本')
     parser.add_argument('--first-pair', type=int, default=1, choices=range(1, 11), help='从指定轮次补采，保留原有交替顺序')
     parser.add_argument('--scroll', action='store_true', help='在回传与内存采样后，滚动同一份长页面并记录应用绘制表面')
-    parser.add_argument('--painting', choices=('cpu','immediate','gpu','shared'), help='仅本次启动覆盖窗口提交或页面绘制；从应用报告核实生效值')
+    parser.add_argument('--painting', choices=('cpu','immediate','gpu','shared','high-refresh'), help='仅本次启动覆盖窗口提交或页面绘制；从应用报告核实生效值')
+    parser.add_argument('--high-refresh-window', choices=('on', 'off'), help='单次覆盖 0050，绑定本轮软件窗口与前后设置哈希')
+    parser.add_argument('--early-vsync', choices=('on', 'off'))
+    parser.add_argument('--stride-copy', choices=('on', 'off'), help='单次覆盖 Qt 连续像素复制')
     parser.add_argument('--suite', choices=['navigation','mirror','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
     parser.add_argument('--mirror', choices=['go','lua','python'])
     parser.add_argument('--mirror-port', type=int)
     parser.add_argument('--pages', type=Path, help='Mac 本地服务的页面目录')
     parser.add_argument('--benchmark-source', type=Path, help='锁定的 browserbench.org 资源根目录')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
+    parser.add_argument('--frame-ids', action='store_true')
     args = parser.parse_args(argv)
+    if args.painting == 'high-refresh' and args.high_refresh_window is None:
+        args.high_refresh_window = 'on'
+    if (args.stride_copy or args.early_vsync) and args.high_refresh_window is None:
+        args.high_refresh_window = 'off'
+    if args.high_refresh_window and args.painting in ('immediate', 'shared'):
+        parser.error('0050 对照需要软件窗口的 VSync 提交路径')
+    if args.high_refresh_window:
+        helpers = runpy.run_path(str(Path(__file__).with_name('refresh_window_capture.py')))
+        settings_hashes = helpers['settings_hashes']
+        verify_window = helpers['verify_window']
     external_suite = args.suite not in ('navigation', 'mirror')
     if args.suite == 'mirror' and (not args.mirror or not args.mirror_port or args.port == args.mirror_port or args.scroll):
         parser.error('镜像对照需指定独立的 --mirror-port 和站点 --mirror')
@@ -129,6 +143,28 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
 
     rows = []
     initial_conditions = None
+    refresh = None
+
+    def finish_row(aborted=False):
+        nonlocal refresh
+        evidence, refresh = refresh, None
+        try:
+            if evidence is not None:
+                evidence['settingsAfter'] = settings_hashes(hdc)
+                evidence['changedSettings'] = [name for name, value in evidence['settingsBefore'].items()
+                                               if value != evidence['settingsAfter'][name]]
+                if evidence['changedSettings']:
+                    raise ValueError('0050 采集前后设置文件不同')
+                if not aborted:
+                    evidence['end'] = verify_window(hdc, directory, rid, args.high_refresh_window == 'on', 'end', args.early_vsync)
+                    if evidence['start'] != evidence['end']:
+                        raise ValueError('0050 采集期间进程或配置发生变化')
+                evidence['verified'] = not aborted
+        except Exception as exc:
+            row.update(valid=False, refreshError=str(exc))
+            raise
+        finally:
+            (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
     if manage_port:
         if port in hdc('fport', 'ls').split():
             raise RuntimeError('端口已有转发')
@@ -171,6 +207,15 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                 command = ['aa', 'start', '-a', ability, '-b', bundle]
                 if browser == 'ladybird':
                     launch_args = ['--diagnostic-run-id='+rid]
+                    if args.high_refresh_window:
+                        refresh = dict(runId=rid, requested=args.high_refresh_window, verified=False,
+                                       settingsBefore=settings_hashes(hdc))
+                        row['windowRefresh0050'] = refresh
+                        launch_args.append('--performance-high-refresh=' + args.high_refresh_window)
+                    if args.early_vsync:
+                        launch_args.append('--performance-early-vsync=' + args.early_vsync)
+                    if args.stride_copy:
+                        launch_args.append('--performance-stride-copy=' + args.stride_copy)
                     if args.painting:
                         launch_args += ['--performance-quiet', '--performance-partial-repaint=on',
                             '--performance-frame-scheduling=' + ('on' if args.painting == 'immediate' else 'off'),
@@ -204,6 +249,10 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                         shell('uitest', 'uiInput', 'click', rect[0]+rect[2]-106, rect[1]+42)
                         continue
                     row['screenRect'] = rect
+                    if refresh is not None:
+                        refresh['start'] = verify_window(hdc, directory, rid, args.high_refresh_window == 'on', 'start', args.early_vsync)
+                        if args.stride_copy and refresh['start']['strideCopyRequested'] is not (args.stride_copy == 'on'):
+                            raise RuntimeError('连续复制开关回读不符')
                     left, top, right, bottom = trigger['bounds']
                     shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
                     break
@@ -233,7 +282,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                         raise RuntimeError('镜像回传的浏览器、轮次或页面与请求不符')
                     row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
                     read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
-                    (output/'summary.json').write_text(json.dumps(rows, indent=2))
+                    finish_row()
                     if not row['valid']:
                         return 1
                     continue
@@ -285,8 +334,10 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     row['completed'] = result.exists()
                     if result.exists():
                         data = json.loads(result.read_bytes())
+                        if refresh is not None and (data.get('runId') != rid or data.get('suite') != args.suite):
+                            raise ValueError('0050 基准回传的 run ID 或套件不匹配')
                         row.update(score=data.get('score'), valid=data.get('valid'), viewport=data.get('viewport'))
-                    (output/'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+                    finish_row()
                     if not row.get('valid'):
                         return 1
                     print(row, flush=True)
@@ -305,20 +356,25 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                 (directory / 'windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
                 if not result.exists():
                     row['error'] = '网页没有回传本次点击记录'
-                    (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+                    finish_row(aborted=True)
                     return 1
                 data = json.loads(result.read_bytes())
                 row.update(hostReceiptMs=round((time.monotonic()-started)*1000), loadMs=data['navigation']['loadEventEnd'], domMs=data['navigation']['domContentLoadedEventEnd'], viewport=data['viewport'], dpr=data['dpr'], inputMs=data['firstInputHandledMs'])
                 subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-pss.py')), '--device', args.device, '--hdc', args.hdc, '--bundle', bundle, '--output-dir', str(directory/'pss')], stdout=subprocess.DEVNULL)
                 row['pssKiB'] = json.loads((directory/'pss/summary.json').read_bytes())['attributedPssKiB']
                 if args.scroll:
-                    scroll = subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-scroll.py')), '--device', args.device, '--hdc', args.hdc, '--browser', browser, '--output-dir', str(directory/'scroll')])
+                    scroll = subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-scroll.py')), *(['--frame-ids'] if args.frame_ids else []), '--device', args.device, '--hdc', args.hdc, '--browser', browser, '--output-dir', str(directory/'scroll')])
                     if scroll.returncode:
                         raise RuntimeError('滚动采样未得到有效的应用表面时间戳')
                     row['scroll'] = json.loads((directory/'scroll/summary.json').read_bytes())
                 read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
-                (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+                finish_row()
                 print(row, flush=True)
+    except BaseException:
+        if refresh is not None:
+            row['valid'] = False
+            finish_row(aborted=True)
+        raise
     finally:
         if mirror_port:
             hdc('fport', 'rm', mirror_port, mirror_port)

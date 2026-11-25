@@ -12,6 +12,9 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
+
+from refresh_window_capture import settings_hashes
 
 PRIVATE = "/data/storage/el2/base/files/"
 
@@ -30,6 +33,8 @@ def main():
     parser.add_argument("--disable-webgl", action="store_true", help="Temporarily turn WebGL off without changing its saved consent")
     parser.add_argument("--page-gpu", choices=("on", "off"), help="Per-run ordinary-page GPU painting override")
     parser.add_argument("--frame-timeline", action="store_true", help="Explicit sampled compositor-to-native-window diagnostics")
+    parser.add_argument("--stride-copy", choices=("on", "off"), help="Per-run Qt raster copy override")
+    parser.add_argument("--high-refresh", choices=("on", "off"), help="Per-run software window refresh hint")
     parser.add_argument("--preserve-webgl-setting", action="store_true", help="Require exact preservation of the existing WebGL consent file")
     parser.add_argument("--frame-scheduling", choices=("on", "off"), help="Per-run immediate native-window submission override")
     parser.add_argument("--window-submit-fault", action="store_true", help="Controlled first-submit failure to check the existing VSync fallback")
@@ -96,6 +101,18 @@ def main():
     else:
         raise RuntimeError("Previous browser did not stop")
     launch_args = ["--performance-" + args.mode, "--performance-workload=" + args.workload]
+    experiment = None
+    if args.high_refresh is not None or args.stride_copy is not None:
+        if args.bundle != 'moe.kiwi.ladybird':
+            parser.error('Window experiment requires the Ladybird bundle')
+        experiment = dict(runId=uuid.uuid4().hex, highRefresh=args.high_refresh, strideCopy=args.stride_copy,
+                          settingsBefore=settings_hashes(run))
+        (args.output_dir / 'window-experiment.json').write_text(json.dumps(experiment, indent=2))
+        launch_args.append('--diagnostic-run-id=' + experiment['runId'])
+    if args.high_refresh is not None:
+        launch_args.append('--performance-high-refresh=' + args.high_refresh)
+    if args.stride_copy is not None:
+        launch_args.append("--performance-stride-copy=" + args.stride_copy)
     if args.partial_repaint is not None:
         launch_args.append("--performance-partial-repaint=" + args.partial_repaint)
     if args.webgl_readback is not None:
@@ -154,6 +171,8 @@ def main():
         receive("browser-performance-backing-store.png")
         backing_png = (args.output_dir / "browser-performance-backing-store.png").read_bytes()
     loader = json.loads((args.output_dir / "browser-loader-report.json").read_text())
+    if args.stride_copy is not None and loader.get("strideCopyRequested") is not (args.stride_copy == "on"):
+        raise RuntimeError("Qt stride-copy override does not match launch request")
     capabilities = json.loads((args.output_dir / "browser-media-capabilities.json").read_text())
     log = (args.output_dir / "browser-startup.log").read_text(errors="replace")
     ready = [json.loads(line.split("OHLadybird.NativeReady ", 1)[1]) for line in log.splitlines()
@@ -252,6 +271,22 @@ def main():
             and loader.get("performanceOptionsActive", {}).get("partialRepaint") == active_partial
             and (args.partial_repaint is None or active_partial == (args.partial_repaint == "on")),
     }
+    if experiment is not None:
+        experiment.update(pid=pid, settingsAfter=settings_hashes(run), effective=loader.get('performanceOptionsActive'),
+                          saved=loader.get('performanceOptionsSaved'), strideCopyRequested=loader.get('strideCopyRequested'))
+        checks['runIdMatches'] = loader.get('diagnosticRunId') == experiment['runId']
+        checks['settingsPreserved'] = experiment['settingsBefore'] == experiment['settingsAfter']
+        if args.high_refresh is not None:
+            expected_hint = args.high_refresh == 'on'
+            checks['highRefreshReadback'] = (loader.get('highRefreshWindowCommandLineOverride') is expected_hint
+                and loader.get('performanceOptionsActive', {}).get('highRefreshWindow') is expected_hint
+                and report.get('performanceOptionsActive', {}).get('highRefreshWindow') is expected_hint)
+        if timeline is not None:
+            operations = {frame['nativeOperationStartNs'] for frame in timeline['frames'] if frame.get('usedContiguousCopy')}
+            experiment['sampledContiguousCopies'] = len(operations)
+            if args.stride_copy == 'off':
+                checks['strideCopyDisabled'] = not operations
+        (args.output_dir / 'window-experiment.json').write_text(json.dumps(experiment, indent=2))
     if expected_sharing:
         checks["actualSharedWindowDisplay"] = sharing_metrics.get("gpuFrames", 0) > 100 and sharing_metrics.get("errors") == 0
         checks["noMeasuredDisplayReadback"] = sharing_metrics.get("diagnosticReadbackBytes") == 0 and gpu_reads == 0

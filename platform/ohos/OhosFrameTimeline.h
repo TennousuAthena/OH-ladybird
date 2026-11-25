@@ -14,7 +14,11 @@ extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelinePubl
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineDiscard(void const*);
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineNewCompositor(int pid);
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineResetReceipts();
-extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap);
+extern "C" __attribute__((visibility("default"))) uint64_t LadybirdScrollTraceStamp();
+extern "C" __attribute__((visibility("default"))) uint64_t LadybirdScrollCurrentId(int bitmap);
+extern "C" __attribute__((visibility("default"))) void LadybirdScrollQtReceipt(uint64_t page, int bitmap, uint64_t identity);
+extern "C" __attribute__((visibility("default"))) void LadybirdScrollTrace(unsigned stage, uint64_t context, uint64_t related, uint64_t identity);
+extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap, uint64_t frame_id);
 extern "C" __attribute__((visibility("default"))) uint64_t LadybirdFrameTimelineToken(uint64_t context, int bitmap);
 // Stages: 1 receipt, 2/3 Qt paint, 4 flush request, 5 surface begin,
 // 6/7 copy (aux = bytes), 8 native flush callback, 9 surface return,
