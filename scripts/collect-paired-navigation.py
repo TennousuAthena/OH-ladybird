@@ -221,7 +221,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 input_index = 0
                 url = f'http://127.0.0.1:{args.port}/benchmark-launcher.html?run={rid}&suite={args.suite}'
                 if external_suite:
-                    url = f'http://127.0.0.1:{args.port}/{rid}/benchmark-launcher.html?suite={args.suite}'
+                    url = f'http://127.0.0.1:{args.port}/{rid}/benchmark-launcher.html?run={rid}&suite={args.suite}'
                 if args.suite == 'mirror':
                     url += f'&mirror={args.mirror}&port={args.mirror_port}&pair={pair+1}&browser={browser}'
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)

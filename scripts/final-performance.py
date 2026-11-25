@@ -43,7 +43,7 @@ def workload(case, args):
         source = args.source
         quiet['preflight'](source, [case])
         tree = quiet['SUPPORTED_TREES'][case]
-        files += [SCRIPTS / 'browserbench-result.js', SCRIPTS / 'prepare-browserbench-run.py']
+        files = [SCRIPTS / 'browserbench-launcher.html', SCRIPTS / 'browserbench-result.js', SCRIPTS / 'prepare-browserbench-run.py']
         return hashlib.sha256((tree + ''.join(map(digest, files))).encode()).hexdigest()
     if case.startswith('mirror-'):
         mirror['load_assets']()
