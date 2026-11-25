@@ -199,3 +199,9 @@ Speedometer 沿用持机者的严格静音流程。先在同一签名安装回�
 收齐后在主机运行以下命令。每页输出 A、B 和 B−A 的 responseStart、DOMContentLoaded 结束、loadEventEnd（ms）及同轮进程组 PSS（KiB）。Speedometer 输出两侧得分及分差。不同轮次、缺原始回传、PSS 进程集合变化、安装或设置回执不匹配均保留为缺项。首轮一对仅作回归筛查；固定本地文档与一个综合套件不能代表所有站点。
 
     python3 scripts/report-parser-0054-pairs.py build/parser-0054-control/packages.json without with0054 > parser-0054-pairs.json
+
+## #30 最终包三镜像实测（2026-11-25）
+
+### Go 规范：最终 GPU 版与 0047
+
+20:11 首次尝试的有效加载配对为 **0/5**，同轮 PSS 配对也为 **0/5**。第 1 对的 GPU 臂在启动网页前读取字号参数 `persist.sys.font_scale_for_user0`，设备返回错误 1002。该臂未生成网页 runId，0047 臂未执行。这次尝试没有加载时间、PSS 或配对差值可报告。归档见 `build/acceptance-24-holder/resume30/gpu-go-0047/queue.log` 和 `archive/final-performance.json`（同目录）。
