@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Compare signed ordinary HAP libraries and retain matching out-of-package symbols."""
+"""Audit HAP libraries and detach matching symbols, optionally comparing a baseline."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ def digest(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('baseline', type=Path)
+    parser.add_argument('baseline', type=Path, nargs='?')
     parser.add_argument('candidate', type=Path)
     parser.add_argument('native', type=Path)
     parser.add_argument('launcher', type=Path)
@@ -47,25 +48,36 @@ def main():
     if args.symbols.exists():
         parser.error('Choose a new symbols directory')
     args.symbols.parent.mkdir(parents=True, exist_ok=True)
-    report = dict(baseline=digest(args.baseline), candidate=digest(args.candidate), libraries={})
-    with (zipfile.ZipFile(args.baseline) as old, zipfile.ZipFile(args.candidate) as new,
+    report = dict(candidate=digest(args.candidate), libraries={})
+    if args.baseline:
+        report['baseline'] = digest(args.baseline)
+    comparison = zipfile.ZipFile(args.baseline) if args.baseline else nullcontext()
+    with (comparison as old, zipfile.ZipFile(args.candidate) as new,
           tempfile.TemporaryDirectory(dir=args.symbols.parent) as tmp):
         detached = Path(tmp) / 'symbols'
         detached.mkdir()
         def names(archive):
             return sorted(name for name in archive.namelist() if name.endswith('.so'))
         entries = names(new)
-        if not services.issubset(owned) or args.launcher.name not in {Path(entry).name for entry in entries}:
+        packaged = {Path(entry).name for entry in entries}
+        if not services.issubset(owned) or not (services | {args.launcher.name, entry_library.name}).issubset(packaged):
             raise ValueError('Missing native services or launcher')
-        if names(old) != entries or len(set(entries)) != len(entries):
+        if (old and names(old) != entries) or len(packaged) != len(entries):
             raise ValueError('The packaged shared library sets differ or contain duplicates')
+        for member in new.infolist():
+            if member.filename in entries:
+                continue
+            with new.open(member) as stream:
+                if member.filename.endswith(('.debug', '.dwo', '.dwp')) or stream.read(4) == b'\x7fELF':
+                    raise ValueError(f'Unexpected symbols or ELF outside the shared library set: {member.filename}')
         for entry in entries:
             path = Path(tmp) / Path(entry).name
             path.write_bytes(new.read(entry))
-            with old.open(entry) as stream:
-                original = hashlib.file_digest(stream, 'sha256').hexdigest()
-            row = report['libraries'][entry] = dict(baseline=original, candidate=digest(path))
-            if re.search(r' [.](?:debug|zdebug)_[a-zA-Z0-9_]+', read(path, '-SW')):
+            row = report['libraries'][entry] = dict(candidate=digest(path))
+            if old:
+                with old.open(entry) as stream:
+                    row['baseline'] = hashlib.file_digest(stream, 'sha256').hexdigest()
+            if re.search(r' [.]((z?debug_\w+)|gdb_index|gnu_debugdata|stab(str)?)\s', read(path, '-SW')):
                 raise ValueError(f'DWARF in signed HAP: {entry}')
             if path.name in services:
                 exports = subprocess.check_output([args.llvm_bin / 'llvm-nm', '-D', '--defined-only', path], text=True)
@@ -74,7 +86,7 @@ def main():
                 row['serviceEntry'] = 'LadybirdServiceMain'
             source = owned.get(path.name)
             if source is None:
-                if row['baseline'] != row['candidate']:
+                if old and row['baseline'] != row['candidate']:
                     raise ValueError(f'Prebuilt dependency changed: {entry}')
                 continue
             identifier = build_id(path)

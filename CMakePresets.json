@@ -148,16 +148,24 @@
       }
     },
     {
-      "name": "ohos-browser",
+      "name": "browser-base",
+      "hidden": true,
       "inherits": "ohos-resource-smoke",
-      "binaryDir": "${sourceDir}/build/ohos-browser",
       "cacheVariables": {
         "OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER": "ON"
       }
     },
     {
+      "name": "ohos-browser",
+      "inherits": "browser-base",
+      "binaryDir": "${sourceDir}/build/ohos-browser",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
       "name": "ohos-browser-smoke",
-      "inherits": "ohos-browser",
+      "inherits": "browser-base",
       "binaryDir": "${sourceDir}/build/ohos-browser-smoke",
       "cacheVariables": {
         "OH_LADYBIRD_ENABLE_BROWSER_SMOKE": "ON"
@@ -165,7 +173,7 @@
     },
     {
       "name": "ohos-browser-webgl",
-      "inherits": "ohos-browser",
+      "inherits": "browser-base",
       "binaryDir": "${sourceDir}/build/ohos-browser-webgl",
       "cacheVariables": {
         "OH_LADYBIRD_ENABLE_WEBGL": "ON"
@@ -201,6 +209,7 @@
       "binaryDir": "${sourceDir}/build/ohos-browser-webgl-shared-gpu",
       "cacheVariables": {
         "OH_LADYBIRD_ENABLE_PAGE_GPU": "ON",
+        "CMAKE_BUILD_TYPE": "Release",
         "OHOS_SKIA_PREFIX": "${sourceDir}/.local/skia-ohos-148-gles"
       }
     }

@@ -112,4 +112,18 @@ cmake --preset "$browser_preset" -B "$package_build" -DOH_LADYBIRD_CORE_BUILD="$
     -DOH_LADYBIRD_ENABLE_WEBGL_VALIDATION="$webgl_validation" \
     -DOH_LADYBIRD_ENABLE_WEBGL2_VALIDATION="$webgl2_validation"
 cmake --build "$package_build" --target qt_widgets_probe_make_hap --parallel 4
-printf 'Original Qt browser HAP: %s\n' "$package_build/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap"
+hap="$package_build/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap"
+case "$browser_preset" in
+    ohos-browser|ohos-browser-webgl-shared-gpu)
+        evidence=$(mktemp -d "$package_build/release-evidence.XXXXXX")
+        bash "$probe_root/scripts/verify-browser-release.sh" "$hap" "$native_build" "$evidence/package"
+        ffmpeg_prefix=$(sed -n 's/^OHOS_FFMPEG_PREFIX:PATH=//p' "$package_build/CMakeCache.txt")
+        python3 "$probe_root/scripts/check-browser-platform-package.py" "$hap" \
+            --qt "$OH_LADYBIRD_QT_OHOS_PREFIX" --ffmpeg "$ffmpeg_prefix" > "$evidence/platform.json"
+        python3 "$probe_root/scripts/verify-release-thinlto.py" "$hap" "$native_build" \
+            "$package_build/libqt_widgets_probe.so" "$evidence/symbols" \
+            --llvm-bin "$OHOS_SDK_ROOT/native/llvm/bin" > "$evidence/symbols.json"
+        printf 'Verified release evidence: %s\n' "$evidence"
+        ;;
+esac
+printf 'Original Qt browser HAP: %s\n' "$hap"
