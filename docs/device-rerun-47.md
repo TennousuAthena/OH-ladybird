@@ -186,6 +186,103 @@ current && guarded normal-scroll python3 scripts/measure-programmatic-scroll.py 
 
 先查 normal-scroll/programmatic-summary.json 中 complete=true 且有五条 pairs；这是页面驱动滚动。每臂回到原项目标签，可接着运行普通包 Speedometer。两项均须通过零命中审计、渲染流和双时钟实测间隔 ≤1 秒。历史 989 ms 点击失败臂仍作废。
 
+### #53 窗口亮屏锁专项（另留约 5 分钟）
+
+选一个空档做一次：普通包 Speedometer 开始前，或切 GPU 安装成功后、建 GPU 测量窗前。用外层台账 Bash，当前包已通过 `install_arm`。只在 Ladybird 独立项目窗操作，保留一张同窗的无媒体标签供切换。此项单独存档；输入均发生在基准计时之外。
+
+按命令提示操作。打开探针后点一次「申请屏幕保持亮屏」，等页面回执落盘；切到同一 Ladybird 窗口的另一标签，采完再切回。命令逐次保存主 PID、完整窗口表和 PowerManager 的运行锁原表，用仓库解析器精确匹配 `SCREEN windowLock_<WinId>`。接电保持唤醒为「永不」（Timeout=-1ms），即使等满 5 分钟屏幕仍亮，也无法按时间判断网页锁是否生效。
+
+~~~bash
+(
+  set -eu -o pipefail
+  current
+  D=$(mktemp -d "$RUN/screen-lock.XXXXXXXX")
+  ARM=normal
+  if [[ -d "$RUN/gpu" ]]; then ARM=gpu; fi
+  cp "$RUN/$ARM/identity.json" "$D/identity.json"
+  cp "$CONDITIONS" "$D/conditions.json"
+  mkdir "$D/site" "$D/results"
+  cp scripts/window-acceptance/{web-lock.html,lifecycle.js} "$D/site/"
+  echo '{"stop":false}' >"$D/site/control.json"
+  python3 - "$D" <<'PY' >"$D/http.log" 2>&1 &
+import runpy, sys, uuid
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlencode
+d = Path(sys.argv[1]); handler = runpy.run_path('scripts/serve-browser-acceptance.py')['IsolatedPageHandler']
+with ThreadingHTTPServer(('127.0.0.1', 0), partial(handler, directory=d/'site', results_dir=d/'results')) as server:
+    keys = {s: uuid.uuid4().hex for s in ('ready','playing','returned','paused')}
+    (d/'url').write_text(f'http://127.0.0.1:{server.server_port}/web-lock.html?' + urlencode(keys))
+    (d/'port').write_text(str(server.server_port)); server.serve_forever()
+PY
+  server=$!; forwarded=0
+  cleanup_lock() {
+    if [[ $forwarded == 1 ]]; then raw fport rm "$ep" "$ep"; fi
+    kill "$server"; wait "$server" || :
+  }
+  trap cleanup_lock EXIT
+  for i in {1..50}; do [[ -s "$D/port" ]] && break; sleep .1; done
+  ep=tcp:$(cat "$D/port"); raw fport ls >"$D/ports-before"
+  if grep -Fwq "$ep" "$D/ports-before"; then exit 1; fi
+  raw rport "$ep" "$ep"; forwarded=1
+  cat "$D/url"; echo
+  capture_lock() {
+    raw shell 'pidof moe.kiwi.ladybird' >"$D/$1-pid.txt"
+    raw shell 'hidumper -s WindowManagerService -a -a' >"$D/$1-windows.txt"
+    raw shell 'hidumper -s PowerManagerService -a -r' >"$D/$1-power.txt"
+  }
+  wait_page() {
+    python3 - "$D" "$1" <<'PY'
+import json, sys, time
+from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+d = Path(sys.argv[1]); stage = sys.argv[2]; keys = dict(parse_qsl(urlsplit((d/'url').read_text()).query))
+for attempt in range(50):
+    rows = [json.loads(p.read_bytes()) for p in (d/'results').glob('*.json')]
+    if stage == 'hidden':
+        if any(r.get('readyKey') == keys['ready'] and r.get('event') == 'visibilitychange' and r.get('visibility') == 'hidden' for r in rows): break
+    elif any(r.get('runId') == keys[stage] and r.get('held') and not r['error'] for r in rows): break
+    time.sleep(.1)
+else: raise SystemExit('未收到本轮网页阶段：'+stage)
+PY
+  }
+  read -r -p '在 Ladybird 新项目标签打开上述 URL，点击申请并回车 ' _; wait_page playing; capture_lock acquired
+  read -r -p '切至同窗另一无媒体标签，保持该页并回车 ' _; wait_page hidden; capture_lock away
+  read -r -p '切回原探针，保持该页并回车 ' _; wait_page returned; capture_lock returned
+  echo '{"stop":true}' >"$D/site/stop.tmp"; mv "$D/site/stop.tmp" "$D/site/control.json"
+  PYTHONPATH=scripts/window-acceptance python3 - "$D" <<'PY' | tee "$D/verdict.txt"
+import json, re, sys, time
+from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+from device import owned_lock
+d = Path(sys.argv[1]); keys = dict(parse_qsl(urlsplit((d/'url').read_text()).query))
+for attempt in range(50):
+    if (d/'results'/(keys['paused']+'.json')).is_file(): break
+    time.sleep(.1)
+pages = [json.loads((d/'results'/(key+'.json')).read_text()) for key in keys.values()]
+if not (len({p['documentId'] for p in pages}) == 1 and all(p['secure'] and not p['error'] for p in pages)
+        and [p['visibility'] for p in pages] == [['visible']]*2 + [['visible','hidden','visible']]*2
+        and [p['held'] for p in pages] == [False,True,True,False] and [p['releases'] for p in pages] == [0,0,1,2]):
+    raise SystemExit('网页申请、隐藏释放、返回重申请或收尾回执不完整')
+identity = None; states = []
+for stage in ('acquired','away','returned'):
+    windows = (d/f'{stage}-windows.txt').read_text(); pid = (d/f'{stage}-pid.txt').read_text().strip()
+    win, = [line.split()[-1] for line in windows.splitlines() if line.startswith('Focus window: ')]
+    matches = [line for line in windows.splitlines() if line.split()[2:4] == [pid,win]]
+    if not pid.isdecimal() or not win.isdecimal() or len(matches) != 1 or identity not in (None,(pid,win)):
+        raise SystemExit('三时点未绑定同一 Ladybird 前台窗口')
+    identity = (pid,win); active = owned_lock((d/f'{stage}-power.txt').read_text(),win)
+    print(stage,pid,'SCREEN windowLock_'+win,int(active)); states.append(active)
+if states != [True,False,True]: raise SystemExit('系统锁未达到 开→关→开；保留原表')
+PY
+)
+~~~
+
+无论专项成功与否，持机者只关闭本次探针标签，恢复项目页及焦点，核对本次转发已撤销，再按当前供电条件准入。失败时先保存现场。锁表缺行或窗口身份变化记为无法判定；完整表中无该窗活动锁则如实记 0。已有[模拟器原件与离线复核命令](emulator-functional-51.md#主机离线复核)：两包的最小化与切标签共四次，网页均释放并重新申请，但三时点系统锁均为 0。真机结果另记。
+
+### 普通包 Speedometer 五对
+
 ~~~bash
 speed normal-speed "$NORMAL" "$RUN/normal/identity.json"
 python3 scripts/final-performance.py replay --archive "$RUN/normal-speed" --final-hap "$NORMAL"
@@ -234,3 +331,7 @@ exit
 ~~~bash
 python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 ~~~
+
+## #54 新普通包出现后的复核（待测）
+
+收到实际签名 HAP 后再核实其绝对路径、SHA-256 和安装身份，在新会话、新目录分别做 **Ladybird 冷启动呈现 5 次**（逐次留新 PID 与呈现回执）和 **Go 镜像页暖进程导航 5 对**（新项目页、同条件配对、保全系统原六窗）。两项分别报告有效次数与缺失回执。现有普通包数字仅归属步骤 1 中 SHA-256 以 `8efa6cab` 开头的旧包；欢迎页到达、可信点击与可核验的首帧呈现分别记录。取得新包前保留原哈希和路径，新包两项均留空。
