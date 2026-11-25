@@ -1,0 +1,151 @@
+normal
+8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92
+libLadybird.so 82a04c6b5eea8f4cff704207b95a1216b39e002b8d433c0915d02b45d9807da4 f4a0014b92bdd739234b2ed80898d8bca5440f24
+libWebContent.so 3e0baa52e979326ac7399b9316d87fb9a5f973cf3c353c0e54b9167abb1cd4dc 73ff583e282b935a2ab77f340b4eba9d49c21041
+liblagom-web.so 4690763f0707661c0fc1d150559eae437f4fb89f5a0d63e565792876c975234e 4ebf8f2c63745e226a5899f687d9d4a6a3906c3d
+liblagom-webview.so 1ae8c212262c5132b6c2d978bafea40ab7ca4d081e95668077e6c80c2356bc56 f45eb071fcde285588550295d3f14073a6ca1234
+liblagom-wakelock.so fdc6c4427eae335add6d0e7b72f614cf0391da8180c11b9b0cfa7c9cfa414fc9 7471948c1e111c61b8a810a763539313b32a0728
+libqohos.so f060d924333498d1b520fdc0972eb1cf54f832f80893fa9b2ef0eb57b07a7e74 ced2fac51f4b99419a85be38055ce4dac5ff53ee
+libQt6Gui.so 4b81ce60d29368d14a4886c993e87b623aab4e3d428e5568223ffb8feb364b6f 61b2523793eb9d566ab76e74c10c2829ddfdde2a
+liblagom-web.so.debug Build ID 4ebf8f2c63745e226a5899f687d9d4a6a3906c3d
+0000000003981be0 t Web::HTML::WakeLock::request(Web::Bindings::WakeLockType, GC::Ref<JS::PromiseCapability>)
+ 3981be0: d10303ff     	sub	sp, sp, #192
+ 3981be4: a9067bfd     	stp	x29, x30, [sp, #96]
+libLadybird.so.debug Build ID f4a0014b92bdd739234b2ed80898d8bca5440f24
+liblagom-wakelock.so.debug Build ID 7471948c1e111c61b8a810a763539313b32a0728
+libWebContent
+0000000000148600 T WebContent::PageClient::page_did_change_screen_wake_lock_state(Web::ScreenWakeLockState)
+liblagom-webview
+000000000037ea64 T WebView::ViewImplementation::update_screen_wake_lock()
+00000000003dc42c T WebView::WebContentPage::did_change_screen_wake_lock_state(Web::ScreenWakeLockState)
+libLadybird
+00000000003e72c0 T Ladybird::HubConnection::view_screen_wake_lock_state_changed(unsigned long, Web::ScreenWakeLockState)
+000000000048e168 T Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)
+                 U WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)
+0x0000000000000001 (NEEDED)       Shared library: [libQt6Gui.so]
+0x0000000000000001 (NEEDED)       Shared library: [liblagom-wakelock.so]
+liblagom-wakelock
+0000000000002c9c T WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)
+0x0000000000000001 (NEEDED)       Shared library: [libnative_window_manager.so]
+0x0000000000000001 (NEEDED)       Shared library: [libQt6Gui.so]
+  48e1bc:      	tbnz	w8, #0, 0x48e250 <Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)+0xe8>
+  48e1c0:      	movi	v0.2d, #0000000000000000
+  48e1c4:      	mov	x19, x0
+  48e1c8:      	ldr	x0, [x0, #320]
+  48e1cc:      	stp	q0, q0, [sp, #16]
+  48e1d0:      	bl	0x644fe0 <_ZNK7QWidget12windowHandleEv@plt>
+  48e1d4:      	add	x8, sp, #16
+  48e1d8:      	bl	0x647f20 <_ZN8WakeLock21DisplaySleepInhibitor17create_for_windowEP7QWindow@plt>
+  48e1dc:      	ldrb	w8, [sp, #40]
+  48e1e0:      	cmp	w8, #1
+  48e1e4:      	b.eq	0x48e250 <Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)+0xe8>
+  48e1e8:      	cbnz	w8, 0x48e278 <Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)+0x110>
+  48e1ec:      	add	x0, sp, #8
+0000000000005ae0  0000000600000402 R_AARCH64_JUMP_SLOT    0000000000000000 OH_WindowManager_GetWindowProperties + 0
+0000000000005ae8  0000000700000402 R_AARCH64_JUMP_SLOT    0000000000000000 OH_WindowManager_SetWindowKeepScreenOn + 0
+0000000000005b38  0000001200000402 R_AARCH64_JUMP_SLOT    0000000000000000 _ZNK7QWindow16resolveInterfaceEPKci@Qt_6 + 0
+0000000000374038 <_ZNK7QWindow16resolveInterfaceEPKci>:
+  374038: aa1f03e0     	mov	x0, xzr
+  37403c: d65f03c0     	ret
+    2ccc:      	cbz	x0, 0x2d58 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0xbc>
+    2ce0:      	cbnz	x8, 0x2e60 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x1c4>
+    2cf4:      	bl	0x4770 <_ZNK7QWindow16resolveInterfaceEPKci@plt>
+    2cf8:      	cbz	x0, 0x2d3c <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0xa0>
+    2d04:      	blr	x8
+    2d08:      	tbz	w1, #0, 0x2d3c <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0xa0>
+    2d3c:      	adrp	x8, 0x1000 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x9c>
+    2d40:      	add	x8, x8, #1423
+    2d70:      	str	x8, [x19]
+    2d7c:      	strb	w8, [x19, #24]
+    2d9c:      	bl	0x46c0 <OH_WindowManager_GetWindowProperties@plt>
+    2da0:      	cbz	w0, 0x2dd0 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x134>
+    2dd4:      	tbnz	w8, #0, 0x2e00 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x164>
+    2ddc:      	mov	w1, #1
+    2de0:      	bl	0x46d0 <OH_WindowManager_SetWindowKeepScreenOn@plt>
+    2de4:      	cbz	w0, 0x2e00 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x164>
+    44ec:      	mov	w1, wzr
+    44f4:      	bl	0x46d0 <OH_WindowManager_SetWindowKeepScreenOn@plt>
+    44fc:      	cbz	w0, 0x4564 <WakeLock::DisplaySleepInhibitor::~DisplaySleepInhibitor()+0x14c4>
+   1338 Could not acquire window wake lock
+   135b Could not read window wake lock state
+   1381 Missing screen wake lock window
+   13a1 Failed to release OHOS screen wake lock for window {}
+   158f Missing OHOS window ID
+
+gpu
+2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27
+libLadybird.so 7f8733cd8ba8d7a76fbca490a172d767a99b1ea7f9118081e2e8b335ff633e08 da4fd20ac65afff71e23c2b8edccabfef08f06c4
+libWebContent.so 1fe071a71214c5558298bde6b35e049e0a233162f5ad1852f41b986ba6a60da3 b629b76d7cbe41d53dc523db7e5981b38ad8f80c
+liblagom-web.so 75a812eaf852b7d484b9a62ba3b441b7dd3a0289b53cb81edde462986f68a302 0d0e965397977eaed85cc02c3269e930c134c473
+liblagom-webview.so 82e59fffbfdc76e7e8610a134631da7089c8cc6ce0963ae100b44142e826585a 9366d32f90dbd4b09e59ea620bccd28ef0ba7c7d
+liblagom-wakelock.so ef21430c560b83941fe91d075d140834ab615198c1f2f264a83c8b268d5c072c b563f39131b3e7c29a7fc87ec67e8144452a5f42
+libqohos.so f060d924333498d1b520fdc0972eb1cf54f832f80893fa9b2ef0eb57b07a7e74 ced2fac51f4b99419a85be38055ce4dac5ff53ee
+libQt6Gui.so 4b81ce60d29368d14a4886c993e87b623aab4e3d428e5568223ffb8feb364b6f 61b2523793eb9d566ab76e74c10c2829ddfdde2a
+liblagom-web.so.debug Build ID 0d0e965397977eaed85cc02c3269e930c134c473
+000000000398429c t Web::HTML::WakeLock::request(Web::Bindings::WakeLockType, GC::Ref<JS::PromiseCapability>)
+ 398429c: d10303ff     	sub	sp, sp, #192
+ 39842a0: a9067bfd     	stp	x29, x30, [sp, #96]
+libLadybird.so.debug Build ID da4fd20ac65afff71e23c2b8edccabfef08f06c4
+liblagom-wakelock.so.debug Build ID b563f39131b3e7c29a7fc87ec67e8144452a5f42
+libWebContent
+0000000000148600 T WebContent::PageClient::page_did_change_screen_wake_lock_state(Web::ScreenWakeLockState)
+liblagom-webview
+000000000037ea9c T WebView::ViewImplementation::update_screen_wake_lock()
+00000000003dc464 T WebView::WebContentPage::did_change_screen_wake_lock_state(Web::ScreenWakeLockState)
+libLadybird
+00000000003e967c T Ladybird::HubConnection::view_screen_wake_lock_state_changed(unsigned long, Web::ScreenWakeLockState)
+0000000000490524 T Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)
+                 U WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)
+0x0000000000000001 (NEEDED)       Shared library: [libQt6Gui.so]
+0x0000000000000001 (NEEDED)       Shared library: [liblagom-wakelock.so]
+liblagom-wakelock
+0000000000002c9c T WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)
+0x0000000000000001 (NEEDED)       Shared library: [libnative_window_manager.so]
+0x0000000000000001 (NEEDED)       Shared library: [libQt6Gui.so]
+  490578:      	tbnz	w8, #0, 0x49060c <Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)+0xe8>
+  49057c:      	movi	v0.2d, #0000000000000000
+  490580:      	mov	x19, x0
+  490584:      	ldr	x0, [x0, #320]
+  490588:      	stp	q0, q0, [sp, #16]
+  49058c:      	bl	0x64d180 <_ZNK7QWidget12windowHandleEv@plt>
+  490590:      	add	x8, sp, #16
+  490594:      	bl	0x64ffb0 <_ZN8WakeLock21DisplaySleepInhibitor17create_for_windowEP7QWindow@plt>
+  490598:      	ldrb	w8, [sp, #40]
+  49059c:      	cmp	w8, #1
+  4905a0:      	b.eq	0x49060c <Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)+0xe8>
+  4905a4:      	cbnz	w8, 0x490634 <Ladybird::Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState)+0x110>
+  4905a8:      	add	x0, sp, #8
+0000000000005ae0  0000000600000402 R_AARCH64_JUMP_SLOT    0000000000000000 OH_WindowManager_GetWindowProperties + 0
+0000000000005ae8  0000000700000402 R_AARCH64_JUMP_SLOT    0000000000000000 OH_WindowManager_SetWindowKeepScreenOn + 0
+0000000000005b38  0000001200000402 R_AARCH64_JUMP_SLOT    0000000000000000 _ZNK7QWindow16resolveInterfaceEPKci@Qt_6 + 0
+0000000000374038 <_ZNK7QWindow16resolveInterfaceEPKci>:
+  374038: aa1f03e0     	mov	x0, xzr
+  37403c: d65f03c0     	ret
+    2ccc:      	cbz	x0, 0x2d58 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0xbc>
+    2ce0:      	cbnz	x8, 0x2e60 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x1c4>
+    2cf4:      	bl	0x4770 <_ZNK7QWindow16resolveInterfaceEPKci@plt>
+    2cf8:      	cbz	x0, 0x2d3c <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0xa0>
+    2d04:      	blr	x8
+    2d08:      	tbz	w1, #0, 0x2d3c <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0xa0>
+    2d3c:      	adrp	x8, 0x1000 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x9c>
+    2d40:      	add	x8, x8, #1423
+    2d70:      	str	x8, [x19]
+    2d7c:      	strb	w8, [x19, #24]
+    2d9c:      	bl	0x46c0 <OH_WindowManager_GetWindowProperties@plt>
+    2da0:      	cbz	w0, 0x2dd0 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x134>
+    2dd4:      	tbnz	w8, #0, 0x2e00 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x164>
+    2ddc:      	mov	w1, #1
+    2de0:      	bl	0x46d0 <OH_WindowManager_SetWindowKeepScreenOn@plt>
+    2de4:      	cbz	w0, 0x2e00 <WakeLock::DisplaySleepInhibitor::create_for_window(QWindow*)+0x164>
+    44ec:      	mov	w1, wzr
+    44f4:      	bl	0x46d0 <OH_WindowManager_SetWindowKeepScreenOn@plt>
+    44fc:      	cbz	w0, 0x4564 <WakeLock::DisplaySleepInhibitor::~DisplaySleepInhibitor()+0x14c4>
+   1338 Could not acquire window wake lock
+   135b Could not read window wake lock state
+   1381 Missing screen wake lock window
+   13a1 Failed to release OHOS screen wake lock for window {}
+   158f Missing OHOS window ID
+
+SDK link stub /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native/sysroot/usr/lib/aarch64-linux-ohos/libnative_window_manager.so
+0000000000002c50 T OH_WindowManager_GetWindowProperties
+0000000000002c50 T OH_WindowManager_SetWindowKeepScreenOn
