@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>0051 回切重绘</title>
+<style>html,body{margin:0}body{height:240vh;overflow-anchor:none}main{position:fixed;inset:0;display:grid;grid-template-columns:1fr 1fr}i{background:#28a078}b{background:#b44870}.resumed i{background:#5050c8}.resumed b{background:#c89030}</style>
+<main><i></i><b></b></main>
+<script>
+const keys = {ready:'READY_TOKEN', returned:'RETURN_TOKEN'};
+const doc = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+const visibility = [document.visibilityState];
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+async function report(stage) {
+    await frame(); await frame();
+    await fetch('/results/' + keys[stage], {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({runId:keys[stage], doc, stage, secure:isSecureContext, visibility:[...visibility], scrollY})});
+}
+document.addEventListener('visibilitychange', () => {
+    visibility.push(document.visibilityState);
+    if (visibility.includes('hidden') && document.visibilityState === 'visible') {
+        document.body.classList.add('resumed');
+        report('returned');
+    }
+});
+window.addEventListener('load', () => { scrollTo(0, 120); report('ready'); });
+</script>
