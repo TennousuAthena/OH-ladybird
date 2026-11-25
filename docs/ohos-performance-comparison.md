@@ -61,7 +61,7 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
 ## JetStream、MotionMark 与 JIT 的补测记录
 
-0047 普通包首次运行 JetStream 2.2 时，截图在本轮 URL 下显示 “This tab crashed”，网页没有回传成绩。页内初始化时序已修正，采集器增加同一 WebContent 的退出证据归档；原轮的故障信号与调用栈仍未知。原始截图位于 build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/early-inspection.jpeg。详见 [JetStream 诊断](jetstream-0047-diagnosis.md)。
+0047 普通包首次运行 JetStream 2.2 时，截图在本轮 URL 下显示 “This tab crashed”，网页没有回传成绩。原轮截图位于 `build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/early-inspection.jpeg`。后续冻结 Release 主机单独运行 `bomb-workers`，记录了进入、返回和完成。在平板模拟器上，同项进入后，WebContent PID 7353 的多个线程在 `AK/Rust/src/region.rs:45` 因地址空间映射失败而中止。OHOS 修复候选将每个 JS 解析工作区的一次性初始预留由 16 GiB 降为 32 MiB，并保留按需扩展和原总上限。单项退出原因取自诊断包，0047 真机原轮缺少同等详细的断言。正式五对成绩仍待最终包。原始主机阶段与模拟器 HiLog 保存在 `build/jetstream-0047-diagnosis/supervision14-3OKXVI/`。[JetStream 诊断](jetstream-0047-diagnosis.md)
 
 0047 使用解释器。验签回执表明该 debug profile 的 allowed-acls 为空，因而也没有自带 LibJS 所需的 `ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY`。签名授权和网页进程实际启用情况需分别核对。精简记录在 `build/accept-closeout-11/0047-jit-signing.json`。后续候选 9c1009cd 查询的是旧权限名，仅证明其无授权回退和网页执行行为。
 
