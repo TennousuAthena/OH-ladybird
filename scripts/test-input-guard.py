@@ -20,6 +20,22 @@ def click(ledger):
 
 
 class InputGuardTests(unittest.TestCase):
+    def test_home_and_volume_keys_match_only_the_registered_key(self):
+        for code, other in [('1','22'), ('22','1')]:
+            ledger=Ledger()
+            ledger.begin(['uitest','uiInput','keyEvent',code],None,90)
+            tag='C03100/uitest/UiTestKit_Server'
+            with self.assertRaisesRegex(InterruptedError,'未知键码'):
+                ledger.event(100,'123','123',tag,'Inject keyEvent down, keycode:'+other)
+            for stamp,phase,serial in [(100,'down',30),(160,'up',31)]:
+                ledger.event(stamp,'123','123',tag,f'Inject keyEvent {phase}, keycode:{code}')
+                ledger.event(stamp,'986','2','C02805/multimodalinput/InputDeviceManager',
+                             f'[K:{phase[0].upper()}:{serial}|1]Find keyboard device')
+            pulse(ledger,100); ledger.end(180); pulse(ledger,1100)
+            self.assertEqual(ledger.settle(2600)[0]['args'],['keyEvent',code])
+        with self.assertRaises(InterruptedError):
+            Ledger().begin(['uitest','uiInput','keyEvent','2'],None,90)
+
     def test_four_swipes_only_settle_after_last(self):
         ledger=Ledger()
         for index in range(4):

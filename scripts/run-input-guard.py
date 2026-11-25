@@ -11,20 +11,12 @@ import tempfile
 import threading
 import time
 
-from input_guard import Ledger, require
+from input_guard import Ledger, STREAM_TIMEOUT, require
 
 
 def run(args):
     args.output.mkdir(parents=True, exist_ok=False)
     prefix = [args.hdc, '-t', args.device, 'shell']
-    for attempt in range(3):
-        before = time.monotonic_ns()//1000000
-        epoch = int(subprocess.check_output([*prefix,'date','+%s%3N'],text=True,timeout=5).strip())
-        after = time.monotonic_ns()//1000000
-        if after-before<=250:
-            break
-    require(after-before<=250,'设备时钟校准往返过长')
-    low,high = epoch-after,epoch-before+1
     ledger = Ledger()
     lock = threading.Condition()
     failures = []
@@ -34,25 +26,48 @@ def run(args):
     journal = (args.output/'events.jsonl').open('x',buffering=1)
     def save(kind, **fields):
         print(json.dumps(dict(kind=kind,hostNs=time.monotonic_ns(),**fields),ensure_ascii=False),file=journal)
-    save('clock',device=args.device,before=before,after=after,epoch=epoch)
+    try:
+        for attempt in range(3):
+            before = time.monotonic_ns()//1000000
+            raw = subprocess.check_output([*prefix,'date','+%s.%N'],text=True,timeout=5).strip()
+            after = time.monotonic_ns()//1000000
+            save('clock-sample',before=before,after=after,raw=raw)
+            match = re.fullmatch(r'([0-9]{10})[.]([0-9]{9})',raw)
+            require(match,'设备 date 未返回秒和九位小数')
+            fraction = int(match[2])//1000000
+            if after-before<=250 and fraction:
+                break
+            if attempt < 2:
+                time.sleep(.05)
+        require(after-before<=250,'设备时钟校准往返过长')
+        require(fraction,'设备时钟样本无法证实毫秒精度')
+        epoch = int(match[1])*1000+fraction
+        low,high = epoch-after,epoch-before+1
+        save('clock',device=args.device,before=before,after=after,epoch=epoch,low=low,high=high)
+    except BaseException as error:
+        save('aborted',reason=str(error) or type(error).__name__); journal.close(); raise
     def fail(reason):
         if not failures:
-            failures.append(str(reason)); save('aborted',reason=str(reason))
+            failures.append(str(reason)); save('aborted',reason=str(reason),watermark=watermark,
+                                             silenceMs=round((time.monotonic()-last_packet)*1000),armed=armed)
         lock.notify_all()
     tags = 'PowerSvc,UiTestKit_Server,InputKeyFlow,InputDeviceManager,PowerLock,LOGLIMIT'
     save('log-scope', tags=tags)
     feed = subprocess.Popen([*prefix,'hilog','-v','epoch','-T',tags],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='strict')
+    closing = threading.Event()
     def monitor():
         nonlocal watermark,last_packet
         try:
             for line in feed.stdout:
                 with lock:
-                    match = re.fullmatch(r'(\d+)\.(\d{3})\s+(\d+)\s+(\d+)\s+\w\s+([^:]+): (.*)',line.rstrip('\n'))
+                    match = re.fullmatch(r'(\d+)\.(\d{3})\s+(\d+)\s+(\d+)\s+\w\s+(\S+): (.*)',line.rstrip('\n'))
                     if not match:
                         require(not armed,'日志行格式无法核实'); continue
                     stamp = int(match[1])*1000+int(match[2])
                     if stamp < epoch and not armed:
                         continue
+                    upper = time.monotonic_ns()//1000000+high+10
+                    require(stamp <= upper, f'日志时间超前 stamp={stamp} upper={upper}')
                     if armed:
                         require(stamp>=epoch,'日志时钟倒退或迟到旧记录')
                         if re.search(r'(?i)LOGLIMIT|(?:dropped|skipped|lost)\s+\d+\s+(?:lines|logs)|\d+\s+(?:lines|logs)\s+(?:dropped|lost)',line):
@@ -61,7 +76,7 @@ def run(args):
                             save('system',line=line.rstrip()); ledger.event(stamp,*match.groups()[2:])
                         ledger.check_first_pulses(stamp)
                     watermark=max(watermark,stamp); last_packet=time.monotonic(); lock.notify_all()
-            if armed:
+            if not closing.is_set():
                 raise InterruptedError('实时系统日志已断流')
         except Exception as error:
             with lock: fail(error)
@@ -69,19 +84,32 @@ def run(args):
     def healthy():
         require(not failures, failures[0] if failures else '')
         now = time.monotonic_ns()//1000000
-        require(time.monotonic()-last_packet<1 and now+low-watermark<1000 and watermark<=now+high+10, '系统日志停滞或时钟失配')
+        require(time.monotonic()-last_packet < STREAM_TIMEOUT, '实时日志长期无新记录')
+        if armed:
+            require(now+low-watermark < STREAM_TIMEOUT*1000, f'日志时间长期滞后 watermark={watermark} lower={now+low}')
         return now
+    def wait_for_evidence(predicate, reason):
+        deadline = time.monotonic() + STREAM_TIMEOUT
+        while not predicate():
+            healthy()
+            require(time.monotonic() < deadline, reason)
+            lock.wait(.05)
+        return healthy()
     class Client(socketserver.StreamRequestHandler):
         def handle(self):
             with lock:
                 try:
                     packet=json.loads(self.rfile.readline(4096))
                     if packet['action']=='restore-status' and packet['device']==args.device:
-                        self.wfile.write((json.dumps(dict(ok=True,aborted=bool(failures)))+'\n').encode()); return
+                        self.wfile.write((json.dumps(dict(ok=True,aborted=bool(failures),reason=next(iter(failures),None)))+'\n').encode()); return
                     now=healthy()
                     require(packet['device']==args.device,'设备不匹配'); action=packet['action']; save('command',packet=packet)
                     reply=dict(ok=True)
                     if action=='begin':
+                        if now+low-watermark >= 1000:
+                            require(not ledger.pending, '连续输入期间缺少近期日志证据')
+                            now = wait_for_evidence(lambda: watermark >= now+high and time.monotonic_ns()//1000000+low-watermark < 1000,
+                                                    '输入前未取得近期设备日志')
                         ledger.begin(packet['command'],packet['target'],now+low)
                     elif action=='end':
                         ledger.end(now+high)
@@ -89,14 +117,14 @@ def run(args):
                             require(ledger.pending[-1]['args'][0]=='swipe','只允许滑动推迟结算')
                     elif action=='checkpoint':
                         require(not ledger.pending, '有未结算输入')
-                        while watermark < now+high:
-                            healthy(); lock.wait(.05)
+                        wait_for_evidence(lambda: watermark >= now+high, '检查点未收到越过边界的日志')
+                    elif action=='failed':
+                        raise InterruptedError(packet.get('reason') or '项目输入失败')
                     elif action!='settle':
                         raise InterruptedError('项目输入失败或协议错误')
                     if action=='settle' or (action=='end' and not packet['defer'] and not packet.get('sampling')):
-                        deadline=time.monotonic()+6
-                        while not all(len(row['pulses'])==2 and watermark>=max(row['end'],row['pulses'][-1][2])+1500 for row in ledger.pending):
-                            healthy(); require(time.monotonic()<deadline,'迟发活动或日志稳定期缺失'); lock.wait(.05)
+                        wait_for_evidence(lambda: all(len(row['pulses'])==2 and watermark>=max(row['end'],row['pulses'][-1][2])+1500
+                                                      for row in ledger.pending), '迟发活动或日志稳定期缺失')
                         rows=ledger.settle(watermark)
                         save('settled',inputs=rows,watermark=watermark)
                         reply['pulses']=[p[2] for p in rows[-1]['pulses']]
@@ -108,7 +136,9 @@ def run(args):
             path=tmp+'/guard.sock'
             with socketserver.UnixStreamServer(path,Client) as server:
                 with lock:
-                    require(lock.wait_for(lambda: watermark>=epoch or failures,timeout=10),'实时日志未就绪'); healthy(); armed=True
+                    wait_for_evidence(lambda: watermark>=epoch and time.monotonic_ns()//1000000+low-watermark < 1000, '实时日志未就绪')
+                    armed=True
+                    save('armed',watermark=watermark)
                 worker=threading.Thread(target=server.serve_forever,daemon=True); worker.start()
                 try:
                     child=subprocess.Popen(args.command,env=dict(os.environ,OH_LADYBIRD_INPUT_GUARD=path),start_new_session=True)
@@ -118,17 +148,22 @@ def run(args):
                             time.sleep(.05)
                         with lock:
                             finish=time.monotonic_ns()//1000000+high
-                            while watermark<finish:
-                                healthy(); lock.wait(.05)
-                            healthy(); require(not ledger.pending,'结束时仍有未结算输入')
+                            wait_for_evidence(lambda: watermark>=finish, '结束时未收到越过边界的日志')
+                            require(not ledger.pending,'结束时仍有未结算输入')
+                            save('finished',watermark=watermark,returncode=child.returncode)
                         return child.returncode
-                    finally:
+                    except BaseException as error:
+                        with lock: fail(str(error) or type(error).__name__)
                         if child.poll() is None:
-                            with lock: fail('测量中断，等待回执恢复')
                             child.send_signal(signal.SIGINT)
                             child.wait()
+                        raise
                 finally: server.shutdown()
+    except BaseException as error:
+        with lock: fail(str(error) or type(error).__name__)
+        raise
     finally:
+        closing.set()
         with lock: armed=False
         feed.terminate(); feed.wait(timeout=5); thread.join(timeout=2); journal.close()
 

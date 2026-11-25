@@ -5,6 +5,9 @@ import re
 import socket
 
 
+STREAM_TIMEOUT = 90
+
+
 def require(ok, message):
     if not ok:
         raise InterruptedError(message)
@@ -13,7 +16,7 @@ def require(ok, message):
 def request(action, **fields):
     address = os.environ['OH_LADYBIRD_INPUT_GUARD']
     with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(12)
+        client.settimeout(STREAM_TIMEOUT + 10)
         client.connect(address)
         client.sendall((json.dumps(dict(action=action, **fields))+'\n').encode())
         reply = json.loads(client.makefile('rb').readline(4096))
@@ -51,8 +54,11 @@ def guarded_input(dispatch, device, command, *, target=None, defer=False, power=
             require(before[1]==immediate[1]==settled[1] and before[0]<immediate[0]<settled[0] and
                     abs((settled[0]-immediate[0])-(second-first))<=4,'Last Refresh 与两次发布不符')
             request('checkpoint', device=device)
-    except BaseException:
-        request('failed', device=device)
+    except BaseException as error:
+        try:
+            request('failed', device=device, reason=str(error) or type(error).__name__)
+        except InterruptedError:
+            pass
         raise
     return result
 
@@ -68,7 +74,7 @@ class Ledger:
         args = command[2:]
         click = len(args)==3 and args[0]=='click' and all(v.isdecimal() for v in args[1:])
         swipe = args == ['swipe','1600','1640','1600','600','900']
-        key = args == ['keyEvent','22']
+        key = args in (['keyEvent','22'], ['keyEvent','1'])
         require(key or ((click or swipe) and str(target).isdecimal() and int(target)>0), '未支持的输入或缺少目标 PID')
         require(not self.pending or (swipe and all(row['args'][0]=='swipe' for row in self.pending)), '前一输入尚未稳定')
         self.active = dict(args=args, target=str(target), start=now, inject=[], delivery=[], pulses=[])
@@ -103,7 +109,7 @@ class Ledger:
         args = row['args']
         if injected:
             if args[0]=='keyEvent':
-                match = re.search(r'Inject keyEvent (down|up), keycode:22$',msg)
+                match = re.search(r'Inject keyEvent (down|up), keycode:' + args[1] + '$',msg)
                 require(match,'未知键码'); phase = match[1]; coords = []
             else:
                 match = re.search(r'Add touchItem, finger:0, pressed:([01]), location:(\d+), (\d+)$',msg)

@@ -17,8 +17,14 @@ def emit(tag, message):
 
 def fake():
     if 'date' in sys.argv:
-        print(time.time_ns()//1000000); return
+        seconds,nanos=divmod(time.time_ns(),10**9)
+        print(f'{seconds}.{0 if os.environ["MODE"]=="zero" else nanos:09d}'); return
     folder=Path(os.environ['TEST_DIR']); sent=False; delayed=False
+    mode=os.environ['MODE']
+    if mode=='sparse':
+        print(f'{time.time()-42:.3f} 1842 3118 I C02900/powermgr/PowerLock: old',flush=True)
+        time.sleep(17.8)
+    last=0
     while True:
         now=time.time()
         if (folder/'click').exists() and not sent:
@@ -33,7 +39,11 @@ def fake():
         if (folder/'foreign').exists():
             emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1'); return
         if (folder/'loss').exists(): return
-        emit('C02900/powermgr/PowerLock','heartbeat'); time.sleep(.001)
+        if (folder/'future').exists():
+            print(f'{now+5:.3f} 1842 3118 I C02900/powermgr/PowerLock: future',flush=True); return
+        if mode!='sparse' or now-last>=1.8:
+            emit('C02900/powermgr/PowerLock','heartbeat'); last=now
+        time.sleep(.001)
 
 
 def child():
@@ -41,9 +51,10 @@ def child():
     folder=Path(os.environ['TEST_DIR'])
     try:
         mode=os.environ['MODE']
-        if mode in ('foreign','loss'):
+        if mode in ('foreign','loss','future'):
             (folder/mode).touch(); time.sleep(15)
         else:
+            if mode=='sparse': time.sleep(1.25)
             def dispatch():
                 (folder/'click').touch(); time.sleep(.16)
             refresh=iter((100,500,1500))
@@ -58,13 +69,34 @@ def child():
 class SupervisorTests(unittest.TestCase):
     def exercise(self,mode):
         with tempfile.TemporaryDirectory() as tmp:
-            folder=Path(tmp); hdc=folder/'hdc'; hdc.write_text('#!'+sys.executable+'\nimport sys,time\nif "date" in sys.argv: print(time.time_ns()//1000000); sys.exit(0)\nimport runpy\nrunpy.run_path('+repr(str(Path(__file__).resolve()))+',run_name="fake_hdc")'); hdc.chmod(0o700)
-            result=subprocess.run([sys.executable,HERE/'run-input-guard.py','--hdc',hdc,'--device','mock','--output',folder/'log','--',sys.executable,__file__,'child'],env=dict(os.environ,TEST_DIR=tmp,MODE=mode),capture_output=True,text=True,timeout=15)
-            self.assertEqual(result.returncode==0,mode=='ok',result.stderr)
-            self.assertEqual((folder/'ready').exists(),mode=='ok'); self.assertEqual(json.loads((folder/'recovered').read_text())['aborted'],mode!='ok')
+            folder=Path(tmp); hdc=folder/'hdc'
+            hdc.write_text(chr(10).join(['#!'+sys.executable,'import runpy',
+                           'runpy.run_path('+repr(str(Path(__file__).resolve()))+',run_name="fake_hdc")']))
+            hdc.chmod(0o700)
+            result=subprocess.run([sys.executable,HERE/'run-input-guard.py','--hdc',hdc,'--device','mock','--output',folder/'log','--',sys.executable,__file__,'child'],env=dict(os.environ,TEST_DIR=tmp,MODE=mode),capture_output=True,text=True,timeout=40)
+            success = mode in ('ok','sparse')
+            self.assertEqual(result.returncode==0,success,result.stderr)
+            events=[json.loads(line) for line in (folder/'log/events.jsonl').read_text().splitlines()]
+            reasons=[row['reason'] for row in events if row['kind']=='aborted']
+            if success:
+                self.assertEqual(reasons,[])
+            else:
+                self.assertEqual(len(reasons),1)
+                self.assertIn({'zero':'毫秒精度','foreign':'USER_ACTIVITY','loss':'已断流','future':'日志时间超前'}[mode],reasons[0])
+                self.assertIn(reasons[0],result.stderr)
+            self.assertEqual((folder/'ready').exists(),success)
+            if mode=='zero':
+                self.assertFalse((folder/'recovered').exists())
+                self.assertEqual(sum(row['kind']=='clock-sample' for row in events),3)
+            else:
+                status=json.loads((folder/'recovered').read_text())
+                self.assertEqual(status,dict(ok=True,aborted=not success,reason=None if success else reasons[0]))
     def test_registered_click(self): self.exercise('ok')
     def test_unknown_activity_restores(self): self.exercise('foreign')
     def test_lost_stream_restores(self): self.exercise('loss')
+    def test_sparse_stream(self): self.exercise('sparse')
+    def test_future_timestamp(self): self.exercise('future')
+    def test_zero_milliseconds(self): self.exercise('zero')
 
 
 if __name__=='fake_hdc': fake()
