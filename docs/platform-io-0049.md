@@ -7,7 +7,7 @@
 | 剪贴板 | 进程内 Hub 经 UI IPC 到 Qt Application 的 clipboard_text、set_clipboard_text 和 MIME 接口。QClipboard 经 OHOS QPA 和 UDMF 访问 OH_Pasteboard_GetData / SetData。沿用现有桥接。 |
 | 文件选择 | Tab 的文件回调打开 QFileDialog，OHOS helper 通过 DocumentViewPicker.select 取得 URI，QtCore 用 OH_FileUri_GetPathFromUri 转换。只把绝对本地 URL 交给 create_selected_file。取消和无法映射的选择都返回空列表。 |
 | 自动下载 | 网页附件和 Download Linked File 使用 LibWebView 默认路径。首次下载时创建应用 filesDir 下的 Downloads，权限 0700。继续使用上游文件名清洗、独占临时文件和编号冲突处理。 |
-| 链接另存为 | 上下文菜单 Save Link As… 经 Hub、QFileDialog 和 DocumentViewPicker.save。用户取消时 Hub 拒绝路径 promise。若授权只覆盖所选文件且同目录创建临时文件被系统拒绝，下载暂存到应用临时目录，完成时锁定并写入所选的空普通文件。此回退拒绝符号链接和非空文件；请选择新文件名。正常同目录分支沿用上游原子移动策略。 |
+| 链接另存为 | 上下文菜单 Save Link As… 经 Hub、QFileDialog 和 DocumentViewPicker.save。取消时 Hub 拒绝路径 promise。冻结 0049 的同目录 rename 在模拟器上收到 EACCES；0057 改用应用私有暂存和所选文件描述符提交，拒绝覆盖非空文件。详见本文末的 #54 回归。 |
 | 权限 | 进程内 Hub 的麦克风授权器和 PermissionManager 的有效默认值查询 OH_AT_CheckSelfPermission；应用无权时，普通、私密会话及已有站点允许都受系统拒绝约束。没有定位提供器时，上游返回定位错误码 1。当前视频采集接口可以返回 NotSupportedError；音频设备为空可以先返回 NotFoundError。验收分别记录权限查询和媒体调用结果。 |
 
 ## 主机验证
@@ -59,3 +59,19 @@ python3 scripts/check-platform-io-0049.py --device "$EMULATOR_ID" --isolated --o
 ## 集成证据
 
 在独立目录重放 0046、0046b、0047、0048、0049 所在的完整 Ladybird 补丁栈。按 ARM64 OHOS API 26 编译 LibWebView 的 Application、FileDownloader、PermissionManager 以及 UI/Qt 的 Application 和 Tab。用这些 LibWebView 对象重新链接目标库，ELF 的 NEEDED 包含 libability_access_control.so，导入 OH_AT_CheckSelfPermission。主机 offscreen 测试通过。桩 HDC 验证了显式隔离前置条件、页面与附件服务、结构化回执、重名下载核对和转发回收。上述记录未包含目标设备 UI 回执。移动端 Qt 0005 和刷新率补丁（原 0050，最终编号 0006）须随统一构建重新生成并打包 libqohos.so。
+
+## #54 系统选择器另存为回归
+
+**定位。** 冻结 Qt 025bdad 的 qohoswindowmanager.cpp:171 显式传 autoCreateEmptyFile=false。旧普通/GPU 的 save2/download-hilog.txt 第 7 行都记录该参数，回调收到 file://docs/ URI。API 26 SDK 的 @ohos.file.picker.d.ts:617 声明默认 true 会预建空文件，false 返回 URI。官方说明 false 额外授予所选 URI 临时创建、删除权限；其它目录项仍需各自的授权。[OpenHarmony 保存用户文件](https://github.com/openharmony/docs/blob/master/en/application-dev/file-management/save-user-file.md)
+
+在主机只读解析 7.0.0.107 的 pc_all_arm/system.img，/system/lib64/module/file/libpicker.z.so（SHA-256 e378c81bc4df31abf764d392680fd14bea4b9828d86a42545ffbfbf30f928385）的 parseDocumentPickerSaveOption 先设 true，随后以调用方显式传入的值覆盖，再将整个 config 传给 modalPicker。镜像代码与 Qt 日志吻合。此处没有追踪返回 URI 之前由哪个服务创建了目标 inode。
+
+Avicenna 的 build/emulator-functional-54/save3 原件给出了实际失败分支：all.jpeg 的完整错误是 rename: Permission denied (errno=13)；stat-pending.txt 同时列出 1 字节的同目录 .download 和 0 字节的所选目标；stat-final.txt 和 public.bin 对应最终空文件。open-native.txt 中当轮 RequestServer 对同一应用路径单独 O_WRONLY、O_RDONLY 均取得 fd 35，close 均返回 0。该探测没有调用 write、fsync 或 unlink。旧 0049 仅在创建同目录暂存被拒时才切换到私有目录；此次暂存已成功创建，完成时走到了 FileSystem::move_file 的 rename，EACCES 未触发它的 EXDEV 回退。
+
+**修复。** 0057 将显式选择路径直接传入另存为流程，即使选择时路径尚不存在也保留选择语义。按系统的 OH_AbilityRuntime_ApplicationContextGetTempDir 在应用私有目录独占创建暂存，网络下载完成后才打开授权目标。目标存在时用无 O_TRUNC、无 O_CREAT 的描述符；目标缺失时用 O_CREAT|O_EXCL 创建。只接纳单链接的空普通文件，拒绝非空文件、符号链接及目录，检查排他锁后 read/write 循环复制并 fsync。自动下载沿用原来的编号冲突策略。
+
+私有暂存先只读打开并移除目录项，然后才打开公共目标。私有清理失败会先行返回。复制错误经原写描述符回退到空。只有本次 O_EXCL 创建的目标才进入删除分支。首次 fstat 失败时，OHOS 通过 fstatat(fd, "", AT_EMPTY_PATH) 独立取身份，再以 lstat 复核设备号和 inode。既有空文件保留原 inode，既有非空文件在写入前即被拒绝。
+
+写入前另取 O_PATH 身份描述符（Mac 主机测试用 O_EVTONLY），核实同一 inode 并持有至写端 close 结束。写端晚报错时，新建目标复核身份后删除，原空文件重新打开、加锁并核对身份和链接数后才清零和 fsync。原写描述符只关闭一次。最后释放的身份描述符没有承担写入。若系统拒绝两条取身份路径或拒绝删除，返回错误并保留无法安全删除的项。lstat 与 unlink 之间没有原子条件删除接口，保留身份描述符可防 inode 重用，但跨进程并发换名仍有竞态，flock 也无法约束绕过锁的写入方。
+
+**离线验证。** 在仓库根以普通用户执行 `python3 scripts/test-picker-save-54.py`。测试从产品补丁提取同一实现并实际编译，覆盖新文件、多次缓冲复制、只读目录里已有的可写空文件、已有数据/软硬链接保护、锁冲突、只读文件和不可创建目录。限制文件大小模拟写入 70000 字节后失败，分别核对新目标清除、原空文件 inode 和内容保持；写入中换名也核对替入文件内容。204800 字节载荷 SHA-256 为 8c6627e25bfbdef2bba5abc03123ea8e9b60d892f7f180a8b9b5079fb3233c54。按冻结双构建的 native/compile_commands.json，各自交叉编译 FileDownloader.cpp、ViewImplementation.cpp 都成功。候选 HAP 经真实选择器保存、回读相同 payload 和检查清理，仍须由持机者独立验证。 注入首次 fstat 错误、实际关闭写 fd 后返回 EIO，并在关闭与回滚之间替换目录项。分别核对新建失败无残件、原空 inode 保留、替入文件的 11 字节完整。系统参数实际调用见 `build/emulator-functional-54/save3/hilog.txt:7`；旧包 `save4/both-pending.txt` 另记录同一文件系统的两个不同 inode。

@@ -1,0 +1,227 @@
+diff --git a/Libraries/LibWebView/FileDownloader.cpp b/Libraries/LibWebView/FileDownloader.cpp
+--- a/Libraries/LibWebView/FileDownloader.cpp
++++ b/Libraries/LibWebView/FileDownloader.cpp
+@@ -31,8 +31,7 @@
+ #include <LibWebView/RequestServerManager.h>
+ #ifdef AK_OS_OHOS
+ #    include <LibCore/StandardPaths.h>
+-#    include <sys/file.h>
+-#    include <unistd.h>
++#    include <LibWebView/OhosPickerDownload.h>
+ #endif
+ 
+ #if defined(AK_OS_MACOS)
+@@ -971,13 +970,14 @@
+     notify_download_added(download);
+ 
+     auto temporary_destination = temporary_destination_for(download.destination, download_id);
+-    auto file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew);
++    mode_t permissions = 0644;
+ #ifdef AK_OS_OHOS
+-    if (file_or_error.is_error() && file_or_error.error().is_errno() && (file_or_error.error().code() == EACCES || file_or_error.error().code() == EPERM) && may_replace_destination == MayReplaceDestination::Yes) {
++    if (may_replace_destination == MayReplaceDestination::Yes) {
+         temporary_destination = LexicalPath::join(Core::StandardPaths::tempfile_directory(), temporary_destination.basename());
+-        file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew, 0600);
++        permissions = 0600;
+     }
+ #endif
++    auto file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew, permissions);
+     if (file_or_error.is_error()) {
+         fail_download(download_id, MUST(String::formatted("Unable to save downloaded file: {}", file_or_error.error())));
+         return download_id;
+@@ -1167,27 +1167,12 @@
+ static ErrorOr<void> move_to_destination(FileDownloader::Download& download, LexicalPath const& temporary_destination, bool may_replace_destination)
+ {
+ #ifdef AK_OS_OHOS
+-    if (may_replace_destination && download.destination.dirname() != temporary_destination.dirname()) {
++    if (may_replace_destination) {
+         auto source = TRY(Core::File::open(temporary_destination.string(), Core::File::OpenMode::Read));
+-        auto target = TRY(Core::File::open(download.destination.string(), Core::File::OpenMode::Write | Core::File::OpenMode::Append | Core::File::OpenMode::DontCreate | Core::File::OpenMode::NoFollow | Core::File::OpenMode::Nonblocking));
+-        if (flock(target->fd(), LOCK_EX | LOCK_NB) < 0)
+-            return Error::from_errno(errno);
+-        auto metadata = TRY(target->stat());
+-        if (!S_ISREG(metadata.st_mode) || metadata.st_size != 0)
+-            return Error::from_errno(EEXIST);
+-        ArmedScopeGuard rollback = [&] { (void)target->truncate(0); };
+-        u8 buffer[65536];
+-        while (true) {
+-            auto bytes = TRY(source->read_some(buffer));
+-            if (bytes.is_empty())
+-                break;
+-            TRY(target->write_until_depleted(bytes));
+-        }
+-        if (fsync(target->fd()) < 0)
+-            return Error::from_errno(errno);
+-        rollback.disarm();
+-        (void)FileSystem::remove(temporary_destination.string(), FileSystem::RecursionMode::Disallowed);
+-        return {};
++        TRY(FileSystem::remove(temporary_destination.string(), FileSystem::RecursionMode::Disallowed));
++        if (auto error = copy_to_picker_file(source->fd(), download.destination.string().characters()))
++            return Error::from_syscall("copy to picker file"sv, error);
++        return {};
+     }
+ #endif
+     if (may_replace_destination)
+diff --git a/Libraries/LibWebView/OhosPickerDownload.h b/Libraries/LibWebView/OhosPickerDownload.h
+new file mode 100644
+--- /dev/null
++++ b/Libraries/LibWebView/OhosPickerDownload.h
+@@ -0,0 +1,140 @@
++#pragma once
++
++#include <cerrno>
++#include <fcntl.h>
++#include <sys/file.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace WebView {
++
++inline int copy_picker_bytes(int source, int target)
++{
++    char buffer[65536];
++    for (;;) {
++        auto count = read(source, buffer, sizeof(buffer));
++        if (count < 0 && errno == EINTR)
++            continue;
++        if (count < 0)
++            return errno;
++        if (count == 0)
++            return fsync(target) == 0 ? 0 : errno;
++        for (ssize_t offset = 0; offset < count;) {
++            auto written = write(target, buffer + offset, count - offset);
++            if (written < 0 && errno == EINTR)
++                continue;
++            if (written <= 0)
++                return written < 0 ? errno : EIO;
++            offset += written;
++        }
++    }
++}
++
++inline int copy_to_picker_file(int source, char const* path)
++{
++    constexpr int flags = O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | O_APPEND;
++    int target = open(path, flags);
++    bool created = false;
++    if (target < 0 && errno == ENOENT) {
++        target = open(path, flags | O_CREAT | O_EXCL, 0600);
++        created = target >= 0;
++    }
++    if (target < 0)
++        return errno;
++
++    struct stat opened {};
++    bool identified = false;
++    int pin = -1;
++    auto error = [&]() -> int {
++        if (fstat(target, &opened) < 0)
++            return errno;
++        identified = true;
++        if (!S_ISREG(opened.st_mode) || opened.st_nlink != 1)
++            return EEXIST;
++#ifdef __APPLE__
++        constexpr int pin_flags = O_EVTONLY;
++#else
++        constexpr int pin_flags = O_PATH;
++#endif
++        pin = open(path, pin_flags | O_CLOEXEC | O_NOFOLLOW);
++        if (pin < 0)
++            return errno;
++        struct stat current {};
++        if (fstat(pin, &current) < 0)
++            return errno;
++        if (current.st_dev != opened.st_dev || current.st_ino != opened.st_ino)
++            return ESTALE;
++        if (flock(target, LOCK_EX | LOCK_NB) < 0 || fstat(target, &current) < 0)
++            return errno;
++        if (current.st_size != 0 || current.st_nlink != 1)
++            return EEXIST;
++        auto copy_error = copy_picker_bytes(source, target);
++        if (!copy_error) {
++            struct stat named {};
++            if (lstat(path, &named) < 0)
++                copy_error = errno;
++            else if (named.st_dev != opened.st_dev || named.st_ino != opened.st_ino)
++                copy_error = ESTALE;
++        }
++        if (copy_error) {
++            if (ftruncate(target, 0) < 0)
++                return errno;
++            return copy_error;
++        }
++        return 0;
++    }();
++
++    auto remove_created = [&] {
++        struct stat named {};
++        if (!identified)
++            return;
++        if (lstat(path, &named) < 0)
++            error = errno;
++        else if (named.st_dev != opened.st_dev || named.st_ino != opened.st_ino)
++            error = ESTALE;
++        else if (unlink(path) < 0)
++            error = errno;
++    };
++    if (error && created) {
++        if (!identified) {
++            int result;
++            do {
++#if defined(AT_EMPTY_PATH) && !defined(__APPLE__)
++                result = fstatat(target, "", &opened, AT_EMPTY_PATH);
++#else
++                result = fstat(target, &opened);
++#endif
++            } while (result < 0 && errno == EINTR);
++            identified = result == 0;
++            if (!identified)
++                error = errno;
++        }
++        remove_created();
++    }
++    if (close(target) < 0 && !error) {
++        error = errno;
++        if (created) {
++            remove_created();
++        } else {
++            int rollback = open(path, flags);
++            if (rollback < 0) {
++                error = errno;
++            } else {
++                struct stat current {};
++                if (flock(rollback, LOCK_EX | LOCK_NB) < 0 || fstat(rollback, &current) < 0)
++                    error = errno;
++                else if (current.st_dev != opened.st_dev || current.st_ino != opened.st_ino || current.st_nlink != 1)
++                    error = ESTALE;
++                else if (ftruncate(rollback, 0) < 0 || fsync(rollback) < 0)
++                    error = errno;
++                if (close(rollback) < 0)
++                    error = errno;
++            }
++        }
++    }
++    if (pin >= 0)
++        close(pin);
++    return error;
++}
++
++}
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -6017,10 +6017,14 @@
+     }
+ 
+     Application::the().path_for_downloaded_file(suggested_filename)->when_resolved([is_private = is_private(), url](auto const& download_path) {
++#ifdef AK_OS_OHOS
++        auto may_replace_destination = FileDownloader::MayReplaceDestination::Yes;
++#else
+         // NB: A file at a path the user chose was there when the user chose to replace it, as saving asks before replacing.
+         auto may_replace_destination = FileSystem::exists(download_path.string())
+             ? FileDownloader::MayReplaceDestination::Yes
+             : FileDownloader::MayReplaceDestination::No;
++#endif
+         Application::the().file_downloader().download_file(is_private, url, download_path, may_replace_destination);
+     });
+ }
