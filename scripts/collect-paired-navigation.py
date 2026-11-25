@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 
 
@@ -95,7 +96,7 @@ def archive_renderer_exit(directory, shell, hdc):
                 print(error, file=stream)
 
 
-def main(argv=None, *, before_start=None, after_result=None, manage_port=True, setup_conditions=None):
+def main(argv=None, *, before_start=None, after_result=None, manage_port=True, setup_conditions=None, audio_guard=None):
     parser = argparse.ArgumentParser(description='在已启用的本地回传服务上交替采集两个浏览器的加载与 PSS')
     parser.add_argument('--device', required=True)
     parser.add_argument('--port', type=int, required=True)
@@ -120,6 +121,8 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--frame-ids', action='store_true')
     args = parser.parse_args(argv)
+    if args.suite == 'Speedometer3.1' and not (before_start and after_result):
+        parser.error('Speedometer 需要正式基准入口的音频核验')
     if args.warm_project and (not (args.suite in ('mirror','Speedometer3.1') or (args.suite == 'navigation' and args.scroll)) or args.painting or args.high_refresh_window or args.early_vsync or args.stride_copy):
         parser.error('暖项目标签仅适用于不覆盖启动设置的镜像测量')
     if args.painting == 'high-refresh' and args.high_refresh_window is None:
@@ -294,16 +297,17 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 if args.warm_project and args.suite == 'Speedometer3.1':
                     warm = runpy.run_path(str(Path(__file__).with_name('warm_speedometer.py')))
                     try:
-                        if before_start:
+                        with audio_guard(directory) if audio_guard else nullcontext() as running:
                             before_start(bundle, directory)
-                        try:
-                            warm['collect'](args, browser, bundle, ability, rid, url, row, directory, shell,
-                                capture, read_conditions, initial_conditions)
-                        finally:
-                            if after_result:
+                            try:
+                                warm['collect'](args, browser, bundle, ability, rid, url, row, directory, shell,
+                                    capture, read_conditions, initial_conditions, audio_guard=running)
+                            finally:
                                 after_result(bundle, directory)
+                        if audio_guard:
+                            row['audioProtocol'] = 'audited-no-audio-v1'
                     except BaseException as error:
-                        row.update(valid=False, error=str(error) or type(error).__name__)
+                        row.update(valid=False, completed=False, error=str(error) or type(error).__name__)
                         finish_row(aborted=True)
                         raise
                     finish_row()

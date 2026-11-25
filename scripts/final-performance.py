@@ -47,6 +47,8 @@ def workload(case, args):
         files = [SCRIPTS / 'browserbench-launcher.html', SCRIPTS / 'browserbench-result.js', SCRIPTS / 'prepare-browserbench-run.py']
         if case == 'Speedometer3.1' and getattr(args, 'warm_project', None):
             files.append(SCRIPTS/'warm_speedometer.py')
+            if getattr(args, 'audited_no_audio', False):
+                files.extend([MEDIA/'audited_speedometer.py', SCRIPTS/'renderer_guard.py'])
         return hashlib.sha256((tree + ''.join(map(digest, files))).encode()).hexdigest()
     if case.startswith('mirror-'):
         mirror['load_assets']()
@@ -98,6 +100,15 @@ def collect(case, browser, arm, args, log):
         return out/row['directory']/'summary.json'
     if case in stats['BENCH']:
         warm_flags = ['--warm-project', args.warm_project] if getattr(args, 'warm_project', None) else []
+        if getattr(args, 'audited_no_audio', False):
+            input_guard['request']('checkpoint', device=args.device)
+            with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+                status = quiet['main'](['run','--device',args.device,'--suite',case,'--browser',browser,'--pairs','1',
+                    '--sdk',str(args.sdk),'--source',str(args.source),'--ocr',str(args.ocr),'--volume-backend','service',
+                    '--output',str(out),'--warm-project',str(args.warm_project)], audited_source=args.frozen_source)
+            input_guard['request']('checkpoint', device=args.device)
+            require(status == 0, '无音频基准回执失败')
+            return out/case/'summary.json'
         invoke(MEDIA/'quiet-browserbench.py', '--suite', case, '--browser', browser, '--pairs', 1, '--sdk', args.sdk,
                '--source', args.source, '--ocr', args.ocr, '--volume-backend', 'service', '--output', out, *warm_flags, action='run')
         return out/case/'summary.json'
@@ -205,6 +216,14 @@ def derive(archive, arm):
     if (case.startswith('mirror-') or case in ('fps','Speedometer3.1')) and row.get('mirrorProtocol'):
         conditions['mirrorProtocol'] = row['mirrorProtocol']
         conditions['viewport'] = row['viewport']
+    if begin.get('audioBatch'):
+        batch = archive/'audio-batches'/begin['audioBatch']
+        receipt = read(batch/'six-windows.json')
+        require(len(receipt['windows']) == 6 and receipt['focus'] in receipt['windows'], '缺少六窗归还凭证')
+        require(row.get('projectReturned') is True and row.get('audioProtocol') == 'audited-no-audio-v1'
+                and digest(batch/'source-audit.json') == begin['sourceAuditSha256'], '资源审计或停载回执不符')
+        require(audio_evidence(source, row) == end['audioEvidence'], '本轮音频守卫或暂存资源回执有变化')
+        conditions['audioProtocol'] = row['audioProtocol']
     entry = dict(**base, source=str(source.relative_to(archive)), sourceSha256=end['sourceSha256'], runId=rid, conditions=conditions,
                  capture=str(arm.relative_to(archive)))
     if side == 'system':
@@ -232,6 +251,20 @@ def publish(root, comparator, case, entry):
         require(not matching or matching == [entry], '已有运行标识对应不同回执')
         if not matching:
             write_record(path, rows+[entry])
+
+
+def audio_evidence(source, row):
+    directory = source.parent/(str(row['pair'])+'-'+row['browser'])
+    guard = directory/'renderer-guard'
+    summary = read(guard/'summary.json')
+    require(all(summary.get(key) is True for key in ('ok','routes.txt','volume.txt')), '守卫未确认前中后回执及原表')
+    for phase in ('before','during-00001','after'):
+        require(read(guard/phase/'receipt.json').get('ok') is True, '渲染流阶段缺少成功回执 '+phase)
+    manifest = hashlib.sha256()
+    for path in sorted(guard.rglob('*')):
+        if path.is_file():
+            manifest.update(str(path.relative_to(guard)).encode()+b'\0'+digest(path).encode()+b'\n')
+    return dict(stagedSha256=digest(directory/'staged-audit.json'), rendererFilesSha256=manifest.hexdigest())
 
 
 def replay(root):
@@ -340,6 +373,8 @@ def acquire(args, root):
                         arm.mkdir(parents=True, exist_ok=False)
                         begin = dict(device=args.device, case=case, against=comparator, side=side, pair=pair, inputGuardProtocol=22,
                                      workloadSha256=workloads[case], attemptId=uuid.uuid4().hex, startNs=time.time_ns())
+                        if getattr(args, 'audited_no_audio', False):
+                            begin.update(audioBatch=args.audio_batch.name, sourceAuditSha256=digest(args.audio_batch/'source-audit.json'))
                         write_record(arm/'begin.json', begin)
                         try:
                             bundle = stats['SYSTEM'] if side == 'system' else stats['LADY']
@@ -351,14 +386,19 @@ def acquire(args, root):
                             if side != 'system':
                                 require(begin['observed']['updateTime'] == read(install/'installed.json')['updateTime'], '当前安装实例发生变化')
                             write_record(arm/'begin.json', begin)
-                            with (arm/'collector.log').open('xb') as log:
+                            with (arm/'collector.log').open('x') as log:
                                 source = collect(case, 'system' if side == 'system' else 'ladybird', arm, args, log)
                             require(workload(case, args) == begin['workloadSha256'], '采集期间负载发生改变')
                             end = dict(endNs=time.time_ns(), observed=snapshot(args, arm/'after', bundle),
                                        source=str(source.relative_to(arm)), sourceSha256=digest(source))
                             if case in stats['BENCH']:
                                 end['readySha256'] = benchmark_ready(arm, case, source)
+                            if begin.get('audioBatch'):
+                                row, = read(source)
+                                end['audioEvidence'] = audio_evidence(source, row)
                             write_record(arm/'end.json', end)
+                            if begin.get('audioBatch'):
+                                continue
                             entry = derive(root, arm)
                             publish(root, comparator, case, entry)
                         except BaseException as error:
@@ -368,6 +408,44 @@ def acquire(args, root):
     finally:
         if installed and hashes.get(installed) != hashes['return']:
             switch('return')
+
+
+def guarded_acquire(args, root):
+    from audited_speedometer import freeze
+    from project_handback import browser_windows, handback, six_original
+    from renderer_guard import renderer_guard
+
+    require(callable(renderer_guard), '缺少渲染流守卫')
+    quiet['preflight'](args.source.resolve(), ['Speedometer3.1'])
+    args.audio_batch = root/'audio-batches'/uuid.uuid4().hex
+    args.audio_batch.mkdir(parents=True)
+    args.frozen_source = freeze(args.source.resolve(), args.audio_batch)
+    project = args.warm_project
+    require(read(project/'session.json')['device'] == args.device, '项目会话设备不符')
+    owner, original, _ = six_original(project)
+    input_guard['require_measurement_guard']('HAD-W32')
+    input_guard['request']('checkpoint', device=args.device)
+    control = quiet['Session'](args.audio_batch, dict(device=args.device, hdc=str(args.sdk/'toolchains/hdc')))
+
+    def shell(*words):
+        return control.hdc('shell', shlex.join(words))
+
+    control.model()
+    raw = shell('hidumper','-s','WindowManagerService','-a','-a')
+    (args.audio_batch/'entry-windows.txt').write_text(raw)
+    pid, windows, _ = browser_windows(raw)
+    require(owner == pid and len(windows) == 7 and all(windows.get(k) == v for k,v in original.items()),
+            '当前系统进程、原六窗或独立项目窗不符')
+
+    def guarded_click(dispatch, command, target):
+        input_guard['guarded_input'](dispatch, args.device, command, target=target,
+                                     power=lambda: shell('hidumper','-s','PowerManagerService','-a','-s'))
+
+    try:
+        acquire(args, root)
+    finally:
+        restored = handback(project, args.audio_batch, shell, guarded_click)
+        write_record(args.audio_batch/'six-windows.json', restored)
 
 
 def main(argv=None):
@@ -384,6 +462,7 @@ def main(argv=None):
     run.add_argument('--against', choices=('0047','system','both'), default='both')
     run.add_argument('--warm-project', type=Path, help='双侧项目标签目录，fps 另需新建窗口前的 before-system-windows.txt')
     run.add_argument('--warm-identity', type=Path, help='持机者当前已安装最终包的身份回执')
+    run.add_argument('--audited-no-audio', action='store_true', help='锁定资源审计与逐臂渲染流守卫，仅暖 Speedometer')
     run.add_argument('--case', choices=CASES, action='append')
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
     run.add_argument('--first-pair', type=int, default=1)
@@ -397,6 +476,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.archive.resolve()
     if args.mode == 'run':
+        if args.audited_no_audio and (args.case != ['Speedometer3.1'] or not args.warm_project or args.against != 'system'):
+            parser.error('无音频模式仅支持暖 Speedometer3.1 双侧对照')
         if bool(args.warm_project) != bool(args.warm_identity) or (args.warm_project and
                 (args.against != 'system' or args.return_hap or not args.case or any(case not in ('fps','Speedometer3.1') and not case.startswith('mirror-') for case in args.case))):
             parser.error('暖测需要项目页和安装身份，限定 system 对照的 Speedometer3.1、fps 或镜像')
@@ -410,7 +491,10 @@ def main(argv=None):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             if args.mode == 'run':
-                acquire(args, root)
+                if args.audited_no_audio:
+                    guarded_acquire(args, root)
+                else:
+                    acquire(args, root)
         finally:
             incomplete = replay(root)
             result = stats['report'](root, digest(args.final_hap), getattr(args, 'holder_report', None))

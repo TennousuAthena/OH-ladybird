@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -98,6 +99,7 @@ class Session:
     def __init__(self, out, record):
         self.out = out
         self.record = record
+        self.audio_guard = None
 
     def update(self, **fields):
         self.record.update(fields)
@@ -115,6 +117,13 @@ class Session:
             raise ValueError('设备型号与 HAD-W32 不符')
 
     def volume(self, action, output=None):
+        if self.record.get('noAudio'):
+            if action != 'check' or self.audio_guard is None:
+                raise RuntimeError('无音频模式只允许运行中守卫的只读核验')
+            output.mkdir()
+            for name, arg in [('policy', '-v'), ('routes', '-d'), ('streams', '-s')]:
+                (output/(name+'.txt')).write_text(self.hdc('shell', 'hidumper -s AudioPolicyService -a '+arg))
+            return
         folder = self.out / 'volume'
         args = SimpleNamespace(**{key:self.record[key] for key in ('device','hdc','reader','policy_arg','routes_arg','volume_method')},
                                     volume_backend=self.record.get('volume_backend', 'sdk'), action=action, output=output or folder,
@@ -176,10 +185,12 @@ class Session:
         self.update(reader_pending=False, finished=True)
 
 
-def collect(args, out):
+def collect(args, out, audio_guard=None, frozen=None):
     suites = (args.suite,) if args.suite else tuple(TREES)
     source = args.source.resolve()
     preflight(source, suites)
+    if audio_guard is not None:
+        source = frozen
     write_record(out / 'plan.json', dict(device=args.device, browsers=[args.browser] if args.browser else ['ladybird', 'system'],
                                         rounds=args.pairs, pairs=0 if args.browser else args.pairs, source=str(source), trees={suite:SUPPORTED_TREES[suite] for suite in suites}))
     pages = out / 'pages'
@@ -188,7 +199,7 @@ def collect(args, out):
     native = args.sdk.resolve() / 'native'
     reader = out / 'audio-read'
     remote = None
-    if args.volume_backend == 'sdk':
+    if audio_guard is None and args.volume_backend == 'sdk':
         subprocess.run([native/'llvm/bin/aarch64-unknown-linux-ohos-clang', '--sysroot='+str(native/'sysroot'), HERE/'audio-read.c', '-lohaudio', '-o', reader], check=True)
         remote = '/data/local/tmp/bench-read-'+uuid.uuid4().hex
     ocr = args.ocr.resolve()
@@ -199,6 +210,9 @@ def collect(args, out):
                                 policy_arg=args.policy_arg, routes_arg=args.routes_arg, volume_method=args.volume_method,
                                 forward=None, reader_pending=False, volume_restored=False, active=None, finished=False,
                                 warmProject=bool(getattr(args, 'warm_project', None))))
+    if audio_guard is not None:
+        session.record['noAudio'] = True
+        session.audio_guard = audio_guard
     paired = runpy.run_path(str(HERE.parent / 'collect-paired-navigation.py'))['main']
     results = out / 'results'
     report = {}
@@ -213,7 +227,8 @@ def collect(args, out):
                 session.update(reader_pending=True)
                 session.hdc('file','send', str(reader), remote)
                 session.hdc('shell','chmod 700 ' + remote)
-            session.volume('mute')
+            if audio_guard is None:
+                session.volume('mute')
             session.update(forward=address)
             session.hdc('rport',address,address)
             threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -228,29 +243,58 @@ def collect(args, out):
                                          *(['--browser', args.browser] if args.browser else []),
                                          *(['--warm-project', str(args.warm_project)] if session.record['warmProject'] else [])],
                                         before_start=session.before, after_result=session.after, manage_port=False,
-                                        setup_conditions=setup)
+                                        setup_conditions=setup, **({'audio_guard':audio_guard} if audio_guard else {}))
                         if status:
                             raise RuntimeError('采集器未取得完整成绩，见该套件目录')
-                        if session.record['warmProject']:
+                        if session.record['warmProject'] and audio_guard is None:
                             session.volume('check', target/'mute-after')
-                        report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)
+                        if audio_guard is None:
+                            report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)
+                        else:
+                            report[suite] = dict(complete=False, pendingHandback=True)
                     except Exception as error:
                         report[suite] = dict(complete=False, error=str(error))
-                        if isinstance(error, (InterruptedError, measure.PlaybackBlocked)):
+                        if audio_guard is not None or isinstance(error, (InterruptedError, measure.PlaybackBlocked)):
                             raise
                         session.stop()
                     finally:
                         write_record(out / 'summary.json', report)
-                    if not report[suite]['complete']:
+                    if audio_guard is None and not report[suite]['complete']:
                         session.volume('check', out / (suite + '-mute-check'))
             finally:
                 http.shutdown()
         finally:
             session.restore()
-    return int(any(not row['complete'] for row in report.values()))
+    return 0 if audio_guard is not None else int(any(not row['complete'] for row in report.values()))
 
 
-def main(argv=None):
+def collect_no_audio(args, out, frozen):
+    from audited_speedometer import GuardedResources
+    from renderer_guard import renderer_guard
+    hdc = str(args.sdk.resolve()/'toolchains/hdc')
+
+    @contextmanager
+    def arm(directory):
+        with renderer_guard(device=args.device, hdc=hdc, directory=directory/'renderer-guard') as guard:
+            guard.checkpoint()
+            yield GuardedResources(frozen, guard.checkpoint)
+            guard.checkpoint()
+
+    try:
+        collect(args, out, arm, frozen)
+        target = out/args.suite
+        rows = json.loads((target/'summary.json').read_bytes())
+        if not rows or any(row.get('audioProtocol') != 'audited-no-audio-v1' or row.get('projectReturned') is not True for row in rows):
+            raise RuntimeError('缺少逐臂守卫或项目工作负载退出凭证')
+        count = validate(target, out/'results', args.suite, args.pairs, args.browser)
+    except BaseException as error:
+        write_record(out/'summary.json', {args.suite:dict(complete=False, error=str(error) or type(error).__name__)})
+        raise
+    write_record(out/'summary.json', {args.suite:dict(complete=True, samples=count, audioProtocol='audited-no-audio-v1')})
+    return 0
+
+
+def main(argv=None, *, audited_source=None):
     parser = argparse.ArgumentParser(description='静音运行 HAD-W32 双浏览器 JetStream 和 MotionMark 并恢复原值')
     commands = parser.add_subparsers(dest='action', required=True)
     run = commands.add_parser('run')
@@ -272,6 +316,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if getattr(args, 'warm_project', None) and args.suite != 'Speedometer3.1':
         parser.error('此暖进程入口仅适用于 Speedometer3.1')
+    if audited_source is not None and (args.suite != 'Speedometer3.1' or not args.warm_project):
+        parser.error('无音频模式要求暖 Speedometer3.1')
     out = args.output.resolve()
     if args.action == 'run':
         out.mkdir(parents=True, exist_ok=False)
@@ -280,6 +326,8 @@ def main(argv=None):
         if args.action == 'restore':
             Session(out, json.loads((out/'recovery.json').read_text())).restore()
             return 0
+        if audited_source is not None:
+            return collect_no_audio(args, out, audited_source)
         return collect(args, out)
 
 

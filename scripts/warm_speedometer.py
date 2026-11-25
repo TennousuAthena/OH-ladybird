@@ -19,7 +19,7 @@ def project_url(root, browser):
     return url
 
 
-def prepare(pages, rid, destination):
+def prepare(pages, rid, destination, *, interruptible=False):
     directory = pages/rid
     launcher = directory/'benchmark-launcher.html'
     label = 'RUN ' + rid[-8:].upper()
@@ -45,12 +45,19 @@ async function returnToProject() {
     marker = "document.title = response.ok ? suite + ' 已回传' : suite + ' 回传失败 ' + response.status;"
     if source.count(marker) != 1:
         raise ValueError('基准结果观察器模板不符')
-    observer.write_text(return_script + source.replace(marker, marker+' await returnToProject();'))
+    if interruptible:
+        observer.write_text(return_script + 'void returnToProject();\n' + source)
+    else:
+        observer.write_text(return_script + source.replace(marker, marker+' await returnToProject();'))
     return label
 
 
-def collect(args, browser, bundle, ability, rid, url, row, directory, shell, capture, read_conditions, initial):
-    label = prepare(args.pages, rid, project_url(args.warm_project, browser))
+def collect(args, browser, bundle, ability, rid, url, row, directory, shell, capture, read_conditions, initial,
+            *, audio_guard=None):
+    label = prepare(args.pages, rid, project_url(args.warm_project, browser), interruptible=audio_guard is not None)
+    if audio_guard is not None:
+        audio_guard.verify_run(args.pages/rid, directory)
+        audio_guard.checkpoint()
     protected = (args.warm_project/'before-system-windows.txt').read_text() if browser == 'system' else None
     result = args.results/(rid+'.json')
     if result.exists():
@@ -65,6 +72,8 @@ def collect(args, browser, bundle, ability, rid, url, row, directory, shell, cap
 
         for attempt in range(12):
             time.sleep(1)
+            if audio_guard is not None:
+                audio_guard.checkpoint()
             regions = capture(directory, 'warm-'+str(attempt))
             buttons = [r for r in regions if ''.join(r['text'].upper().split()) == label.replace(' ', '')]
             if len(buttons) != 1:
@@ -74,26 +83,36 @@ def collect(args, browser, bundle, ability, rid, url, row, directory, shell, cap
             if not (x <= left < right <= x+width and y <= top < bottom <= y+height):
                 raise RuntimeError('暖测按钮超出项目窗口')
             check_focus()
+            if audio_guard is not None:
+                audio_guard.checkpoint()
             shell('uitest','uiInput','click',(left+right)//2,(top+bottom)//2)
             break
         else:
             raise RuntimeError('未定位到本轮唯一的启动按钮')
         idle = read_conditions(shell, directory/'conditions-after-input.txt', initial)['lastRefresh']
+        if audio_guard is not None:
+            audio_guard.checkpoint()
         project['write'](args.pages/rid/'start-state.json', dict(ready=True, runId=rid, suite=args.suite))
         deadline = time.monotonic()+1800
         next_check = time.monotonic()+30
         while not result.exists():
+            if audio_guard is not None:
+                audio_guard.checkpoint()
             if time.monotonic() >= deadline:
                 raise TimeoutError('暖测 Speedometer 未回传')
             if time.monotonic() >= next_check:
                 check_focus()
                 read_conditions(shell, directory/'conditions-running.txt', initial, idle_since=idle)
                 next_check = time.monotonic()+30
-            time.sleep(.5)
+            time.sleep(.2 if audio_guard is not None else .5)
         data = json.loads(result.read_bytes())
         if (data['runId'] != rid or data['suite'] != args.suite or data['valid'] is not True or
                 ('Ladybird/' if browser == 'ladybird' else 'HuaweiBrowser/') not in data['userAgent']):
             raise ValueError('暖测基准身份或结果不符')
         check_focus()
+        if audio_guard is not None:
+            audio_guard.checkpoint()
         row.update(completed=True, valid=True, viewport=data['viewport'], score=data['score'])
+    if audio_guard is not None:
+        audio_guard.checkpoint()
     read_conditions(shell, directory/'conditions-end.txt', initial, idle_since=idle)

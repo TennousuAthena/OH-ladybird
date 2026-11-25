@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.request import urlopen
 
 from websockets.sync.client import connect
@@ -22,12 +23,24 @@ final = runpy.run_path(str(scripts/'final-performance.py'))
 source = scripts.parent/'.local/src/ohos-browserbench-webkit/Websites/browserbench.org'
 suite = 'Speedometer3.1'
 final['quiet']['preflight'](source, [suite])
+audited = '--audited-no-audio' in sys.argv
 
 with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
     root = Path(tmp)
     pages = root/'pages'
     pages.mkdir()
     args = SimpleNamespace(device='host', pages=pages, results=root/'results', warm_project=root, suite=suite)
+    if audited:
+        import renderer_guard as renderer
+        from audited_speedometer import GuardedResources, freeze
+        source = freeze(source, root)
+        archived = scripts.parent/'build/acceptance-24-holder'
+        multi = archived/'resume33/batch-end-33'
+        music = archived/'resume35/audio37-1795617701'
+        files = {renderer.ROUTES:multi/'returned-routes.txt', renderer.VOLUME:multi/'returned-volume.txt',
+                 renderer.STREAMS:multi/'returned-streams.txt', renderer.DISTRIBUTED:music/'AudioDistributed-full.txt',
+                 renderer.PROCESSES:music/'processes.txt', 'cat /proc/29893/status':music/'pid-29893-status.txt',
+                 'cat /proc/29893/cmdline':music/'pid-29893-cmdline.bin'}
     server = ThreadingHTTPServer(('127.0.0.1',0),ProjectHandler)
     server.token, server.root, server.tabs = 'a'*32,root,{}
     broker = cleanup.enter_context(final['serving'](server))
@@ -66,7 +79,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
                     if cmd==('hidumper','-s','WindowManagerService','-a','-a'):
                         return baseline+chr(10)+'browser7 0 123 658 1 [0 0 800 600]'+chr(10)+'Focus window: 658'
                     assert cmd[:3]==('uitest','uiInput','click'),cmd
-                    if reject_input: raise InterruptedError('fixture guard rejected click')
+                    if reject_input and not audited: raise InterruptedError('fixture guard rejected click')
                     for event in ('mousePressed','mouseReleased'):
                         call('Input.dispatchMouseEvent',type=event,x=cmd[3],y=cmd[4],button='left',clickCount=1)
                 for reject_input in (True,False):
@@ -77,13 +90,34 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
                     row=dict(pair=1,browser=browser,suite=suite,runId=rid)
                     dest=root/rid
                     dest.mkdir()
+                    trip = False
+                    def transport(argv, **kwargs):
+                        assert argv[:4] == ['fixture-hdc','-t','host','shell']
+                        raw = files[argv[-1]].read_bytes()
+                        if trip and argv[-1] == renderer.ROUTES:
+                            raw = (music/'policy-routes.txt').read_bytes()
+                        return SimpleNamespace(stdout=raw)
                     try:
-                        collect(args,browser,'fixture','ability',rid,url,row,dest,shell,capture,
-                                lambda *args,**kwargs:dict(lastRefresh=1),{})
-                    except InterruptedError:
+                        with ExitStack() as arm:
+                            running = None
+                            if audited:
+                                arm.enter_context(patch.object(renderer.subprocess,'run',side_effect=transport))
+                                monitor = arm.enter_context(renderer.renderer_guard(device='host',hdc='fixture-hdc',directory=dest/'renderer-guard'))
+                                def checkpoint():
+                                    global trip
+                                    if reject_input and (pages/rid/'start-state.json').is_file():
+                                        current = call('Runtime.evaluate',expression='location.pathname')['result']['value']
+                                        if current.endswith('/Speedometer3.1/index.html'):
+                                            trip = True
+                                    monitor.checkpoint()
+                                running = GuardedResources(source, checkpoint)
+                            collect(args,browser,'fixture','ability',rid,url,row,dest,shell,capture,
+                                    lambda *args,**kwargs:dict(lastRefresh=1),{}, audio_guard=running)
+                    except (InterruptedError, RuntimeError, ValueError):
                         assert reject_input
+                        if audited: assert trip and not json.loads((dest/'renderer-guard/summary.json').read_text())['ok']
                     assert row['projectReturned'] and row['projectWindow']=='658'
-                    assert json.loads((pages/rid/'start-state.json').read_text())['ready'] is (not reject_input)
+                    assert json.loads((pages/rid/'start-state.json').read_text())['ready'] is (audited or not reject_input)
                     assert (args.results/(rid+'.json')).exists() is (not reject_input)
                     if not reject_input:
                         write(dest/'summary.json',[row])
