@@ -1,0 +1,78 @@
+# 最终普通包与 GPU 包的模拟器热点（#64.1）
+
+分析对象为 2026-11-26 的 ARM64 四核 2in1 模拟器。两个签名包的源码版本为 `4d7ca76bf0c29ec8fc38cb3beb26f91f90157064`。普通包 SHA-256 为 `a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc`，GPU 包为 `aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81`。下文的「GPU」标识安装包；绘制后端和实际启用的选项以本格 loader 回执为准。
+
+## 默认态热点排序
+
+按页面步骤总时长看，两包都应先查 React 图表缩放，再查 Todo 批量完成。两步都以 Sync 为主。News 三次导航和 React 平移则以 Async 为主。按线程 CPU 看，六个 Speedometer 窗口均为 WebContent 主线程第一，两个滚动窗口均为 Browser 的 QtMainThread 第一。八格 loader 的 paintingBackendRequested 都是 CPU。
+
+下表取默认态首轮完整页面及 trace 的同批八格。每格为 **total / Sync / Async** 的中位数，单位 ms。
+
+| 子项与步骤 | 普通包 | GPU 包 |
+|---|---:|---:|
+| React · ZoomTheChart | 151.58 / 149.07 / 2.31 | 145.38 / 143.04 / 2.13 |
+| React · Render | 62.27 / 52.35 / 8.08 | 60.80 / 53.33 / 7.56 |
+| React · PanTheChart | 55.15 / 10.53 / 44.28 | 53.49 / 8.46 / 43.32 |
+| Todo · CompletingAllItems | 102.47 / 95.80 / 7.36 | 121.32 / 112.64 / 6.19 |
+| Todo · Adding100Items | 85.79 / 80.87 / 5.39 | 79.70 / 72.82 / 6.23 |
+| Todo · DeletingAllItems | 58.07 / 56.19 / 1.69 | 61.20 / 59.22 / 1.84 |
+| News · NavigateToUS | 49.68 / 19.20 / 30.15 | 58.40 / 22.22 / 36.84 |
+| News · NavigateToPolitics | 49.62 / 18.58 / 29.00 | 57.92 / 23.27 / 33.21 |
+| News · NavigateToWorld | 48.98 / 19.55 / 29.80 | 56.97 / 24.59 / 32.74 |
+
+下表按同一页面窗口重算调度 CPU，单位 ms，取整。表内三列分别累计该角色的全部线程。八格都被 trace 完整覆盖，窗内相邻切换的 TID 不匹配数均为零。
+
+| 包与负载 | 窗口 | WebContent | Browser | Compositor | 第一线程及 CPU |
+|---|---:|---:|---:|---:|---|
+| 普通 React | 3174 | 3184 | 557 | 1072 | WebContent 主线程 2228 |
+| GPU React | 2930 | 2780 | 513 | 1054 | WebContent 主线程 2116 |
+| 普通 Todo | 5038 | 2595 | 670 | 785 | WebContent 主线程 2111 |
+| GPU Todo | 4944 | 2613 | 609 | 750 | WebContent 主线程 2167 |
+| 普通 News | 4224 | 2090 | 1163 | 743 | WebContent 主线程 1431 |
+| GPU News | 4549 | 2330 | 1210 | 687 | WebContent 主线程 1567 |
+| 普通滚动 | 3004 | 111 | 1000 | 678 | QtMainThread 946 |
+| GPU 滚动 | 2998 | 128 | 1065 | 741 | QtMainThread 1008 |
+
+默认态第二轮 052114 独立复现了第一线程排序。普通/GPU 的 WebContent 主线程在 React 为 2423/2156 ms，Todo 为 2630/2464 ms，News 为 1474/1462 ms；滚动的 QtMainThread 为 1005/927 ms。React 缩放 Sync 中位数为 186.18/145.41 ms，Todo 批量完成为 139.26/129.71 ms。两轮间的变幅说明单次八迭代不能代表包型收益。两轮分别计算，未拼接进程分母。
+
+## 滚动呈现
+
+两包都收到可信点击，同一页面视口 1193 × 776、DPR 约 1.9，从第 30 帧 y=480 到第 210 帧 y=3360，各有 180 个 rAF 间隔。页面 rAF P95 均为 16.670 ms。同时，应用窗口对应的呈现栅栏间隔 P95 均超过 31 ms。
+
+| 包 | 焦点窗口 / Surface 节点 | 窗内取得 / 匹配栅栏 | 窗内等待完成数 | 完成数 / 窗长 | 栅栏间隔 P50 / P95 |
+|---|---|---:|---:|---:|---:|
+| 普通 | 71 / 12983686135843 | 164 / 164 | 163 | 54.26 FPS | 15.921 / 31.065 ms |
+| GPU | 76 / 23055384444963 | 165 / 165 | 164 | 54.70 FPS | 15.850 / 31.361 ms |
+
+第二轮 052114 用同一算法独立复算。普通窗口 72、节点 13112535154723，151/151 笔匹配，窗内完成 149 笔，47.54 FPS，栅栏间隔 P95 为 37.091 ms。GPU 窗口 76、节点 22806276341795，159/159 笔匹配，窗内完成 157 笔，50.94 FPS，P95 为 35.626 ms。这一轮的两个页面 rAF P95 仍约 16.67 ms。
+
+用点击时的窗口号匹配 WindowScene_ladybird，再从同一 FLId 找到节点高 32 位等于本轮 Browser PID 的唯一 Surface。对 trace 中匿名的线程前缀，仅在同一 TGID/TID 的调度名唯一时还原 CompThread_0 或 PresentFence_0。原始文件保持逐字节可复核。复用既有分析器按 acquire 时间戳、提交 vsyncId、fence ID 和等待结束配对。最后一笔窗内 acquire 对应的等待在窗外结束，因此两行的完成数各少一。P50/P95 按全部匹配帧的相邻等待结束时间计算。此处测得模拟器合成管线的栅栏等待结束，物理屏幕扫描及输入到光子的延迟未测。
+
+在仓库根目录离线回放，输出含逐帧 buffer、vsync、fence 和时间戳：
+
+```sh
+python3 docs/evidence/profile64-scroll-fences.py build/emulator-default-64/run-{051814,052114}/{normal,gpu}/scroll
+```
+
+## 窗内叶 PC 与修法条件
+
+默认态归档提交 `cf6c3d1` 包含两轮 16 个页面窗口，逐 PID 附加和采样情况均可查。符号还原提交 `f421605` 将十秒录制的 3719 个样本裁到窗内 3531 个，其中 803 个未解析（790 个在内核）。有的 PID 缓冲映射失败，不能用零补值。核验入口见[默认态原件与哈希](evidence/emulator-default-64/README.md)和[逐 PID、TID 的完整符号排序](release58-hiperf-64.md)。
+
+跨包重复出现的滚动叶是 **memcpy 和 qt_memfill32**。普通 051814 的 QtMainThread 分别为 **36/93、23/93**，GPU 052114 为 **30/89、19/89**，内核未解析分别为 30/93 和 35/89。两包 Compositor 还采到 Skia NEON 的装载、存储及填充。React 052114 的 WebContent 分别有 310/280 个窗内样本，其中 LibJS 汇编分派为 67/57 个，另可辨认 GetById、Call 标签及 Rust 属性描述符查找。该证据把解释器工作定位到整组 React 运行；具体缩放步骤仍需单独标时。
+
+1. **滚动的拷贝与绘制。** 普通包 93 个 Browser 样本均来自 QtMainThread，36 个为 memcpy，23 个落在同一 Qt6Gui 偏移 0x6bba20，30 个为未展开的内核 PC。两包 Compositor 的 Skia 样本分别为 48/66、64/70。若调用栈和缓冲区标识证明同一帧、同一区域重复拷贝，可试作一次有边界的脏区更新。须覆盖窗口暴露、遮挡恢复、DPR 变化和缓冲复用，防止漏绘或读取旧像素。单个 memcpy 叶不能确定源、目的或可省字节数。
+2. **React 与 Todo 的同步阶段。** React 两包首轮活跃 WebContent 附加均失败，但其调度 CPU 与缩放步骤的 Sync 分别可验证。普通 Todo 的 WebContent 窗内 241 个样本，159 个落在 liblagom-web.so，设备已识别的 rust_html_fragment_scan 有 4 个。News 两包 WebContent 样本中该库为 156/190、163/213。同一 ELF 含解释器与页面实现，不能按库名将其全部归为布局。只有按步骤取栈、重复命中同一属性查找、SVG 几何更新或 DOM 失效路径时，才试作该路径的缓存或合并。复核对象身份、失效条件、同步布局读取和事件可见顺序。
+3. **News 导航与 React 平移的异步阶段。** 六个导航时间分解和两个平移时间分解均有较长 Async。只有把具体步骤与提交、唤醒、栅栏时间对齐，并看见重复的空转或错过提交时机，才考虑合并唤醒或改变提交时点。Async 内可包含框架等待及调度；改变时点可能增加输入延迟或漏帧。滚动的栅栏分布不能代替新闻导航的呈现证据。
+
+## 取证口径
+
+- 主排名取 `build/emulator-default-64/run-051814/{normal,gpu}/<子项>/`。每格核对 `case.json` 的包哈希、URL、runId，`loader.json` 的 initialUrl、diagnosticRunId、PID 和 `periodicSnapshotsEnabled=false`，以及对应的 `result.json`。保留 runId 只为关联当轮证据。
+- Speedometer 3.1 的三个子集各自运行一次，每次八次迭代。每一步的 total、Sync、Async 各自取八次中位数，所以表内两相中位数相加可以与 total 中位数不同。Sync、Async 都是框架定义的经过时间。一个窗口包含整组八次迭代、迭代间隙及调度等待；页面未写出每步的绝对时标，不能把窗口里的 PC 指派给某一步。
+- 将设备 trace 的 `trace_event_clock_sync: realtime_ts` 对齐到设备页面的 `startMs/endMs`，滚动用 `begin/end.wallMs`。在每个 CPU 上匹配相邻 `sched_switch` 的切入和切出 TID，仅累计和窗口相交的运行段。按当轮 TGID、`roles.json` 和 TID 汇总。多核运行时间可相加并超过墙钟时间；全系统还有其他进程。
+- hiperf 按 PID 附加，`sw-cpu-clock`、99 Hz、monotonic 时钟，截取同一页面时间窗，分母为该 PID 在窗内的样本数。十秒整段报告还包含页前后活动。样本只有叶 PC；同一进程内的多个线程可以贡献样本。显式保留内核、无符号和附加失败。解析应用地址时，按该 PID 的 MMAP2 求文件偏移，再按匹配包 ELF 的可执行 PT_LOAD 转成虚拟地址；不把绝对 PC 或裸文件偏移送进另一包的符号表。
+
+## 为什么诊断批次单列
+
+`probes/browser/main.cpp` 的五秒 Qt 定时器在 `periodic_snapshots_enabled()` 成立时执行 `window->grab().save(..., "PNG")`，然后提交文件；同一实现把开关写入 loader 回执。诊断批 `build/emulator-profile-64/run-051030` 的六个子项及 `run-051314` 的双包滚动都记录了 true。后者 rAF P95 为普通 33.330、GPU 33.335 ms，最大间隔分别为 75.295、72.045 ms。它们记录了诊断条件下的结果。运行次序、采样开销和模拟器状态也可能变化，关闭前后的差值不能用来估算 PNG 自身耗时或产品优化收益。
+
+`run-050440` 的六个单迭代子项整段 trace 均将 QtMainThread 排第一，但普通包页面放行至 POST 仅约 0.43–0.51 秒，trace 约十秒，旧 PID 使 hiperf 附加失败。该批两个滚动缺可信完成回执。`run-051659` 的 Browser 单独采样仍开周期 PNG。以上均排除在主排名之外。诊断原件归档于 `docs/evidence/emulator-profile-64/`，随附的 `verify.py --full` 可核验本机大文件。
