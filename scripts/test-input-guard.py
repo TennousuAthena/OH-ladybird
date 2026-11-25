@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import unittest
 from input_guard import Ledger
 
@@ -20,6 +22,79 @@ def click(ledger):
 
 
 class InputGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.host_ns = 0
+        self.guard = Ledger(lambda: self.host_ns)
+        path = Path(__file__).with_name('fixtures')/'input-guard-34-click.jsonl'
+        begin, *lines = [json.loads(line) for line in path.read_text().splitlines()]
+        self.command = begin['packet']
+        self.prefix = []
+        for row in lines:
+            timestamp, pid, tid, _, tag, message = row['line'].split(maxsplit=5)
+            self.prefix.append((row['hostNs'], (int(timestamp.replace('.','')),pid,tid,tag[:-1],message)))
+        self.first = self.prefix[2][1][0]
+
+    def start_click(self, start=None):
+        self.guard.begin(self.command['command'],self.command['target'],self.first-100 if start is None else start)
+
+    def feed(self, index, *, arrival=None, shift=0):
+        host, (stamp,*fields) = self.prefix[index]
+        self.host_ns = host if arrival is None else arrival
+        self.guard.event(stamp+shift,*fields)
+        self.guard.check_first_pulses(stamp+shift)
+
+    def test_real_click_prefix_then_synthetic_completion(self):
+        self.start_click()
+        for index in range(4): self.feed(index)
+        self.assertEqual(self.guard.active['inject'][-1][0],'up')
+        with self.assertRaises(InterruptedError): self.guard.settle(self.first+2500)
+        self.guard.event(self.first+100,'986','3427','C02805/multimodalinput/InputKeyFlow','[P:U:104344|586]SendMsg:1255, pointerAc:4, PI:10000')
+        self.guard.end(self.first+120)
+        pulse(self.guard,self.first+1000)
+        with self.assertRaises(InterruptedError): self.guard.settle(self.first+2499)
+        self.assertEqual(self.guard.settle(self.first+2500)[0]['target'],'1255')
+
+    def test_buffered_evidence_uses_host_arrival_clock(self):
+        self.start_click(); self.feed(2)
+        host = self.host_ns
+        self.guard.check_first_pulses(self.first+300)
+        self.feed(0,arrival=host+490_000_000)
+        self.feed(1,arrival=host+499_999_999)
+        self.host_ns = host+900_000_000
+        self.guard.check_click_arrivals()
+
+    def test_missing_press_or_delivery_cannot_arrive_after_deadline(self):
+        for missing in (0,1):
+            with self.subTest(missing=missing):
+                self.guard = Ledger(lambda: self.host_ns)
+                self.start_click(); self.feed(1-missing); self.feed(2)
+                deadline = self.host_ns+500_000_000
+                self.host_ns = deadline-1
+                self.guard.check_first_pulses(self.first+1000)
+                with self.assertRaisesRegex(InterruptedError,'超时'): self.feed(missing,arrival=deadline)
+
+    def test_click_device_causality_bounds(self):
+        for lag in (-1,0,15,16):
+            with self.subTest(lag=lag):
+                self.guard = Ledger(lambda: self.host_ns)
+                self.start_click(); self.feed(0,shift=14-lag); self.feed(1,shift=9-lag)
+                if 0 <= lag <= 15: self.feed(2)
+                else:
+                    with self.assertRaisesRegex(InterruptedError,'因果窗口'): self.feed(2)
+
+    def test_up_cannot_replace_missing_press(self):
+        self.start_click(); self.feed(1); self.feed(2)
+        with self.assertRaisesRegex(InterruptedError,'因果窗口'): self.feed(3)
+
+    def test_real_prefix_requires_command_interval_and_target(self):
+        with self.assertRaisesRegex(InterruptedError,'未登记'): self.feed(2)
+        self.start_click(self.first-13)
+        with self.assertRaisesRegex(InterruptedError,'区间外'): self.feed(0)
+        self.guard = Ledger(lambda: self.host_ns)
+        self.command['target'] = '1256'
+        self.start_click(); self.feed(0)
+        with self.assertRaisesRegex(InterruptedError,'目标不符'): self.feed(1)
+
     def test_home_and_volume_keys_match_only_the_registered_key(self):
         for code, other in [('1','22'), ('22','1')]:
             ledger=Ledger()
@@ -56,11 +131,14 @@ class InputGuardTests(unittest.TestCase):
             with self.assertRaises(InterruptedError): pulse(ledger,2100+gap)
 
     def test_isolated_service_or_missing_chain(self):
-        ledger=Ledger()
+        clock = 0
+        ledger=Ledger(lambda: clock)
         with self.assertRaises(InterruptedError): pulse(ledger,1000)
         ledger.begin(['uitest','uiInput','click','1','2'],'1',900); pulse(ledger,1000)
+        ledger.check_first_pulses(1011)
+        clock = 500_000_000
         with self.assertRaises(InterruptedError): ledger.check_first_pulses(1011)
-        ledger.end(1100); pulse(ledger,2000)
+        ledger.end(1100)
         with self.assertRaises(InterruptedError): ledger.settle(4000)
 
     def test_extra_or_missing_pulse(self):

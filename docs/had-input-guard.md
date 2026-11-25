@@ -14,6 +14,12 @@ HAD 单因素对照路径为 build/had21-power.Rd4Qg1gj。18 个阴性条件各�
 
 主机可运行 python3 scripts/test-input-guard.py 和 python3 scripts/test-input-guard-runner.py，后者使用模拟 HDC，不连接设备。
 
+## 点击首条广播（#34）
+
+第 34 批只调整已登记 click 的首次广播归属。设备时间上，指定坐标的注入按下和目标 PID 的 MMI 按下投递都必须在首次广播前 0–15 ms 内，两者仍须相差至多 5 ms。收到首次广播后最多用 500 ms 主机单调时间等待缺失的按下行，日志安静也会超时。按下、抬起、首次广播必须落在实际登记区间。后续仍须核对同一发送者的 990–1002 ms 迟发广播、完整抬起投递和至少 1500 ms 稳定期。
+
+主机测试夹具 `scripts/fixtures/input-guard-34-click.jsonl` 摘自 resume33 的 FPS 首臂。原件仅含登记、注入按下、MMI 按下、首次广播、注入抬起；旧日志未写入校准等待后的登记下界。测试设定覆盖这段前缀的命令区间，另外合成 MMI 抬起、命令结束和迟发广播用于测试完整结算。该设备样本仍无有效成绩。
+
 ## 三镜像单样本重试（#30）
 
 持机者沿用现有 `final-performance.py run` 的 `--case mirror-go`、`mirror-lua`、`mirror-python` 入口，由每个测量臂启动自己的守护。已有整批外层守护的会话遇到失败仍交还，由持机者处理。不要叠加守护。单样本路径要求固定一个站点、一个浏览器和一轮，原有配对顺序保持。

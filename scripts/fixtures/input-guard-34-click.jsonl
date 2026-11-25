@@ -1,0 +1,5 @@
+{"kind": "command", "hostNs": 456341619943958, "packet": {"action": "begin", "device": "192.168.2.121:40679", "command": ["uitest", "uiInput", "click", "274", "557"], "target": "1255"}}
+{"kind": "system", "hostNs": 456367386461041, "line": "1795615229.803  4469  4469 I C03100/uitest/UiTestKit_Server: [system_ui_controller.cpp:(SetItemByType)] Add touchItem, finger:0, pressed:1, location:274, 557"}
+{"kind": "system", "hostNs": 456367399628916, "line": "1795615229.808   986  3427 I C02805/multimodalinput/InputKeyFlow: [P:D:104343|586]SendMsg:1255, pointerAc:2, PI:10000"}
+{"kind": "system", "hostNs": 456367403250083, "line": "1795615229.817  1842  5953 I C02902/powermgr/PowerSvc: PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1"}
+{"kind": "system", "hostNs": 456367498161916, "line": "1795615229.916  4469  4469 I C03100/uitest/UiTestKit_Server: [system_ui_controller.cpp:(SetItemByType)] Add touchItem, finger:0, pressed:0, location:274, 557"}

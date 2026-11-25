@@ -3,9 +3,12 @@ import json
 import os
 import re
 import socket
+import time
 
 
 STREAM_TIMEOUT = 90
+CLICK_CAUSAL_MS = 15
+CLICK_ARRIVAL_NS = 500_000_000
 
 
 def require(ok, message):
@@ -68,9 +71,10 @@ def guarded_input(dispatch, device, command, *, target=None, defer=False, power=
 
 
 class Ledger:
-    def __init__(self):
+    def __init__(self, clock=time.monotonic_ns):
         self.pending = []
         self.active = None
+        self.clock = clock
 
     def begin(self, command, target, now):
         require(not self.active, '另一个输入尚未结束')
@@ -90,6 +94,7 @@ class Ledger:
         self.active = None
 
     def event(self, stamp, pid, tid, tag, msg):
+        self.check_click_arrivals()
         if 'usual.event.power.USER_ACTIVITY' in msg:
             require(tag=='C02902/powermgr/PowerSvc' and msg=='PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1', '未知活动发布')
             matches = []
@@ -100,7 +105,10 @@ class Ledger:
                 elif len(pulses)==1 and pulses[0][:2]==[pid,tid] and 990<=stamp-pulses[0][2]<=1002:
                     matches.append(row)
             require(len(matches)==1, '未登记、重复或归属有歧义的 USER_ACTIVITY')
-            matches[0]['pulses'].append([pid,tid,stamp])
+            row = matches[0]
+            if not row['pulses'] and row['args'][0] == 'click':
+                row['clickEvidenceDeadlineNs'] = self.clock() + CLICK_ARRIVAL_NS
+            row['pulses'].append([pid,tid,stamp])
             return
         injected = tag.endswith('/uitest/UiTestKit_Server') and ('Add touchItem' in msg or 'Inject keyEvent' in msg)
         pointer = tag.endswith('/multimodalinput/InputKeyFlow') and 'SendMsg:' in msg
@@ -139,13 +147,37 @@ class Ledger:
                 require(len(seq)>=2 and seq[0][0]=='down' and seq[-1][0]=='up' and all(v[0]=='move' and row['args'][0]=='swipe' for v in seq[1:-1]), '输入序列缺失或重复')
             require(len({v[1] for v in inject})==1 and all(b[1]==a[1]+1 for a,b in zip(delivery,delivery[1:])), '注入进程改变或投递序号不连续')
             require(all(abs(inject[i][2]-delivery[i][2])<=5 for i in (0,-1)), '投递时间不匹配')
-            require(len(pulses)==2 and abs(delivery[0][2]-pulses[0][2])<=5 and watermark>=max(row['end'],pulses[-1][2])+1500, '缺少已匹配的迟发活动或稳定期')
+            if row['args'][0]=='click':
+                require(len(pulses)==2, '缺少已匹配的迟发活动')
+                self.check_click_press(row, final=True)
+                require(all(row['start'] <= stamp <= row['end'] for stamp in
+                            [pulses[0][2], *(event[2] for event in inject), *(event[2] for event in delivery)]), '点击证据超出命令区间')
+            else:
+                require(len(pulses)==2 and abs(delivery[0][2]-pulses[0][2])<=5, '缺少已匹配的迟发活动')
+            require(watermark>=max(row['end'],pulses[-1][2])+1500, '缺少已匹配的迟发活动或稳定期')
         rows,self.pending = self.pending,[]
         return rows
 
-    def check_first_pulses(self, watermark):
+    def check_click_press(self, row, final=False):
+        first = row['pulses'][0][2]
+        for source in ('inject','delivery'):
+            seq = row[source]
+            if seq:
+                phase, _, stamp = seq[0]
+                require(phase=='down' and 0 <= first-stamp <= CLICK_CAUSAL_MS,
+                        '点击首次广播没有因果窗口内的项目按下与目标投递')
+            else:
+                require(not final and self.clock() < row['clickEvidenceDeadlineNs'], '点击首次广播等待按下或目标投递超时')
+
+    def check_click_arrivals(self):
         for row in self.pending:
-            if row['pulses'] and watermark > row['pulses'][0][2]+10:
+            if row['args'][0]=='click' and row['pulses']:
+                self.check_click_press(row)
+
+    def check_first_pulses(self, watermark):
+        self.check_click_arrivals()
+        for row in self.pending:
+            if row['args'][0]!='click' and row['pulses'] and watermark > row['pulses'][0][2]+10:
                 for seq in (row['inject'], row['delivery']):
                     require(seq and seq[0][0]=='down' and abs(seq[0][2]-row['pulses'][0][2])<=5,
                             '首次广播没有对应的项目按下与系统投递')

@@ -11,8 +11,8 @@ import unittest
 HERE = Path(__file__).resolve().parent
 
 
-def emit(tag, message):
-    print(f'{time.time():.3f} 1842 5953 I {tag}: {message}',flush=True)
+def emit(tag, message, stamp=None):
+    print(f'{time.time() if stamp is None else stamp:.3f} 1842 5953 I {tag}: {message}',flush=True)
 
 
 def fake():
@@ -36,6 +36,20 @@ def fake():
             if mode=='mixed':
                 emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1')
         if (folder/'click').exists() and not sent:
+            if mode=='missing-press':
+                emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1')
+                time.sleep(15)
+            if mode=='buffered-click':
+                time.sleep(.035)
+                first = time.time()
+                emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1',first)
+                emit('C02900/powermgr/PowerLock','heartbeat',first+.001)
+                time.sleep(.22)
+                for pressed,phase,action,serial,stamp in [(1,'D',2,1,first-.014),(0,'U',4,2,first+.081)]:
+                    emit('C03100/uitest/UiTestKit_Server',f'Add touchItem, finger:0, pressed:{pressed}, location:1, 2',stamp)
+                    emit('C02805/multimodalinput/InputKeyFlow',f'[P:{phase}:{serial}|1]SendMsg:99, pointerAc:{action}, PI:10000',stamp+.005)
+                sent=True
+                continue
             for pressed,phase,code,serial in [(1,'D',2,1),(0,'U',4,2)]:
                 emit('C03100/uitest/UiTestKit_Server',f'Add touchItem, finger:0, pressed:{pressed}, location:1, 2')
                 emit('C02805/multimodalinput/InputKeyFlow',f'[P:{phase}:{serial}|1]SendMsg:99, pointerAc:{code}, PI:10000')
@@ -43,7 +57,7 @@ def fake():
                     emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1'); first=time.time(); time.sleep(.05)
             sent=True
         if sent and not delayed and now>=first+1:
-            emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1'); delayed=True
+            emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1',first+1 if mode=='buffered-click' else None); delayed=True
         if (folder/'foreign').exists():
             emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1'); return
         if (folder/'loss').exists(): return
@@ -86,7 +100,7 @@ class SupervisorTests(unittest.TestCase):
                            'runpy.run_path('+repr(str(Path(__file__).resolve()))+',run_name="fake_hdc")']))
             hdc.chmod(0o700)
             result=subprocess.run([sys.executable,HERE/'run-input-guard.py','--hdc',hdc,'--device','mock','--output',folder/'log','--',sys.executable,__file__,'child'],env=dict(os.environ,TEST_DIR=tmp,MODE=mode),capture_output=True,text=True,timeout=40)
-            success = mode in ('ok','sparse','vision')
+            success = mode in ('ok','sparse','vision','buffered-click')
             self.assertEqual(result.returncode==0,success,result.stderr)
             events=[json.loads(line) for line in (folder/'log/events.jsonl').read_text().splitlines()]
             reasons=[row['reason'] for row in events if row['kind']=='aborted']
@@ -95,9 +109,15 @@ class SupervisorTests(unittest.TestCase):
             else:
                 self.assertEqual(len(reasons),1)
                 self.assertIn({'zero':'毫秒精度','foreign':'USER_ACTIVITY','loss':'已断流','future':'日志时间超前',
-                               'critical':'关键来源','mixed':'USER_ACTIVITY','unknown':'无法归属','vision-domain':'无法归属'}[mode],reasons[0])
+                               'critical':'关键来源','mixed':'USER_ACTIVITY','unknown':'无法归属','vision-domain':'无法归属',
+                               'missing-press':'等待按下或目标投递超时'}[mode],reasons[0])
                 self.assertIn(reasons[0],result.stderr)
             self.assertEqual((folder/'ready').exists(),success)
+            if mode=='missing-press':
+                first, = [row for row in events if row['kind']=='system']
+                aborted, = [row for row in events if row['kind']=='aborted']
+                self.assertGreaterEqual(aborted['hostNs']-first['hostNs'],500_000_000)
+                self.assertLess(aborted['hostNs']-first['hostNs'],3_000_000_000)
             if mode in ('vision','critical','mixed','unknown','vision-domain'):
                 marker, = [row for row in events if row['kind']=='log-loss']
                 self.assertIn('/LOGLIMIT: ',marker['line'])
@@ -109,6 +129,8 @@ class SupervisorTests(unittest.TestCase):
                 status=json.loads((folder/'recovered').read_text())
                 self.assertEqual(status,dict(ok=True,aborted=not success,reason=None if success else reasons[0]))
     def test_registered_click(self): self.exercise('ok')
+    def test_device_evidence_buffered_after_first_publication(self): self.exercise('buffered-click')
+    def test_missing_press_times_out_even_if_log_is_silent(self): self.exercise('missing-press')
     def test_unknown_activity_restores(self): self.exercise('foreign')
     def test_vision_limit_preserves_input_matching(self): self.exercise('vision')
     def test_critical_limit(self): self.exercise('critical')
