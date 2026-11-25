@@ -55,6 +55,7 @@ class Fixture:
         self.keys = []
         self.url = None
         self.late_request = None
+        self.power_reads = 0
 
     def transport(self, argv, **kwargs):
         argv = list(map(str, argv))
@@ -141,7 +142,10 @@ class Fixture:
             service = words[2]
             if service == 'AudioPolicyService':
                 return self.policy if words[-1] == '-v' else self.routes
-            return {'PowerManagerService':chr(10).join(['Current State: AWAKE','ScreenOffTime: Timeout=-1ms','Last Screen Off: 23440592', 'Last Refresh: 70916094']), 'BatteryService':chr(10).join(['pluggedType: 1','temperature: 275']),
+            if service == 'PowerManagerService':
+                self.power_reads += 1
+            refresh = 70916095 if self.fault == 'external-input' and self.power_reads >= 3 else 70916094
+            return {'PowerManagerService':chr(10).join(['Current State: AWAKE','ScreenOffTime: Timeout=-1ms','Last Screen Off: 23440592', f'Last Refresh: {refresh}']), 'BatteryService':chr(10).join(['pluggedType: 1','temperature: 275']),
                     'DisplayPowerManagerService':'DeviceBrightness=2', 'WindowManagerService':'Focus window: 5\nladybird0 0 2 5 [0 0 3120 2080]\nbrowser0 0 3 5 [0 0 3120 2080]'}[service]
         if words[:2] == ['aa','start']:
             assert self.muted and self.active is None
@@ -176,6 +180,14 @@ class Fixture:
                     pass
                 else:
                     raise AssertionError('未传递中断')
+            elif self.fault == 'external-input':
+                try:
+                    main(run)
+                except InterruptedError as error:
+                    assert 'Last Refresh' in str(error)
+                else:
+                    raise AssertionError('外部活动未中止采集')
+                assert not (output/'MotionMark1.2').exists()
             elif self.fault == 'restore':
                 try:
                     main(run)
@@ -215,7 +227,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     with TemporaryDirectory() as workspace:
         verify_exit_capture(Path(workspace) / 'renderer-exit')
-        for fault in (None, 'invalid', 'partial', 'total', 'late', 'interrupt', 'restore'):
+        for fault in (None, 'invalid', 'partial', 'total', 'late', 'interrupt', 'restore', 'external-input'):
             Fixture(args.evidence, fault).exercise(Path(workspace) / str(fault), 5 if fault is None else 1)
         Fixture(args.evidence).exercise(Path(workspace) / 'system-only', 5, 'system')
     print('双套件五对、错误回传、中断清理、断线重试与重复恢复均通过。')
