@@ -20,8 +20,7 @@ SIGNED = 'hap/harmonyos-build/entry/build/default/outputs/default/entry-default-
 SETTINGS = ('browser-experimental.json', 'browser-performance-options.json')
 MANUAL = {'proxy': 'collect-proxy-0048.py 需要专用 SSID、持机设置与恢复',
           'clipboard': '跨应用剪贴板需要可覆盖原内容的测试账户',
-          'media-volume': 'media-measure/suite.py 涉及系统音量与输出路由，需确认基准',
-          'appearance': 'tablet-appearance/had.py 要求先保存并退出浏览器，并在系统设置前台开始'}
+          'media-volume': 'media-measure/suite.py 涉及系统音量与输出路由，需确认基准'}
 
 
 def read(path):
@@ -192,6 +191,9 @@ def main():
         report['packages'][edition] = dict(hapSha256=sha, steps=rows)
         for name, reason in MANUAL.items():
             rows[name] = dict(status='待手工', reason=reason, hapSha256=sha)
+        rows['appearance'] = dict(status='待专项' if live else '未执行', hapSha256=sha,
+                                  reason='浏览器正常退出且系统设置前台后运行双包系统外观专项',
+                                  argv=[sys.executable, str(SCRIPTS/'final-pair-appearance.py'), str(output), '--device', args.device])
         work = commands(args, edition, hap, directory)
         for name in work:
             rows[name] = dict(status='未执行', hapSha256=sha)

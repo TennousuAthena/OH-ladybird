@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -26,7 +27,7 @@ def write(path, value):
 
 
 def focused(bundle):
-    pid = tablet.shell('pidof', bundle)
+    pid = tablet.hdc('shell', 'pidof ' + bundle + ' || true')
     dump = tablet.shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
     focus = re.search(r'^Focus window:\s*(\d+)$', dump, re.M)
     if pid.isdecimal() and focus:
@@ -89,7 +90,11 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--recover', action='store_true', help='恢复现有证据目录中记录的系统外观和前台')
     parser.add_argument('--ocr', type=Path, default=Path('build/read-device-screenshot'))
+    parser.add_argument('--install-hap', type=Path, help='在已确认空闲且系统设置位于前台后覆盖安装本轮实包')
+    parser.add_argument('--baseline', type=Path, help='本轮覆盖安装前的两份设置原件')
     args = parser.parse_args()
+    if bool(args.install_hap) != bool(args.baseline) or (args.install_hap and (not args.had or args.recover)):
+        parser.error('正式包验收需要 --had、--install-hap、--baseline')
     tablet.TARGET = args.had or '127.0.0.1:15285'
     model = tablet.shell('param','get','const.product.model')
     if model != ('HAD-W32' if args.had else 'emulator') or tablet.shell('param','get','const.product.devicetype') != '2in1':
@@ -106,13 +111,31 @@ def main():
             raise ValueError('恢复记录与设备不符')
     else:
         out.mkdir(parents=True,exist_ok=False)
-        if tablet.shell('pidof',tablet.BUNDLE):
-            raise RuntimeError('请保存并正常退出 Ladybird，在系统设置前台开始，以保留原会话')
+        if tablet.hdc('shell', 'pidof ' + tablet.BUNDLE + ' || true'):
+            print('请保存并正常退出 Ladybird，在系统设置前台开始，以保留原会话')
+            raise SystemExit(3)
+        try:
+            original_focus = focused(SETTINGS)
+        except RuntimeError:
+            print('请让系统设置处于前台，再运行外观专项')
+            raise SystemExit(3)
         report = dict(model=model,target=tablet.TARGET,originalBundle=SETTINGS,
-                      originalFocus=focused(SETTINGS),stages={},events=[])
+                      originalFocus=original_focus,stages={},events=[])
+        if args.install_hap:
+            names = ('browser-experimental.json', 'browser-performance-options.json')
+            originals = {name: (args.baseline/name).read_bytes() for name in names}
+            with args.install_hap.open('rb') as stream:
+                report['hapSha256'] = hashlib.file_digest(stream, 'sha256').hexdigest()
     original = report['originalFocus']
     def save():
         write(path,report)
+    def check_files(label):
+        directory = out / label
+        directory.mkdir()
+        for name, original_bytes in originals.items():
+            tablet.hdc('file','recv','-b',tablet.BUNDLE,'/data/storage/el2/base/files/'+name,directory/name)
+            if (directory/name).read_bytes() != original_bytes:
+                raise RuntimeError('设置与安装前原件不同：' + name)
     def browser():
         now = focused(tablet.BUNDLE)
         if any(now[key] != report['browserFocus'][key] for key in ('pid','window')):
@@ -163,6 +186,14 @@ def main():
                 report['finalFocus'] = final
                 if any(original[k] != final[k] for k in ('pid','window')):
                     raise RuntimeError('原前台 PID 或窗口未恢复')
+                if report.get('hapSha256'):
+                    for _ in range(20):
+                        if not tablet.hdc('shell', 'pidof ' + tablet.BUNDLE + ' || true'):
+                            break
+                        time.sleep(.25)
+                    else:
+                        raise RuntimeError('浏览器未恢复到专项开始前的退出状态')
+                    report['browserExited'] = True
             finally:
                 save()
     def interrupt(*unused):
@@ -180,6 +211,14 @@ def main():
             return
         report['original'] = initial = system_mode(out,'original',remote+'.json')
         save()
+        if args.install_hap:
+            focused(SETTINGS)
+            if tablet.hdc('shell', 'pidof ' + tablet.BUNDLE + ' || true'):
+                raise RuntimeError('浏览器已启动，停止覆盖安装')
+            install = tablet.hdc('install','-r',args.install_hap)
+            (out/'install.log').write_text(install)
+            if 'install bundle successfully' not in install.lower():
+                raise RuntimeError('缺少本包覆盖安装成功回执')
         url = stack.enter_context(tablet.serve(report['events']))
         report['startedBrowser'] = True
         save()
@@ -193,6 +232,8 @@ def main():
                 if attempt==23:
                     raise
         save()
+        if args.install_hap:
+            check_files('before-appearance')
         for label, expected in [('original',initial),('opposite','dark' if initial=='light' else 'light'),('restored',initial)]:
             row = report['stages'][label] = dict(expected=expected)
             if label != 'original':
@@ -249,6 +290,8 @@ def main():
             report[surface+'Passed']=all(max(r[surface]['rgb'])<100 if r['expected']=='dark' else min(r[surface]['rgb'])>160 for r in rows)
         if not all(report[k+'Passed'] for k in ('page','toolbar','menu','settings')):
             raise RuntimeError('外观或网页 change 对照未通过，见 result.json')
+        if args.install_hap:
+            check_files('after-appearance')
 
 
 if __name__=='__main__':

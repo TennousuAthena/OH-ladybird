@@ -12,7 +12,29 @@
 
     python3 scripts/libjs-jit-0052/accept.py restore --device "$DEVICE" --output "$OUT/normal/jit"
 
-GPU 包使用 gpu/jit。各版的采集日志与原始文件在对应子目录。summary.json 逐项绑定包 SHA 和状态。安装或设置完整性失败会阻断后续设备操作；独立功能失败会保留证据并继续。专用 SSID 代理、跨应用剪贴板、需确认音量的媒体矩阵及需先退出浏览器的系统外观单列待手工。正式入口退出码 1 表示失败，2 表示仍有待手工项，0 表示全部通过。历史回放退出码 0 仅表示选中的历史回执核对成功。
+GPU 包使用 gpu/jit。各版的采集日志与原始文件在对应子目录。summary.json 逐项绑定包 SHA 和状态。安装或设置完整性失败会阻断后续设备操作；独立功能失败会保留证据并继续。专用 SSID 代理、跨应用剪贴板、需确认音量的媒体矩阵列为待手工。2in1 外观列为待专项，由持机者在设备空闲后续跑。正式入口退出码 1 表示失败，2 表示仍有待办，0 表示全部通过。历史回放退出码 0 仅表示选中的历史回执核对成功。
+
+## 2in1 外观续跑
+
+主回归结束后，在同一台 HAD-W32 保存并正常退出 Ladybird，打开系统设置并留在前台。使用原回归证据目录 OUT 和同一无线目标 DEVICE。
+
+    python3 scripts/final-pair-appearance.py "$OUT" --device "$DEVICE"
+
+入口逐份核对原回归的 HAP、正式构建回执和安装前设置原件。普通包和 GPU 包依次覆盖安装，复用 tablet-appearance/had.py 测工具栏、菜单、设置页及同一网页的 matchMedia。每轮回读系统原始外观、原前台 PID 和窗口、浏览器已退出，以及两份浏览器设置原字节。结果写回 OUT/summary.json。尚在使用浏览器或系统设置未聚焦时返回 2，可以原命令续跑；恢复失败返回 1 并保留本次目录。必要时使用 had.py --had 同一目标 --recover --output 本次目录重试恢复，再运行专项。通过的版本会跳过。
+
+## 最终双包的平板和手机复测
+
+正式双包构建成功后，由模拟器验收负责人独占运行。PAIR 为 build-browser-release-pair.sh 的正式输出目录。核对 Gauss 本轮对两台或全部模拟器的释放交接；默认读取 build/tablet-appearance-coordination/gauss-ready.txt 的最新段落。沿用 API 26 的 Ladybird_Tablet_26 和 Ladybird_Phone_26 测试实例及其自动旋转配置，平板系统设置使用已有英文布局。在仓库根目录执行一次：
+
+    python3 scripts/final-mobile-emulators.py run --pair "$PAIR" --output "build/final-mobile-$(date +%Y%m%d-%H%M%S)"
+
+入口复制两包并核对各自 qt-plugin.json 的整包 SHA，检查独占锁、实例清单、启动进程和端口。先冷启动平板 15283，按普通/GPU 顺序验收，停止并回读后才启动手机 15281。HDC 仅定向本轮启动进程持有的回环端口，并回读设备型号和类型。使用保留数据的冷启动和覆盖安装，测试实例最终保留最后安装的包。
+
+两台都测原方向、转 90 度和转回后的同一 PID 与焦点窗口，留存每阶段的截图、Qt 客户区、字号、DPR、安全边距和系统栏几何。平板另测两版的深浅色切换、网页事件和恢复。手机若缺少原生子进程，要求实际截图可读出原因、网页视图数为零，汇总明确标为「能力提示」。正常网页路径要求真实欢迎页和网页视图。证据在各设备/版本目录，summary.json 按包 SHA 记录，实例退出后的清单见各自 after.json。
+
+只读主机回放可核对已有手机、平板两种方向的原件，并以替身核对 2in1 的等待、失败、恢复、续跑与四次模拟器调度：
+
+    python3 scripts/final-mobile-emulators.py replay --output "build/mobile-replay-$(date +%s)" && python3 scripts/test-final-mobile-regression.py
 
 ## 本次主机核查
 

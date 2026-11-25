@@ -86,7 +86,7 @@ class PairRun(unittest.TestCase):
         for edition, package in packages.items():
             for name, row in package['steps'].items():
                 self.assertEqual(row['hapSha256'], self.sha[edition])
-                self.assertEqual(row['status'], '待手工' if name in pair.MANUAL else '通过')
+                self.assertEqual(row['status'], '待专项' if name == 'appearance' else '待手工' if name in pair.MANUAL else '通过')
             self.assertEqual('gpu-loss' in package['steps'], edition == 'gpu')
 
     def test_settings_failure_blocks_next_package(self):
