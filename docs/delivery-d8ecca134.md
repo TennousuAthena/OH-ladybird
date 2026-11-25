@@ -61,11 +61,27 @@ Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。�
 
 **0051 内存告警。** 空闲页面上未观察到释放。告警前后八个进程合计 PSS，普通包从 602250 升至 602348 KiB，GPU 包从 618522 升至 618624 KiB。每版各一次。日志确认清理请求已分派，现有实测尚未证明该操作能降低内存占用。逐进程原件见两版 `memory/summary.json`。
 
-**手工与专项。** 两包各留四项手工验收，包括专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板。首轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，当时扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。
+**手工与专项。** 两包各留五项手工验收，包括专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板，以及媒体音量与输出路由。首轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，当时扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。
 
 **#36 视频与 OHAudio 待用户在场接管音频输出后验收。** 系统报告三个本地可用输出：优先扬声器（MUSIC 11）及同一副 FreeClip 2 的 A2DP（id 8）、SCO（id 6），两条蓝牙路由的 MUSIC 各为 5。现有回执没有逐设备独立静音凭证，预检未发音量键。本环境未播放视频或 OHAudio，未修改蓝牙。最终普通版和系统浏览器均无本轮实机媒体数字。主机已核对带 AAC 音轨的三种视频样本及普通包日志格式。[性能表与原件](ohos-performance-comparison.md#36-视频与-ohaudio)
 
 后续持机复核的 `build/acceptance-24-holder/resume27/progress.json` 仍记录相同功能计数。定向启动 GPU 版后，系统面板 648 继续持有焦点，Ladybird 窗口 645 未获焦；六个系统浏览器窗口无法逐窗确认测试 URL，持机者保留了这些窗口，媒体有效对数为 0。
+
+### #43 未过功能项的归档复核
+
+以下按实际运行的包和平台记账。最终包身份取自 `live/functional/summary.json`；表中 `live/`、`resume35/` 均相对于 `build/acceptance-24-holder/`。上方 44 项保留原轮判定。
+
+| 项目 | 原件已证实的部分 | 最终包仍未证实的部分和阻塞点 |
+| --- | --- | --- |
+| 系统外观与旋转 | **同哈希双包，平板模拟器通过。** 普通版 PID 9519、GPU 版 PID 7070 各自保持同窗，系统和网页均由浅转深再回浅，同一文档的变化计数为 0→1→2，工具栏像素检查通过。手机模拟器中，能力提示在竖→横→竖三阶段保持同一窗口（普通 28、GPU 32）。原件见 `build/final-mobile-24-results/tablet/{normal-retry,gpu}/appearance/result.json`、同批 `tablet/result.json` 和 `phone/{normal,gpu}/geometry.json`。 | HAD-W32 双包的系统外观仍待专项。手机双包在读取系统当前外观时阻塞，详见 `phone/result.json`；手机本轮仅验证能力提示界面。 |
+| 冷启动后输入 | **最终普通包，HAD-W32 5/5。** 独立冷起的五次 HTTP 回执各自匹配本轮 URL，DOM 记录目标元素收到可信点击。启动至点击依次为 2898、2748、2760、3638、2991 ms。见 `resume35/cold-normal/holder-result.json` 与 `capture/summary.json`。 | 实测时刻取决于注入点击的时机。原双包各 10 次启动的首次可交互字段仍为空，GPU 无该五轮回执。 |
+| GPU 中文输入 | **历史 GPU 包通过。** `build/device-batch-gpu-regression/gpu-install/package.sha256` 对应 `f3411f74…`，同批 `gpu-ime/summary.json` 记录组合提交、输入框「我我」「你好」和 `passed=true`。 | 最终普通包已有同包阳性。最终 GPU 包止于测试页定位，尚未取得同包组合提交回执。 |
+| JIT | 历史普通包 `9c1009cd…` 留有菜单确认图，默认 WebContent PID 23578 报 disabled，后续 HTTP 轮 PID 33140 报 requested、acl-denied、active=false。见 `build/accept-closeout-11/jit0052-menu-install/{package.sha256,jit-consent.jpeg,default-report.json,http-report.json}`。 | 最终双包已证实默认关闭；普通包的控件定位、GPU 包的窗口焦点分别阻断确认操作。同包确认、重启后的拒绝回执仍缺，实际开启还需要受限授权。 |
+| 文件与权限、内存恢复 | 最终双包 `files.json` 各读出四项未声明权限。两份 `memory/summary.json` 均记录页面起始滚动位置 120、两个取样像素匹配、定向告警投递及后台焦点 PID 22533／窗 605。 | 文件夹创建失败后，两包的 actions、downloads、page 都为空，同名下载、取消与确认选取、网页权限拒绝均未证实。内存轮只有 ready 页回执，缺返回后同文档、滚动位置和像素验证。 |
+| 系统代理与外设 | 历史插桩包 `b228b994…` 在 2in1 模拟器经代理及直连取得两份源站回执，浏览器 PID 3508、两个 RequestServer PID 3920/4062 均保持。[代理原件](evidence/proxy-0048/hot-fixed/summary.json) | 最终双包的系统 Wi-Fi 代理切换仍需专用 SSID。手柄计数程序执行被拒，实体按键/轴值、物理触控板和测试账户跨应用剪贴板均待手工验收。 |
+| 播放、媒体窗口与网页亮屏锁 | 主机播放回执 `build/media-19-commit-playback/summary.json` 记录 H.264、HEVC、AV1 均 seek 至 16 秒，均有 hidden→visible 事件并继续播放。 | 最终双包的 `window/summary.json`、`web-wake-lock/summary.json` 均无 ready 回执，网页锁申请、释放及系统窗口常亮原值恢复尚未证实。视频硬解和 OHAudio 回调仍受 #36 的音频输出接管条件限制。 |
+
+HTTPS 的八个真机负例及两例归因缺口见上方 HTTPS 项。保留各自已有的页面拒绝证据；通用握手失败的两例仍缺对应请求的错误码。
 
 ### 无音频基准模式
 
