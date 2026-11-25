@@ -75,3 +75,14 @@ OHOS 诊断构建可启用 CMake 选项 `OH_LADYBIRD_SERVICE_HILOG=ON`。普通�
 
     node scripts/test-jetstream-start.mjs
     python3 scripts/media-measure/verify-browserbench.py build/accept-final-d8ecca134-device
+## 0054 合入后的主机回归
+
+在冻结上游 d8ecca134 的独立工作树上顺序应用全部 48 个引擎补丁，并用校验模式复核。Zone 测试 13 项通过，AK 全部 64 项通过。两项扩容用例分别覆盖首段耗尽后原切片和总预算保持有效，以及向量跨到第二段后继续增长。这次结果与设备帧率、加载耗时和 PSS 分开统计。
+
+在移植仓库根目录复现，SOURCE 指向打好完整补丁的 Ladybird 源码目录。
+
+    export LLVM_LIBC_INCLUDE_DIR="$PWD/.local/src/llvm-libc/libc"
+    (cd "$SOURCE" && cargo test --offline --manifest-path AK/Rust/Cargo.toml --lib zone::tests)
+    (cd "$SOURCE" && cargo test --offline --manifest-path AK/Rust/Cargo.toml --lib)
+
+日志在 `build/full-stack-0056.kND58Twi/` 下的 `verify.log`、`zone-with-headers.log` 和 `ak-all.log`。0054 前后三份镜像页的加载耗时和进程 PSS、Speedometer 一对及最终包完整 JetStream 五对仍待 HAD-W32 实测。
