@@ -325,6 +325,7 @@ def run(args):
                     rect, = [line.split('[', 1)[1].split(']')[0].split() for line in windows.splitlines()
                              if line.startswith(root + ' ') and line.split()[2:4] == [str(pid), focus]]
                     left, top, width, height = map(int, rect)
+                    save(dest / 'screen-rect.json', [left, top, width, height])
                     silent(bundle + '-play')
                     shell('uitest', 'uiInput', 'click', str(left + width // 2), str(top + height // 2))
                     receipt(start_id, url, 16)

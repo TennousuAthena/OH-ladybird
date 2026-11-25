@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SDK = Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony')
 TREES = {'JetStream2.2': '632d159c8832b3c7c2996fe100ca9de243ef5d89', 'MotionMark1.2': '22541e7199ba3d0df0846b68bbbac28f66cfe2a7'}
+SUPPORTED_TREES = {**TREES, 'Speedometer3.1': 'f67a67ef89ac4fd2bd53febfabfc0a326951da4c'}
 MOTION_TESTS = ['Multiply', 'Canvas Arcs', 'Leaves', 'Paths', 'Canvas Lines', 'Images', 'Design', 'Suits']
 JETSTREAM_TESTS = frozenset('''
 3d-cube-SP 3d-raytrace-SP Air Babylon Basic Box2D FlightPlanner HashSet-wasm ML OfflineAssembler UniPoker WSL
@@ -42,7 +43,7 @@ def preflight(source, suites):
     def git(*args):
         return subprocess.check_output(['git', '--no-optional-locks', '-C', source, *args], text=True).strip()
     for suite in suites:
-        if not (source / suite / 'index.html').is_file() or git('rev-parse', 'HEAD:./' + suite) != TREES[suite]:
+        if not (source / suite / 'index.html').is_file() or git('rev-parse', 'HEAD:./' + suite) != SUPPORTED_TREES[suite]:
             raise ValueError('缺少锁定版本的资源 ' + suite)
     if git('status', '--porcelain', '--', *suites):
         raise ValueError('基准资源有未提交的更改')
@@ -71,6 +72,9 @@ def validate(directory, results, suite, pairs, browser_filter=None):
                 raise ValueError('缺少 JetStream 子项成绩')
             if abs(statistics.geometric_mean(values) - score) > .000501:
                 raise ValueError('JetStream 公布总分与全部子项几何平均数不符')
+        elif suite == 'Speedometer3.1':
+            if len(details) != 10 or any(len(item['tests']) != 20 or sum(len(test['tests']) for test in item['tests'].values()) != 58 for item in details):
+                raise ValueError('Speedometer 默认十轮、二十套和五十八个步骤不完整')
         else:
             if not isinstance(details, list) or len(details) != 3 or not all(isinstance(s, str) for s in details):
                 raise ValueError('缺少 MotionMark 分项表')
@@ -168,7 +172,7 @@ def collect(args, out):
     source = args.source.resolve()
     preflight(source, suites)
     write_record(out / 'plan.json', dict(device=args.device, browsers=[args.browser] if args.browser else ['ladybird', 'system'],
-                                        rounds=args.pairs, pairs=0 if args.browser else args.pairs, source=str(source), trees={suite:TREES[suite] for suite in suites}))
+                                        rounds=args.pairs, pairs=0 if args.browser else args.pairs, source=str(source), trees={suite:SUPPORTED_TREES[suite] for suite in suites}))
     pages = out / 'pages'
     pages.mkdir()
     shutil.copyfile(ROOT / 'probes/browser/benchmark-launcher.html', pages / 'benchmark-launcher.html')
@@ -241,7 +245,7 @@ def main(argv=None):
     run.add_argument('--source', type=Path, default=ROOT/'.local/src/ohos-browserbench-webkit/Websites/browserbench.org')
     run.add_argument('--sdk', type=Path, default=SDK)
     run.add_argument('--ocr', type=Path, default=ROOT/'build/read-device-screenshot')
-    run.add_argument('--suite', choices=TREES)
+    run.add_argument('--suite', choices=SUPPORTED_TREES)
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
     run.add_argument('--browser', choices=('ladybird', 'system'), help='每轮只测指定浏览器，结果作为独立样本')
     run.add_argument('--volume-method', choices=('toggle',), default='toggle')

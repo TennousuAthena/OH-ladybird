@@ -1,6 +1,26 @@
 # 最终包性能汇总
 
-从仓库根目录运行。普通包和 GPU 包分别指定自己的签名 HAP 与归档目录。输出为 JSON，退出码 0 表示该包的两组对照全部齐备，1 表示缺项。命令只读主机文件。
+### 持机者采集
+
+从仓库根目录运行。普通包和 GPU 包分别使用自己的签名 HAP 与归档目录。持机者在原有固定亮度、接电保活和空闲检查通过后，将该次检查生成的 JSON 传给 --conditions。--device 使用回执中的目标，运行期间由同一持机者独占设备。
+
+~~~sh
+python3 scripts/final-performance.py run --device "$device" --conditions "$idle_receipt" \
+  --archive "$archive" --final-hap "$signed_hap" --baseline-hap "$hap_0047" \
+  --samples build/media-measure-0046-host-samples --return-hap "$handback_hap"
+~~~
+
+默认每项五对，逐对反转实际执行顺序，两组对照分别采集。--against system 或 --against 0047 可分批；--case 可重复，镜像加载和同轮 PSS 一起保存。安装器沿用现有覆盖安装及设置核对。三个 BrowserBench 套件和视频走 service 静音与恢复。批次交还包可用 --return-hap 指定，默认交还最终包。原始资料写入 runs 和 installs，每次执行自动发布索引。失败保留日志并停止当前批次。补采在同一归档用 --first-pair 指定新的对次，已有对次受到保护。
+
+### 主机回放
+
+整份归档可复制到另一目录。replay 从采集开始、结束、安装、包管理器及测量回执重建索引，输出 final-performance.json。持机者此前由 export19.py 产出的 19-report.json 可通过 --holder-report 指定；若在归档根目录，脚本自动识别。逐页核对包摘要、原始行摘要、runId 顺序、网页回传、PSS 进程与系统条件后，按真实包哈希保留在 holderSessions。missingObservations 列出原样本缺少的条件。满足完整条件且命中最终包摘要的数据可直接进入系统对照。最终包对 0047 需两包交替的原始配对。
+
+~~~sh
+python3 scripts/final-performance.py replay --archive "$archive" --final-hap "$signed_hap"
+~~~
+
+仅需将当前索引汇总到标准输出时可用下列命令。退出码 0 表示两组全项齐备，1 表示仍有缺项。指定局部采集时，run 的退出码按所选项目判断。
 
 
 ```sh
@@ -33,6 +53,6 @@ python3 scripts/summarize-final-performance.py "$archive" --final-hap "$signed_h
 | webReceipt | 三个套件的网页原始回传 JSON 路径，相对于 source 的父目录 |
 | error | 采集失败时保留原始失败原因、runId 和起止时钟；相应配对会列入 rejected |
 
-在 source 的同一目录保留每次运行的 RUNID.identity.json，其中包含 bundle、device、runId、startNs、endNs、conditions，以及安装时核对的 hapSha256（系统浏览器为 versionName）。此记录将同包名的最终包和 0047 区分开来。汇总器以采集方的原始身份记录为信任来源，重新核对索引、安装回执与采集输出；缺失身份记录的历史轮次保持缺项。
+正式编排器自动记录每次执行的 begin.json 与 end.json，包括设备、包、工作负载摘要、时钟和安装实例。系统浏览器直接使用 bm dump 的包名与版本。Ladybird 还核对覆盖安装时的 SHA-256 及前后 updateTime。原始字号参数、显示服务快照和包信息随目录保存。旧索引可继续引用同目录 RUNID.identity.json；若原始行已包含同等身份和时间字段，也可直接复核。
 
-至少五对合格且交替先后才输出该项统计。保留原始值、证据路径及拒绝原因。medianPairedDelta 以每对的最终包读数减对照方读数，再取中位数，单位与读数一致。单个索引无效不影响其余项目。运行主机回归测试可用 python3 scripts/test-summarize-final-performance.py -v。
+至少五对合格且交替先后才输出该项统计。保留原始值、证据路径及拒绝原因。medianPairedDelta 以每对的最终包读数减对照方读数，再取中位数，单位与读数一致。单个索引无效不影响其余项目。主机回归分别运行 python3 scripts/test-final-performance.py -v 和 python3 scripts/test-summarize-final-performance.py -v。

@@ -20,6 +20,7 @@ SDK = Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony')
 def main():
     parser = argparse.ArgumentParser(description='串行运行 0046 双模式及系统浏览器媒体对照')
     parser.add_argument('--device', required=True)
+    parser.add_argument('--case', choices=[f'{codec}-{mode}' for codec in ('h264','hevc','av1') for mode in ('on','off','system')])
     parser.add_argument('--samples', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--sdk', type=Path, default=SDK)
@@ -46,6 +47,8 @@ def main():
     pages = prepare_pages(out, samples)
     matrix = [dict(browser=browser, hardware=mode, codec=codec) for codec in ('h264','hevc','av1')
              for browser, mode in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
+    if args.case:
+        matrix = [case for case in matrix if args.case == case['codec'] + '-' + (case['hardware'] or 'system')]
     cases = [dict(**case, round=number) for number in range(1, args.rounds + 1)
              for case in (matrix if number % 2 else reversed(matrix))]
     write_record(out / 'plan.json', dict(samples=clips, rounds=args.rounds, cases=cases))

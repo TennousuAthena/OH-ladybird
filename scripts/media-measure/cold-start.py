@@ -29,6 +29,8 @@ target.addEventListener('click',event=>{
 def main():
     parser = argparse.ArgumentParser(description='两浏览器交替五对冷启动，采集显示栅栏及真实 DOM 点击')
     parser.add_argument('--device', required=True)
+    parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
+    parser.add_argument('--browser', choices=('ladybird', 'system'))
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     args = parser.parse_args()
@@ -193,8 +195,10 @@ def main():
             raise RuntimeError('转发端口已占用')
         hdc('rport', endpoint, endpoint)
         try:
-            for pair in range(1, 6):
+            for pair in range(1, args.pairs + 1):
                 for bundle, ability in (BROWSERS if pair % 2 else reversed(BROWSERS)):
+                    if args.browser and (args.browser == 'ladybird') != (ability == 'QAbility'):
+                        continue
                     try:
                         run_one(pair, bundle, ability)
                     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:

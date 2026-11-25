@@ -124,6 +124,9 @@ class Fixture:
                     assert b'browserbench-result.js' in page.read()
                 details = ({'JetStream2.0':{'tests':{name:{'metrics':{'Score':{'current':[2.5]}}} for name in entry['JETSTREAM_TESTS']}}} if suite == 'JetStream2.2'
                            else ['\n'.join(['Test Name', *entry['MOTION_TESTS']]), '\n'.join(['Score', *['2.50']*8]), '\n'.join(['±0.00%']*8)])
+                if suite == 'Speedometer3.1':
+                    details = [dict(tests={str(index): dict(tests={str(step): {} for step in range(3 if index < 18 else 2)})
+                                           for index in range(20)}) for _ in range(10)]
                 payload = dict(runId=rid, suite=suite, valid=True, score=2.5, details=details, viewport=[1560,1040])
                 if self.fault == 'invalid' and suite == 'JetStream2.2':
                     payload['suite'] = 'MotionMark1.2'
@@ -147,9 +150,15 @@ class Fixture:
                 return self.policy if words[-1] == '-v' else self.routes
             if service == 'PowerManagerService':
                 self.power_reads += 1
+            if service == 'WindowManagerService':
+                header = 'WindowName DisplayId Pid WinId Type\nFocus window: 5\n'
+                if self.active:
+                    name = 'ladybird0' if self.active == 'moe.kiwi.ladybird' else 'browser0'
+                    return header + name + ' 0 123 5 1 [0 0 3120 2080]'
+                return header
             refresh = 70916095 if self.fault == 'external-input' and self.power_reads >= 3 else 70916094
             return {'PowerManagerService':chr(10).join(['Current State: AWAKE','ScreenOffTime: Timeout=-1ms','Last Screen Off: 23440592', f'Last Refresh: {refresh}']), 'BatteryService':chr(10).join(['pluggedType: 1','temperature: 275']),
-                    'DisplayPowerManagerService':'DeviceBrightness=2', 'WindowManagerService':'Focus window: 5\nladybird0 0 2 5 [0 0 3120 2080]\nbrowser0 0 3 5 [0 0 3120 2080]'}[service]
+                    'DisplayPowerManagerService':'DeviceBrightness=2'}[service]
         if words[:2] == ['aa','start']:
             assert self.muted and self.active is None
             self.active = words[words.index('-b')+1]
@@ -165,7 +174,7 @@ class Fixture:
             raise AssertionError(words)
         return ''
 
-    def exercise(self, output, pairs, browser=None):
+    def exercise(self, output, pairs, browser=None, suite_name=None):
         self.real_run = subprocess.run
         elapsed = 0
         clock = time.monotonic
@@ -176,6 +185,8 @@ class Fixture:
             run = ['run','--device','host-fixture','--output',str(output),'--pairs',str(pairs)]
             if browser:
                 run.extend(['--browser', browser])
+            if suite_name:
+                run.extend(['--suite', suite_name])
             if self.fault == 'interrupt':
                 try:
                     main(run)
@@ -215,7 +226,7 @@ class Fixture:
         assert self.keys == [22,22] and not self.muted and self.active is None and self.address is None and self.reader is None
         assert json.loads((output/'recovery.json').read_text())['finished']
         if browser:
-            for suite in entry['TREES']:
+            for suite in ([suite_name] if suite_name else entry['TREES']):
                 rows = json.loads((output/suite/'summary.json').read_text())
                 assert [(row['browser'], row['pair']) for row in rows] == [(browser, index + 1) for index in range(pairs)]
                 assert not (output/suite/'paired.json').exists()
@@ -233,4 +244,5 @@ if __name__ == '__main__':
         for fault in (None, 'invalid', 'partial', 'total', 'late', 'interrupt', 'restore', 'external-input', 'auto-brightness'):
             Fixture(args.evidence, fault).exercise(Path(workspace) / str(fault), 5 if fault is None else 1)
         Fixture(args.evidence).exercise(Path(workspace) / 'system-only', 5, 'system')
+        Fixture(args.evidence).exercise(Path(workspace) / 'speed-only', 1, 'ladybird', 'Speedometer3.1')
     print('双套件五对、错误回传、中断清理、断线重试与重复恢复均通过。')

@@ -58,6 +58,8 @@ def extract(case, entry, source, data, bundle):
         media = read(directory / 'media.json')
         measured = data['measurements'][bundle]
         folder = source.parent
+        if (directory/'screen-rect.json').exists():
+            require(read(directory/'screen-rect.json') == entry['conditions']['screenRect'], '媒体窗口与实测不符')
         check_conditions(folder.parent / (folder.name + '-conditions-before.txt'),
                          folder.parent / (folder.name + '-conditions-after.txt'), entry['conditions'])
         decoder = read(directory / 'decoder.json')
@@ -138,13 +140,34 @@ def sample(root, case, entry, final_sha):
         expected = final_sha if side == 'final' else BASELINE
         require(entry['hapSha256'] == expected == (install / 'package.sha256').read_text().split()[0] and
                 'install bundle successfully' in (install / 'install.log').read_text(), 'HAP 或安装回执不符')
-    identity = read(source.parent / (entry['runId'] + '.identity.json'))
     bundle = SYSTEM if side == 'system' else LADY
+    data = json.loads(raw)
+    if 'capture' in entry:
+        arm = root / entry['capture']
+        before, after = read(arm/'begin.json'), read(arm/'end.json')
+        require(before['observed'] == after['observed'] and before['side'] == side and before['device'] == conditions['device']
+                and before['workloadSha256'] == conditions['workloadSha256'] and not after.get('error')
+                and before['pair'] == entry['pair'] and before['case'] in (case, case.replace('pss-', 'mirror-'))
+                and before['startNs'] == entry['startNs'] and after['endNs'] == entry['endNs']
+                and (arm / after['source']).resolve() == source.resolve() and after['sourceSha256'] == entry['sourceSha256'], '原生采集日志不符')
+        for stage in ('before', 'after'):
+            info = read(arm/stage/'bundle.json')
+            require(info['name'] == bundle and all(info[key] == before['observed'][key] for key in ('versionName', 'updateTime')),
+                    '采集期间的已安装包发生变化')
+        require(all(before['observed'][key] == conditions[key] for key in ('fontScale', 'refreshHz')), '显示条件不符')
+        if side != 'system':
+            require(before['hapSha256'] == expected and before['install'] == entry['install'] and
+                    read(install/'installed.json') == dict(device=before['device'], hapSha256=expected,
+                         versionName=info['versionName'], updateTime=info['updateTime']), '安装实例未绑定到本轮')
+        return extract(case, entry, source, data, bundle)
+    embedded = [row for row in data if isinstance(row, dict) and row.get('runId') == entry['runId']
+                and 'conditions' in row and 'startNs' in row and 'endNs' in row] if isinstance(data, list) else []
+    identity = embedded[0] if len(embedded) == 1 else read(source.parent / (entry['runId'] + '.identity.json'))
     require(identity['bundle'] == bundle and identity['device'] == conditions['device'] and
             all(identity[key] == entry[key] for key in ('runId', 'startNs', 'endNs',
                 'versionName' if side == 'system' else 'hapSha256')) and identity['conditions'] == conditions,
             '采集时的身份、条件或时钟回执不符')
-    return extract(case, entry, source, json.loads(raw), bundle)
+    return extract(case, entry, source, data, bundle)
 
 
 INVALID = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError)
@@ -160,8 +183,9 @@ def summarize(root, case, comparator, entries, final_sha):
         require(type(entry['pair']) is int and entry['pair'] > 0 and type(entry['startNs']) is int and type(entry['endNs']) is int and
                 previous_end < entry['startNs'] < entry['endNs'], '轮次、时钟或串行顺序无效')
         previous_end = entry['endNs']
-        require(entry['runId'] not in seen, '重复 runId')
-        seen.add(entry['runId'])
+        key = entry.get('runId') or (entry.get('error') and entry.get('attemptId'))
+        require(key and key not in seen, '缺少或重复 runId')
+        seen.add(key)
         pairs.setdefault(entry['pair'], []).append(entry)
     require([entry for arms in pairs.values() for entry in arms] == entries, '不同对穿插运行')
     accepted, rejected = [], []
@@ -174,6 +198,8 @@ def summarize(root, case, comparator, entries, final_sha):
             readings = {}
             for arm in arms:
                 require(not arm.get('error'), str(arm.get('error')))
+                if arm.get('capture'):
+                    require(read(root/arm['capture']/'begin.json')['against'] == comparator, '采集对照方不符')
                 readings[arm['side']] = sample(root, case, arm, final_sha)
             require(arms[0]['conditions'] == arms[1]['conditions'] and conditions in (None, arms[0]['conditions']), '配对条件漂移')
             require(arms[0]['side'] != previous_first, '有效对未交替先后')
@@ -201,7 +227,99 @@ def summarize(root, case, comparator, entries, final_sha):
     return dict(**output, complete=True, metrics=metrics)
 
 
-def report(root, final_sha):
+def holder_page(folder, page, receipt, batch):
+    source = folder/page/'summary.json'
+    rows = read(source)
+    ids = [row['runId'] for row in rows]
+    require(hashlib.sha256(source.read_bytes()).hexdigest() == receipt['rowsSha256'] and ids == receipt['runIds']
+            and len(set(ids)) == len(ids) and len(ids) % 2 == 0, '原始数据摘要、顺序或 runId 不符')
+    previous, first, version = -1, None, None
+    observed = None
+    recorded = {}
+    missing = set()
+    for index in range(0, len(rows), 2):
+        left, right = rows[index:index+2]
+        require(left['pair'] == right['pair'] and {left['browser'], right['browser']} == {'ladybird','system'}
+                and first != left['browser'], '同对或交替先后不符')
+        first = left['browser']
+        for row in (left, right):
+            directory = source.parent/f"{row['pair']}-{row['browser']}"
+            raw = (directory/'conditions.txt').read_text()
+            power = parse_conditions(raw, raw, raw, directory)
+            require(row['valid'] is True and previous < power['lastRefresh'] == row['lastRefresh'] and
+                    power['lastScreenOff'] == row['lastScreenOff'] == batch['lastScreenOff'] and
+                    power['brightness'] == row['brightness'] == batch['brightness'], '顺序或实测条件不符')
+            previous = power['lastRefresh']
+            bundle = SYSTEM if row['browser'] == 'system' else LADY
+            for key in ('fontScale', 'refreshHz', 'workloadSha256'):
+                if row.get(key) is None:
+                    missing.add(key)
+                    continue
+                value = row[key]
+                if key == 'workloadSha256':
+                    require(re.fullmatch('[a-f0-9]{64}', value), '负载摘要无效')
+                else:
+                    number(value)
+                require(recorded.setdefault(key, value) == value, '原始回执出现条件漂移 ' + key)
+            if page == 'speed':
+                case = 'Speedometer3.1'
+                web = folder/'results'/(row['runId']+'.json')
+                entry = dict(runId=row['runId'], conditions=row, webReceipt=str(web.resolve()))
+                extract(case, entry, source, rows, bundle)
+            else:
+                web = folder/'results'/f"{page}-{row['pair']}-{row['browser']}.json"
+                original = read(web)
+                require(original['valid'] is True and original['pair'] == str(row['pair']) and all(
+                    original[key] == row[key] for key in ('browser','page','timing','api','viewport')), '镜像网页回传不符')
+                device = read(directory/'pss/summary.json')['device']
+                conditions = dict(device=device, screenRect=row['screenRect'], brightness=row['brightness'])
+                require(observed in (None, conditions), '设备、窗口或亮度漂移')
+                observed = conditions
+                for kind in ('mirror','pss'):
+                    extract(kind+'-'+page, dict(runId=row['runId'], conditions=conditions), source, rows, bundle)
+            if bundle == SYSTEM:
+                ua = read(web)['userAgent']
+                require('HuaweiBrowser/' in ua and version in (None, ua), '系统浏览器版本漂移')
+                version = ua
+    result = dict(pairs=len(rows)//2, source=str(source), rowsSha256=receipt['rowsSha256'], runIds=ids,
+                  systemUserAgent=version, conditions={**(observed or {}), **recorded}, missingObservations=sorted(missing))
+    if len(rows) >= 10:
+        summary = runpy.run_path(str(Path(__file__).with_name('summarize-paired-benchmark.py')))['summarize'](rows)
+        result['metrics'] = summary['metrics']
+        for key, metric in result['metrics'].items():
+            def reading(row):
+                if key in ('loadMs', 'domMs') and 'timing' in row:
+                    return row['timing']['loadEventEnd' if key == 'loadMs' else 'domContentLoadedEventEnd']
+                return row[key]
+            deltas = []
+            for index in range(0, len(rows), 2):
+                pair = {row['browser']: reading(row) for row in rows[index:index+2]}
+                deltas.append(pair['ladybird'] - pair['system'])
+            metric['medianPairedDelta'] = median(deltas)
+    return result
+
+
+def holder_sessions(path, final_sha):
+    batch = read(path)
+    result = {}
+    for session in batch['sessions'].values():
+        folder = path.parent/Path(session['directory']).name
+        install = folder.with_name(folder.name+'-install')
+        sha = session['packageSha256']
+        require((folder/'package.sha256').read_bytes() == (install/'package.sha256').read_bytes() and
+                sha == (install/'package.sha256').read_text().split()[0] and
+                'install bundle successfully' in (install/'install.log').read_text(), '历史安装回执不符')
+        pages = {}
+        for page, receipt in session['pages'].items():
+            try:
+                pages[page] = holder_page(folder, page, receipt, batch)
+            except INVALID as error:
+                pages[page] = dict(error=str(error))
+        result[sha] = dict(matchesFinal=sha == final_sha, pages=pages)
+    return result
+
+
+def report(root, final_sha, holder=None):
     require(final_sha != BASELINE, '最终包与 0047 相同')
     comparisons = {side: {} for side in ('system', '0047')}
     for case in CASES:
@@ -216,16 +334,41 @@ def report(root, final_sha):
         if len(ids) == 2 and ids['system'] & ids['0047']:
             for cases in comparisons.values():
                 cases[case] = dict(complete=False, reason='两种对照复用同一轮')
-    return dict(finalSha256=final_sha, baseline0047Sha256=BASELINE, comparisons=comparisons,
-                complete=all(case['complete'] for cases in comparisons.values() for case in cases.values()))
+    result = dict(finalSha256=final_sha, baseline0047Sha256=BASELINE, comparisons=comparisons,
+                  complete=all(case['complete'] for cases in comparisons.values() for case in cases.values()))
+    if holder and not holder.is_file():
+        raise ValueError('持机者报告路径不存在')
+    holder = holder or root/'19-report.json'
+    if holder.is_file():
+        result['holderSessions'] = holder_sessions(holder, final_sha)
+        native = result['holderSessions'].get(final_sha, {})
+        for page, evidence in native.get('pages', {}).items():
+            if evidence.get('pairs', 0) < 5 or evidence.get('missingObservations') or 'metrics' not in evidence:
+                continue
+            mapping = {'Speedometer3.1': ['score']} if page == 'speed' else {
+                'mirror-'+page: ['loadMs', 'domMs'], 'pss-'+page: ['pssKiB']}
+            for case, keys in mapping.items():
+                if comparisons['system'][case]['complete'] or comparisons['0047'][case].get('accepted') and any(
+                        arm['runId'] in evidence['runIds'] for pair in comparisons['0047'][case]['accepted'] for arm in pair['runs']):
+                    continue
+                metrics = {}
+                for key in keys:
+                    metric = evidence['metrics'][key]
+                    metrics[key] = dict(final=metric['ladybird'], system=metric['system'], medianPairedDelta=metric['medianPairedDelta'],
+                                        unit={'pssKiB':'KiB', 'score':'points'}.get(key, 'ms'))
+                comparisons['system'][case] = dict(complete=True, validPairs=evidence['pairs'], metrics=metrics,
+                                                    source=evidence['source'], rowsSha256=evidence['rowsSha256'], runIds=evidence['runIds'])
+        result['complete'] = all(case['complete'] for cases in comparisons.values() for case in cases.values())
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='主机离线核对最终签名包的逐对采集记录')
     parser.add_argument('archive', type=Path)
     parser.add_argument('--final-hap', required=True, type=Path)
+    parser.add_argument('--holder-report', type=Path)
     args = parser.parse_args()
     with args.final_hap.open('rb') as hap:
-        result = report(args.archive, hashlib.file_digest(hap, 'sha256').hexdigest())
+        result = report(args.archive, hashlib.file_digest(hap, 'sha256').hexdigest(), args.holder_report)
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     raise SystemExit(0 if result['complete'] else 1)

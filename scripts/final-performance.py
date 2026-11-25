@@ -1,0 +1,351 @@
+"""Collect serial arms for the final performance report, or replay their native receipts offline."""
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from http.server import HTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+MEDIA = SCRIPTS / 'media-measure'
+sys.path.insert(0, str(MEDIA))
+from serve import server
+from volume import write_record
+
+stats = runpy.run_path(str(SCRIPTS / 'summarize-final-performance.py'))
+quiet = runpy.run_path(str(MEDIA / 'quiet-browserbench.py'))
+mirror = runpy.run_path(str(ROOT / 'benchmarks/offline-navigation/serve.py'))
+read, require = stats['read'], stats['require']
+CASES = [case for case in stats['CASES'] if not case.startswith('pss-')]
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def workload(case, args):
+    files = [ROOT / 'probes/browser/benchmark-launcher.html']
+    if case in stats['BENCH']:
+        source = args.source
+        quiet['preflight'](source, [case])
+        tree = quiet['SUPPORTED_TREES'][case]
+        files += [SCRIPTS / 'browserbench-result.js', SCRIPTS / 'prepare-browserbench-run.py']
+        return hashlib.sha256((tree + ''.join(map(digest, files))).encode()).hexdigest()
+    if case.startswith('mirror-'):
+        mirror['load_assets']()
+        files.append(ROOT / 'benchmarks/offline-navigation/SHA256SUMS')
+    elif case == 'fps':
+        files.append(ROOT / 'probes/browser/navigation-comparison.html')
+    elif case == 'cold':
+        return hashlib.sha256(runpy.run_path(str(MEDIA / 'cold-start.py'))['PAGE']).hexdigest()
+    else:
+        files = [MEDIA / 'media.html', args.samples / (case.split('-')[1] + '.mp4')]
+    return hashlib.sha256(''.join(map(digest, files)).encode()).hexdigest()
+
+
+@contextlib.contextmanager
+def serving(http):
+    thread = threading.Thread(target=http.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield http.server_port
+    finally:
+        http.shutdown()
+        thread.join()
+        http.server_close()
+
+
+def collect(case, browser, arm, args, log):
+    out = arm / 'capture'
+    def invoke(script, *flags):
+        subprocess.run([sys.executable, script, '--device', args.device, *map(str, flags)], stdout=log, stderr=subprocess.STDOUT, check=True)
+    if case == 'cold':
+        invoke(MEDIA/'cold-start.py', '--pairs', 1, '--browser', browser, '--output-dir', out, '--hdc', args.hdc)
+        return out/'summary.json'
+    if case.startswith('video-'):
+        _, codec, mode = case.split('-')
+        selected = mode if browser == 'ladybird' else 'system'
+        invoke(MEDIA/'suite.py', '--sdk', args.sdk, '--samples', args.samples, '--volume-backend', 'service',
+               '--case', codec+'-'+selected, '--output', out, *(['--codec-service', args.codec_service] if args.codec_service else []))
+        row, = read(out/'results-summary.json')
+        require(row['status'] == 0 and not row['missing'], '单项媒体采集失败')
+        return out/row['directory']/'summary.json'
+    if case in stats['BENCH']:
+        subprocess.run([sys.executable, MEDIA/'quiet-browserbench.py', 'run', '--device', args.device, '--suite', case,
+                        '--browser', browser, '--pairs', '1', '--sdk', args.sdk, '--source', args.source, '--ocr', args.ocr,
+                        '--volume-backend', 'service', '--output', out], stdout=log, stderr=subprocess.STDOUT, check=True)
+        return out/case/'summary.json'
+    pages, results = arm/'pages', arm/'results'
+    pages.mkdir()
+    for name in ('benchmark-launcher.html', 'navigation-comparison.html'):
+        shutil.copyfile(ROOT/'probes/browser'/name, pages/name)
+    with contextlib.ExitStack() as stack:
+        port = stack.enter_context(serving(server(pages, results)))
+        if case.startswith('mirror-'):
+            http = HTTPServer(('127.0.0.1', 0), mirror['Handler'])
+            http.assets, http.results = mirror['load_assets'](), results
+            http.origin = f'http://127.0.0.1:{http.server_port}'
+            flags = ['--suite','mirror','--mirror',case.split('-')[1],'--mirror-port',stack.enter_context(serving(http)),'--mirror-pss']
+        else:
+            flags = ['--scroll']
+        invoke(SCRIPTS/'collect-paired-navigation.py', '--hdc', args.hdc, '--browser', browser, '--pairs', 1,
+               '--port', port, '--results', results, '--ocr', args.ocr, '--output-dir', out, *flags)
+    return out/'summary.json'
+
+
+def snapshot(args, directory, bundle):
+    directory.mkdir()
+    def obtain(name, *words):
+        result = subprocess.run([args.hdc, '-t', args.device, 'shell', shlex.join(words)], capture_output=True, text=True, timeout=40, check=True)
+        raw = result.stdout.strip()
+        (directory/name).write_text(raw + '\n')
+        require('[Fail]' not in raw + result.stderr, '读取失败 ' + name)
+        return raw
+    raw = obtain('bundle.txt', 'bm', 'dump', '-n', bundle)
+    info = json.loads(raw[raw.index('{'):])
+    require(info['name'] == bundle and info['versionName'] and info['updateTime'] > 0, '包身份不完整')
+    write_record(directory/'bundle.json', info)
+    font = float(obtain('font.txt', 'param', 'get', 'persist.sys.font_scale_for_user0'))
+    display = obtain('display.txt', 'hidumper', '-s', 'DisplayManagerService', '-a', '-a')
+    rates = set(re.findall(r'^RefreshRate:\s*(\d+(?:\.\d+)?)\s*$', display, re.M))
+    require(len(rates) == 1 and font > 0, '字号或显示刷新率读数不唯一')
+    return dict(versionName=info['versionName'], updateTime=info['updateTime'], fontScale=font, refreshHz=float(rates.pop()))
+
+
+def derive(archive, arm):
+    begin, end = read(arm/'begin.json'), read(arm/'end.json')
+    case, side = begin['case'], begin['side']
+    bundle = stats['SYSTEM'] if side == 'system' else stats['LADY']
+    base = dict(pair=begin['pair'], side=side, startNs=begin['startNs'], endNs=end['endNs'])
+    if end.get('error'):
+        ids = {path.read_text().strip() for path in arm.glob('capture/**/run-id.txt')}
+        for path in arm.glob('capture/**/launch.json'):
+            ids.update(parse_qs(urlsplit(read(path).get('url', '')).query).get('run', []))
+        source = arm/'capture/summary.json'
+        if source.is_file():
+            rows = read(source)
+            if isinstance(rows, list):
+                ids.update(row.get('runId') or urlsplit(row.get('url', '')).path.strip('/') for row in rows)
+        ids = {value for value in ids if re.fullmatch('[0-9a-f]{32}', value)}
+        return dict(**base, runId=next(iter(ids)) if len(ids) == 1 else None, attemptId=begin['attemptId'],
+                    error=end['error'], evidence=str(arm.relative_to(archive)))
+    require(begin['observed'] == end['observed'], '采集前后包或显示条件改变')
+    source = arm/end['source']
+    require(digest(source) == end['sourceSha256'], '原始回执摘要改变')
+    data = read(source)
+    if case.startswith('video-'):
+        folder = source.parent
+        directory = folder/bundle
+        rid, = parse_qs(urlsplit(read(directory/'launch.json')['url']).query)['run']
+        rect = read(directory/'screen-rect.json')
+        power = folder.parent/(folder.name+'-conditions-before.txt')
+    else:
+        row, = data
+        if case == 'cold':
+            rid = urlsplit(row['url']).path.strip('/')
+            power = source.parent/f"{row['pair']}-{bundle}"/'conditions-before.txt'
+        else:
+            rid = row['runId']
+            power = source.parent/f"{row['pair']}-{row['browser']}"/'conditions.txt'
+        rect = row['screenRect']
+    raw = power.read_text()
+    brightness = stats['parse_conditions'](raw, raw, raw, power)['brightness']
+    observed = begin['observed']
+    conditions = dict(device=begin['device'], power='AC', brightness=brightness, screenRect=rect,
+                      refreshHz=observed['refreshHz'], fontScale=observed['fontScale'], workloadSha256=begin['workloadSha256'])
+    entry = dict(**base, source=str(source.relative_to(archive)), sourceSha256=end['sourceSha256'], runId=rid, conditions=conditions,
+                 capture=str(arm.relative_to(archive)))
+    if side == 'system':
+        entry.update(versionName=observed['versionName'], bundleInfo=str((arm/'before/bundle.json').relative_to(archive)))
+    else:
+        entry.update(hapSha256=begin['hapSha256'], install=begin['install'])
+    if case in stats['BENCH']:
+        results = arm/'capture/results'
+        entry['webReceipt'] = os.path.relpath(results/(rid+'.json'), source.parent)
+    return entry
+
+
+def publish(root, comparator, case, entry):
+    directory = root/comparator
+    directory.mkdir(exist_ok=True)
+    cases = [case, case.replace('mirror-', 'pss-')] if case.startswith('mirror-') else [case]
+    for name in cases:
+        path = directory/(name+'.json')
+        rows = read(path) if path.exists() else []
+        key = entry.get('runId') or entry['attemptId']
+        matching = [row for row in rows if (row.get('runId') or row.get('attemptId')) == key]
+        require(not matching or matching == [entry], '已有运行标识对应不同回执')
+        if not matching:
+            write_record(path, rows+[entry])
+
+
+def replay(root):
+    rebuilt = {}
+    incomplete = []
+    for journal in sorted((root/'runs').glob('*/*/*/*/begin.json')):
+        arm = journal.parent
+        begin = read(journal)
+        names = [begin['case']]
+        if names[0].startswith('mirror-'):
+            names.append(names[0].replace('mirror-', 'pss-'))
+        for name in names:
+            rebuilt.setdefault((begin['against'], name), [])
+        if not (arm/'end.json').exists():
+            incomplete.append(str(arm.relative_to(root)))
+            continue
+        try:
+            entry = derive(root, arm)
+        except stats['INVALID'] as error:
+            entry = dict(pair=begin['pair'], side=begin['side'], startNs=begin['startNs'], endNs=read(arm/'end.json')['endNs'],
+                         runId=None, attemptId=begin['attemptId'], evidence=str(arm.relative_to(root)), error=str(error))
+        for name in names:
+            rebuilt[begin['against'], name].append(entry)
+    for (comparator, name), entries in rebuilt.items():
+        path = root/comparator/(name+'.json')
+        path.parent.mkdir(exist_ok=True)
+        legacy = [row for row in read(path) if not (row.get('capture') or row.get('evidence', '')).startswith('runs/')] if path.exists() else []
+        write_record(path, legacy + sorted(entries, key=lambda e: e['startNs']))
+    return incomplete
+
+
+def acquire(args, root):
+    args.hdc = args.sdk/'toolchains/hdc'
+    haps = {'final': args.final_hap, '0047': args.baseline_hap}
+    hashes = {'final': digest(args.final_hap)}
+    haps['return'] = args.return_hap or args.final_hap
+    hashes['return'] = digest(haps['return']) if args.return_hap else hashes['final']
+    require(hashes['final'] != stats['BASELINE'], '最终包与 0047 相同')
+    sides = ('system', '0047') if args.against == 'both' else (args.against,)
+    if '0047' in sides:
+        hashes['0047'] = digest(args.baseline_hap)
+        require(hashes['0047'] == stats['BASELINE'], '0047 包不符')
+    cases = list(dict.fromkeys(args.case or CASES))
+    workloads = {case: workload(case, args) for case in cases}
+    proof = read(args.conditions)
+    require(proof['device'] == args.device and proof['idleForProject'] is True and proof['keepAwakeVerified'] is True, '持机者的保活记录与目标不符')
+    config = dict(device=args.device, finalSha256=hashes['final'])
+    if (root/'package.json').exists():
+        require(read(root/'package.json') == config, '归档已绑定其他设备或最终包')
+    else:
+        write_record(root/'package.json', config)
+    require(subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'param get const.product.model'], text=True).strip() == 'HAD-W32', '设备型号不符')
+    if not args.ocr.is_file() and any(case == 'fps' or case.startswith('mirror-') for case in cases):
+        args.ocr = root/'read-device-screenshot'
+        subprocess.run(['xcrun','swiftc', SCRIPTS/'read-device-screenshot.swift','-o',args.ocr], check=True)
+    installed = None
+    install = None
+    def switch(side):
+        nonlocal installed, install
+        install = root/'installs'/uuid.uuid4().hex
+        install.parent.mkdir(exist_ok=True)
+        installed = 'unknown'
+        subprocess.run(['bash', SCRIPTS/'install-browser-preserving-settings.sh', args.device, haps[side], args.conditions, install],
+                       env={**os.environ, 'HDC': str(args.hdc)}, check=True)
+        installed = side
+        require((install/'package.sha256').read_text().split()[0] == hashes[side], '安装时包摘要改变')
+        obs = snapshot(args, install/'observed', stats['LADY'])
+        write_record(install/'installed.json', dict(device=args.device, hapSha256=hashes[side],
+                                                   versionName=obs['versionName'], updateTime=obs['updateTime']))
+    try:
+        for comparator in sides:
+            for case in cases:
+                for pair in range(args.first_pair, args.first_pair + args.pairs):
+                    for side in (('final', comparator) if pair % 2 else (comparator, 'final')):
+                        arm = root/'runs'/comparator/case/str(pair)/side
+                        arm.mkdir(parents=True, exist_ok=False)
+                        begin = dict(device=args.device, case=case, against=comparator, side=side, pair=pair,
+                                     workloadSha256=workloads[case], attemptId=uuid.uuid4().hex, startNs=time.time_ns())
+                        write_record(arm/'begin.json', begin)
+                        try:
+                            bundle = stats['SYSTEM'] if side == 'system' else stats['LADY']
+                            if side != 'system':
+                                if installed != side:
+                                    switch(side)
+                                begin.update(hapSha256=hashes[side], install=str(install.relative_to(root)))
+                            begin.update(observed=snapshot(args, arm/'before', bundle), startNs=time.time_ns())
+                            if side != 'system':
+                                require(begin['observed']['updateTime'] == read(install/'installed.json')['updateTime'], '当前安装实例发生变化')
+                            write_record(arm/'begin.json', begin)
+                            with (arm/'collector.log').open('xb') as log:
+                                source = collect(case, 'system' if side == 'system' else 'ladybird', arm, args, log)
+                            require(workload(case, args) == begin['workloadSha256'], '采集期间负载发生改变')
+                            end = dict(endNs=time.time_ns(), observed=snapshot(args, arm/'after', bundle),
+                                       source=str(source.relative_to(arm)), sourceSha256=digest(source))
+                            write_record(arm/'end.json', end)
+                            entry = derive(root, arm)
+                            publish(root, comparator, case, entry)
+                        except BaseException as error:
+                            write_record(arm/'end.json', dict(endNs=time.time_ns(), error=str(error) or type(error).__name__))
+                            publish(root, comparator, case, derive(root, arm))
+                            raise
+    finally:
+        if installed and hashes.get(installed) != hashes['return']:
+            switch('return')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest='mode', required=True)
+    run = modes.add_parser('run', help='持机者串行执行')
+    offline = modes.add_parser('replay', help='仅使用主机文件，重建索引并汇总')
+    offline.add_argument('--holder-report', type=Path, help='持机者已有的原生 19-report.json')
+    for mode in (run, offline):
+        mode.add_argument('--archive', type=Path, required=True)
+        mode.add_argument('--final-hap', type=Path, required=True)
+    run.add_argument('--device', required=True)
+    run.add_argument('--conditions', required=True, type=Path)
+    run.add_argument('--against', choices=('0047','system','both'), default='both')
+    run.add_argument('--case', choices=CASES, action='append')
+    run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
+    run.add_argument('--first-pair', type=int, default=1)
+    run.add_argument('--baseline-hap', type=Path, default=ROOT/'build/ipc-0047/hap/entry/build/default/outputs/default/entry-default-signed.hap')
+    run.add_argument('--return-hap', type=Path, help='本批结束时交还的签名包，默认最终包')
+    run.add_argument('--source', type=Path, default=ROOT/'.local/src/ohos-browserbench-webkit/Websites/browserbench.org')
+    run.add_argument('--samples', type=Path)
+    run.add_argument('--codec-service')
+    run.add_argument('--sdk', type=Path, default=quiet['SDK'])
+    run.add_argument('--ocr', type=Path, default=ROOT/'build/read-device-screenshot')
+    args = parser.parse_args(argv)
+    root = args.archive.resolve()
+    if args.mode == 'run':
+        if args.first_pair < 1 or (any(case.startswith('video-') for case in args.case or CASES) and not args.samples):
+            parser.error('轮次从 1 开始；媒体项目需要 --samples')
+        root.mkdir(parents=True, exist_ok=True)
+    elif args.holder_report:
+        require(args.holder_report.is_file(), '持机者报告路径不存在')
+        root.mkdir(parents=True, exist_ok=True)
+    with (root/'.performance.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            if args.mode == 'run':
+                acquire(args, root)
+        finally:
+            incomplete = replay(root)
+            result = stats['report'](root, digest(args.final_hap), getattr(args, 'holder_report', None))
+            result['unfinishedCaptures'] = incomplete
+            write_record(root/'final-performance.json', result)
+        print(root/'final-performance.json')
+        if args.mode == 'run':
+            selected = list(args.case or CASES)
+            selected += [case.replace('mirror-', 'pss-') for case in selected if case.startswith('mirror-')]
+            return int(not all(rows[name]['complete'] for side, rows in result['comparisons'].items()
+                               if args.against in ('both', side) for name in selected))
+        return int(not result['complete'])
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
