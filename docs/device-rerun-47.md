@@ -186,20 +186,31 @@ current && guarded normal-scroll python3 scripts/measure-programmatic-scroll.py 
 
 先查 normal-scroll/programmatic-summary.json 中 complete=true 且有五条 pairs；这是页面驱动滚动。每臂回到原项目标签，可接着运行普通包 Speedometer。两项均须通过零命中审计、渲染流和双时钟实测间隔 ≤1 秒。历史 989 ms 点击失败臂仍作废。
 
-### #53 窗口亮屏锁专项（另留约 5 分钟）
+### #53 窗口亮屏锁专项（普通、GPU 各约 5 分钟）
 
-选一个空档做一次：普通包 Speedometer 开始前，或切 GPU 安装成功后、建 GPU 测量窗前。用外层台账 Bash，当前包已通过 `install_arm`。只在 Ladybird 独立项目窗操作，保留一张同窗的无媒体标签供切换。此项单独存档；输入均发生在基准计时之外。
+普通包和 GPU 包各做一轮，两轮共预留约 10 分钟。下方先定义命令并测普通包，第四步在 GPU 安装成功、重建项目窗后再次调用。两次都在 Speedometer 开始前，用外层台账 Bash，只在 Ladybird 独立项目窗操作，保留一张同窗的无媒体标签供切换。每包分别留存安装身份、三份锁表及判定；缺哪一包就标明该包待测。
 
 按命令提示操作。打开探针后点一次「申请屏幕保持亮屏」，等页面回执落盘；切到同一 Ladybird 窗口的另一标签，采完再切回。命令逐次保存主 PID、完整窗口表和 PowerManager 的运行锁原表，用仓库解析器精确匹配 `SCREEN windowLock_<WinId>`。接电保持唤醒为「永不」（Timeout=-1ms），即使等满 5 分钟屏幕仍亮，也无法按时间判断网页锁是否生效。
 
 ~~~bash
-(
+screen_lock() (
   set -eu -o pipefail
   current
-  D=$(mktemp -d "$RUN/screen-lock.XXXXXXXX")
-  ARM=normal
-  if [[ -d "$RUN/gpu" ]]; then ARM=gpu; fi
+  ARM=$1
+  case "$ARM" in normal) expected=$NORMAL_SHA ;; gpu) expected=$GPU_SHA ;; *) return 2 ;; esac
+  D=$(mktemp -d "$RUN/screen-lock-$ARM.XXXXXXXX")
   cp "$RUN/$ARM/identity.json" "$D/identity.json"
+  raw shell 'bm dump -n moe.kiwi.ladybird' >"$D/current-bms.txt"
+  python3 - "$D" "$expected" "$DEVICE" <<'PY'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1]); receipt = json.loads((d/'identity.json').read_bytes())
+latest = receipt['latestInstall']; raw = (d/'current-bms.txt').read_text(); installed = json.loads(raw[raw.index('{'):])
+if not (receipt['installSucceeded'] and receipt['updateTimeInsideInstallWindow'] and latest['device'] == sys.argv[3]
+        and latest['installedInputSha256'] == sys.argv[2] and installed['name'] == 'moe.kiwi.ladybird'
+        and installed['updateTime'] == latest['deviceUpdateTimeMs']):
+    raise SystemExit('当前安装与本次指定包身份不符')
+PY
   cp "$CONDITIONS" "$D/conditions.json"
   mkdir "$D/site" "$D/results"
   cp scripts/window-acceptance/{web-lock.html,lifecycle.js} "$D/site/"
@@ -277,6 +288,7 @@ for stage in ('acquired','away','returned'):
 if states != [True,False,True]: raise SystemExit('系统锁未达到 开→关→开；保留原表')
 PY
 )
+screen_lock normal
 ~~~
 
 无论专项成功与否，持机者只关闭本次探针标签，恢复项目页及焦点，核对本次转发已撤销，再按当前供电条件准入。失败时先保存现场。锁表缺行或窗口身份变化记为无法判定；完整表中无该窗活动锁则如实记 0。已有[模拟器原件与离线复核命令](emulator-functional-51.md#主机离线复核)：两包的最小化与切标签共四次，网页均释放并重新申请，但三时点系统锁均为 0。真机结果另记。
@@ -298,6 +310,15 @@ python3 scripts/final-performance.py replay --archive "$RUN/normal-speed" --fina
 install_arm "$GPU" "$GPU_SHA" "$RUN/gpu"
 new_project gpu-speed-project
 # 按第二步打开两个新 URL，分别置前产生心跳后执行
+~~~
+
+先测 GPU 的三时点。完成探针收尾、恢复原项目标签后，另起命令运行 GPU Speedometer。
+
+~~~bash
+screen_lock gpu
+~~~
+
+~~~bash
 parked && speed gpu-speed "$GPU" "$RUN/gpu/identity.json"
 python3 scripts/final-performance.py replay --archive "$RUN/gpu-speed" --final-hap "$GPU"
 ~~~
@@ -332,6 +353,6 @@ exit
 python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 ~~~
 
-## #54 新普通包出现后的复核（待测）
+## #54 新包构建已确定，产物与复核结果待补
 
 收到实际签名 HAP 后再核实其绝对路径、SHA-256 和安装身份，在新会话、新目录分别做 **Ladybird 冷启动呈现 5 次**（逐次留新 PID 与呈现回执）和 **Go 镜像页暖进程导航 5 对**（新项目页、同条件配对、保全系统原六窗）。两项分别报告有效次数与缺失回执。现有普通包数字仅归属步骤 1 中 SHA-256 以 `8efa6cab` 开头的旧包；欢迎页到达、可信点击与可核验的首帧呈现分别记录。取得新包前保留原哈希和路径，新包两项均留空。
