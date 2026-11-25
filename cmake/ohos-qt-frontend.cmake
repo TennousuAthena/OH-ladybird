@@ -36,7 +36,7 @@ set_source_files_properties("${memory_observer}" TARGET_DIRECTORY ladybird_impl 
 target_link_libraries(ladybird_impl PRIVATE ace_napi.z)
 target_sources(ladybird_impl PRIVATE "${probe_root}/platform/ohos/OhosSharedImageConsumer.cpp"
     "${probe_root}/platform/ohos/OhosTouchGestureRecognizer.cpp")
-target_link_libraries(ladybird_impl PRIVATE Qt6::OpenGL Qt6::GuiPrivate native_display_manager ohos_native_process)
+target_link_libraries(ladybird_impl PRIVATE Qt6::OpenGL Qt6::GuiPrivate native_display_manager hilog_ndk.z ohos_native_process)
 if(OH_LADYBIRD_ENABLE_DIAGNOSTICS)
     # Reached only through dlsym from the diagnostic loader option.
     target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosSharedDisplayValidation.cpp")
