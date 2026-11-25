@@ -21,8 +21,33 @@
 #include <poll.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef OH_LADYBIRD_SERVICE_HILOG
+#    include <hilog/log.h>
+#    include <pthread.h>
+#endif
 
 namespace WebView {
+#ifdef OH_LADYBIRD_SERVICE_HILOG
+struct ServiceLogReader {
+    FILE* stream;
+    pid_t pid;
+    ByteString role;
+};
+
+static void* forward_service_log(void* context)
+{
+    auto* reader = static_cast<ServiceLogReader*>(context);
+    char line[1024];
+    while (fgets(line, sizeof(line), reader->stream)) {
+        line[strcspn(line, "\n")] = '\0';
+        OH_LOG_Print(LOG_APP, LOG_INFO, 0, "LBService", "role=%{public}s childPid=%{public}d %{public}s", reader->role.characters(), reader->pid, line);
+    }
+    fclose(reader->stream);
+    delete reader;
+    return nullptr;
+}
+#endif
+
 static ErrorOr<JsonObject> await_startup(int fd, StringView role, pid_t pid, bool independent_uid)
 {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
@@ -237,10 +262,16 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
         auto stdout_pipe = TRY(Core::System::pipe2(O_CLOEXEC));
         descriptors[2] = stdout_pipe[0];
         descriptors[3] = stdout_pipe[1];
+        passed.append({ "stdout", descriptors[3] });
+    }
+    bool collect_stderr = capture_output;
+#ifdef OH_LADYBIRD_SERVICE_HILOG
+    collect_stderr = true;
+#endif
+    if (collect_stderr) {
         auto stderr_pipe = TRY(Core::System::pipe2(O_CLOEXEC));
         descriptors[4] = stderr_pipe[0];
         descriptors[5] = stderr_pipe[1];
-        passed.append({ "stdout", descriptors[3] });
         passed.append({ "stderr", descriptors[5] });
     }
     auto isolation = type == ProcessType::RequestServer || type == ProcessType::MediaServer
@@ -258,6 +289,23 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
         if (manager.wait_for_exit(started.pid, std::chrono::seconds(2)).has_value())
             (void)manager.forget_exited(started.pid);
     };
+#ifdef OH_LADYBIRD_SERVICE_HILOG
+    if (!capture_output) {
+        auto* stream = fdopen(descriptors[4], "r");
+        if (!stream)
+            return Error::from_syscall("fdopen(service stderr)"sv, errno);
+        descriptors[4] = -1;
+        auto* reader = new ServiceLogReader { stream, started.pid, role.to_byte_string() };
+        pthread_t thread;
+        auto error = pthread_create(&thread, nullptr, forward_service_log, reader);
+        if (error) {
+            fclose(stream);
+            delete reader;
+            return Error::from_syscall("pthread_create(service stderr)"sv, error);
+        }
+        pthread_detach(thread);
+    }
+#endif
     close(descriptors[7]);
     descriptors[7] = -1;
     TRY(Core::System::fcntl(descriptors[6], F_SETFL, O_NONBLOCK));

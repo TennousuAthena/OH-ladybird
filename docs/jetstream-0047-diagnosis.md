@@ -1,5 +1,15 @@
 # 0047 JetStream 2.2 标签崩溃复测
 
+## 监督 #14 服务输出
+
+OHOS 诊断构建可启用 CMake 选项 `OH_LADYBIRD_SERVICE_HILOG=ON`。普通浏览器启动服务时由父进程持有 stderr 管道读端，从服务 bootstrap 到退出均使用固定标签 `LBService`。HiLog 行头属于父进程的转发线程，正文中的 `role` 和 `childPid` 来自启动回执。核对故障线程时使用系统故障事件的 PID/TID。服务正文以 public 文本写入，所以该选项默认关闭。显式请求测试框架捕获输出的调用方继续独占 stdout/stderr 管道。
+
+冻结源码的 `dbgln` 在 OHOS 分支用 `write(STDERR_FILENO, ...)`，`warnln` 经 `outln(stderr, ...)` 输出。主机模拟子进程通过这两类写入接口输出两行，再写入无换行尾段并中止。父端在子进程退出后读到全部三段。本项检查使用替代 HiLog 接收端，系统投递仍需在独占模拟器核验。
+
+本机目录 `build/jetstream-0047-diagnosis/service-hilog/` 保存 `service-hilog.hap`、`hap-delta.json` 和 `verify/`。诊断包 SHA-256 为 `65ac0d2f5e193c81c4178469cf4b9f186564e43258af0b3cb3ec00c077013882`。与冻结 0047 签名包逐项比对，差异为 `libs/arm64-v8a/liblagom-webview.so` 和 `.pages.info`，SDK 验签通过，证书链与 profile 逐字节一致。
+
+## 原轮证据
+
 原轮证据位于 `build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/`。2026-11-25 12:54:05 收到入口 GET，12:54:08 收到由 `prepareToRun()` 设置的带时间戳的 SVG 请求，12:56:07 的 `early-inspection.jpeg` 同屏显示该轮 URL 和 `This tab crashed`。可定位到页面已执行准备代码。截图时间是崩溃已发生的上界，首个子项是否开始、进程退出状态和信号均缺少原轮记录。两条 RequestServer 的 NativeReady 没有配对的退出记录。该轮结果目录为空。
 
 0047 的 Qt 崩溃页在浏览器自身标记内存超限时显示 `This tab ran out of memory`。通用标题不能区分 IPC 断开、进程故障和系统回收。发生崩溃后，正式采集器会归档当前 HiLog、进程表、faultlogger 目录以及与启动日志身份匹配的 cppcrash。模拟器的 cppcrash 文件名带 UID，报告头分别列出 PID 与 UID。判因时应再核对时间、进程名、Reason、Fault thread 和模块标识。读取失败会保留错误信息。
