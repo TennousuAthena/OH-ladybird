@@ -9,11 +9,31 @@
 static NetConn_HttpProxy snapshot {};
 static int read_status;
 static bool fail_subscription;
+static bool fail_app_subscription;
+static OH_NetConn_AppHttpProxyChange notify_app;
+static bool app_registered;
 static CommonEvent_ReceiveCallback notify;
 static int subscriptions;
 static int handles;
 struct CommonEvent_SubscribeInfo {};
 static CommonEvent_SubscribeInfo info;
+
+int32_t OH_NetConn_RegisterAppHttpProxyCallback(OH_NetConn_AppHttpProxyChange callback, uint32_t* id)
+{
+    if (fail_app_subscription)
+        return 401;
+    assert(!app_registered);
+    notify_app = callback;
+    app_registered = true;
+    *id = 0;
+    return 0;
+}
+
+void OH_NetConn_UnregisterAppHttpProxyCallback(uint32_t id)
+{
+    assert(app_registered && id == 0);
+    app_registered = false;
+}
 
 int32_t OH_NetConn_GetDefaultHttpProxy(NetConn_HttpProxy* out)
 {
@@ -76,15 +96,24 @@ int main()
     strcpy(snapshot.host, "proxy.example/path");
     assert(read()->host.empty());
     snapshot = {};
-    notify(nullptr);
+    std::thread([] { notify_app(&snapshot); }).join();
     assert(notifications == 2 && read()->host.empty());
     read_status = 201;
     assert(!read());
     stop();
     notify(nullptr);
+    notify_app(&snapshot);
+    assert(!app_registered);
     assert(notifications == 2 && subscriptions == 0 && handles == 0);
     fail_subscription = true;
     assert(!start([&] { ++notifications; }));
+    notify_app(&snapshot);
+    assert(notifications == 3 && subscriptions == 0 && handles == 0);
+    stop();
+    fail_subscription = false;
+    fail_app_subscription = true;
+    assert(!start([&] { ++notifications; }));
     notify(nullptr);
-    assert(notifications == 2 && subscriptions == 0 && handles == 0);
+    assert(notifications == 4 && subscriptions == 1 && !app_registered);
+    stop();
 }

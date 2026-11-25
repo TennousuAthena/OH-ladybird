@@ -1,0 +1,4 @@
+{"run": "2426b752972481e300cd397d", "event": "ready", "proxy_endpoint": "127.0.0.1:52443", "urls": ["http://127.0.0.1:52442/2426b752972481e300cd397d/proxy", "http://127.0.0.1:52442/2426b752972481e300cd397d/direct"]}
+{"run": "2426b752972481e300cd397d", "event": "proxy", "phase": "proxy"}
+{"run": "2426b752972481e300cd397d", "event": "origin", "phase": "proxy", "route": "proxy", "receipt": "2481052833927034"}
+{"run": "2426b752972481e300cd397d", "event": "origin", "phase": "direct", "route": "direct", "receipt": "4147465995634550"}

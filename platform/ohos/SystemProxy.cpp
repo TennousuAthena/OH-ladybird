@@ -14,6 +14,14 @@ namespace OhosSystemProxy {
 static std::mutex callback_mutex;
 static std::function<void()> on_change;
 static CommonEvent_Subscriber* subscriber;
+static std::optional<uint32_t> app_callback_id;
+
+static void notify_change()
+{
+    std::lock_guard lock(callback_mutex);
+    if (on_change)
+        on_change();
+}
 
 template<size_t size>
 static std::string_view field(char const (&buffer)[size])
@@ -68,29 +76,27 @@ std::optional<Configuration> read()
 bool start(std::function<void()> schedule_refresh)
 {
     stop();
-    char const* events[] { COMMON_EVENT_HTTP_PROXY_CHANGE, COMMON_EVENT_CONNECTIVITY_CHANGE };
-    auto* info = OH_CommonEvent_CreateSubscribeInfo(events, std::size(events));
-    if (!info)
-        return false;
-    subscriber = OH_CommonEvent_CreateSubscriber(info, [](CommonEvent_RcvData const*) {
-        std::lock_guard lock(callback_mutex);
-        if (on_change)
-            on_change();
-    });
-    OH_CommonEvent_DestroySubscribeInfo(info);
-    if (!subscriber)
-        return false;
     {
         std::lock_guard lock(callback_mutex);
         on_change = std::move(schedule_refresh);
     }
+    uint32_t id {};
+    if (OH_NetConn_RegisterAppHttpProxyCallback([](NetConn_HttpProxy*) { notify_change(); }, &id) == 0)
+        app_callback_id = id;
+    char const* events[] { COMMON_EVENT_HTTP_PROXY_CHANGE, COMMON_EVENT_CONNECTIVITY_CHANGE };
+    auto* info = OH_CommonEvent_CreateSubscribeInfo(events, std::size(events));
+    if (!info)
+        return false;
+    subscriber = OH_CommonEvent_CreateSubscriber(info, [](CommonEvent_RcvData const*) { notify_change(); });
+    OH_CommonEvent_DestroySubscribeInfo(info);
+    if (!subscriber)
+        return false;
     if (OH_CommonEvent_Subscribe(subscriber) != COMMONEVENT_ERR_OK) {
         OH_CommonEvent_DestroySubscriber(subscriber);
         subscriber = nullptr;
-        stop();
         return false;
     }
-    return true;
+    return app_callback_id.has_value();
 }
 
 void stop()
@@ -103,6 +109,10 @@ void stop()
         OH_CommonEvent_UnSubscribe(subscriber);
         OH_CommonEvent_DestroySubscriber(subscriber);
         subscriber = nullptr;
+    }
+    if (app_callback_id) {
+        OH_NetConn_UnregisterAppHttpProxyCallback(*app_callback_id);
+        app_callback_id.reset();
     }
 }
 

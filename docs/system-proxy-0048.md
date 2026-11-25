@@ -8,6 +8,8 @@
 
 ## 验证记录
 
+后续修复增加了应用代理回调 OH_NetConn_RegisterAppHttpProxyCallback，并保留公共代理和连接事件订阅。任一订阅失败时保留成功的订阅，退出时分别注销。主机替身测试覆盖应用通知、部分注册失败和注销；2in1 模拟器的同进程热清除实测及无线 HDC 验收条件见 [0048 系统代理与直连回执](system-proxy-0048-measurement.md)。以下为原始实现的验证记录。
+
 - 在独立源码目录重放移植仓库 `f3add8c` 的补丁及 0048，共 39 个，逐文件校验通过。另取 `fa2fb3f` 的已提交补丁与 0048 组合重放，共 40 个，校验通过。
 - macOS arm64 主机使用 SDK 的公开声明和替身实现，验证空配置、有效端点、排除项、通配符、IPv6、越界计数、未终止字段、读取失败、异线程通知、清除、注册失败与退订后的迟到回调。独立目录以主机 OpenSSL 3 和 Qt 6.12 配置 `probes/process-host`，CTest 5/5 通过。
 - 按冻结普通配置的编译参数交叉编译 `Application.cpp` 与 `SystemProxy.cpp`。生成头、其余目标文件及依赖库从既有普通构建只读复用，两个新目标文件及重新链接的 `liblagom-webview.so` 均写入临时目录。链接开启 `--no-undefined`，ELF 为 AArch64，动态依赖包含 `libnet_connection.so` 和 `libohcommonevent.so`。

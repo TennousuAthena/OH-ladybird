@@ -35,6 +35,10 @@ def main():
         parser.error('模拟器使用回环转发，专用 Wi-Fi 使用独立接口')
     if not emulator and not sys.stdin.isatty():
         parser.error('Wi-Fi 模式需持机者在系统设置中核对专用 SSID 并恢复')
+    if not emulator:
+        test_ssid = input('仅在主机与设备已通过同一无上行专用 Wi-Fi 建立无线 HDC、设备无其他上行或 VPN 时，输入当前专用 SSID；现网请直接回车退出：').strip()
+        if not test_ssid:
+            parser.error('缺少独立测试网络；请保留当前网络和无线 HDC')
     out = args.output
     out.mkdir(parents=True, exist_ok=False)
     remote = '/data/local/tmp/lb0048-' + uuid.uuid4().hex
@@ -122,20 +126,17 @@ def main():
         cleanup.callback(shell,'rm','-f',remote,remote+'.jpeg')
         shell('chmod','700',remote)
         if not emulator:
+            results['operatorTestSSID'] = test_ssid
+            results['testRoute'] = wifi_route()
             results['originalNetworkProxy'] = read_proxy()
             results['originalRoutes'] = shell('ip', '-4', 'route', 'show', 'default')
             def return_to_network():
-                input('恢复测试前网络、蜂窝与自动切网开关，核对后按回车：')
                 results['returnedNetworkProxy'] = read_proxy()
                 results['returnedRoutes'] = shell('ip', '-4', 'route', 'show', 'default')
                 results['originalNetworkVerified'] = (results['returnedNetworkProxy'] == results['originalNetworkProxy'] and results['returnedRoutes'] == results['originalRoutes'])
                 if not results['originalNetworkVerified']:
                     raise RuntimeError('恢复后的默认路由或 SDK 读回与测试前不符')
             cleanup.callback(return_to_network)
-            results['operatorTestSSID'] = input('接入无上行的专用 Wi-Fi，确认代理为“无”、已停用其他上行且无 PAC/VPN，输入设置页显示的专用 SSID：').strip()
-            if not results['operatorTestSSID']:
-                raise RuntimeError('缺少专用 SSID')
-            results['testRoute'] = wifi_route()
         baseline=results['before']=read_proxy()
         if baseline['host'] or baseline['port'] or baseline['exclude'] or baseline['rc'] not in ((0,2100208) if emulator else (0,)):
             raise RuntimeError('测试网络已有代理或代理状态未知，已保留原设置')
