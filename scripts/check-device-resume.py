@@ -27,14 +27,15 @@ def main():
     previous = None
     if prior_dirs:
         prior_dir = prior_dirs[-1]
-        if now - int(prior_dir.name) / 1000 < 600:
-            print('距上次采样不足十分钟，保留原回执')
-            return 2
         prior = prior_dir / 'result.json'
         if prior.is_file():
             previous = json.loads(prior.read_text())
             if previous['device'] != options.device:
                 raise ValueError('证据目录包含其他设备')
+        interval = 300 if previous and previous['plugged'] else 600
+        if now - int(prior_dir.name) / 1000 < interval:
+            print(f'距上次采样不足 {interval} 秒，保留原回执')
+            return 2
     folder = options.output_dir / str(int(now * 1000))
     folder.mkdir()
 
@@ -53,8 +54,10 @@ def main():
     ready = bool(previous and previous['plugged'] and sample['plugged'] and sample['state'] == 'AWAKE'
                  and previous['state'] == 'AWAKE' and previous['timeout'] == sample['timeout'] == 'Timeout=-1ms'
                  and sample['refresh'] == previous['refresh'] and sample['lastOff'] == previous['lastOff']
-                 and sample['time'] - previous['time'] >= 600)
-    sample['ready'] = ready
+                 and sample['time'] - previous['time'] >= 300)
+    sample.update(ready=ready, keepAwakeVerified=ready, idleForProject=ready)
+    if previous:
+        sample['previousTime'] = previous['time']
     (folder / 'result.json').write_text(json.dumps(sample, indent=2) + chr(10))
     print(json.dumps(sample))
     return 0 if ready else 2

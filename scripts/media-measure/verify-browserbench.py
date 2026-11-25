@@ -141,7 +141,7 @@ class Fixture:
             service = words[2]
             if service == 'AudioPolicyService':
                 return self.policy if words[-1] == '-v' else self.routes
-            return {'PowerManagerService':chr(10).join(['Current State: AWAKE','ScreenOffTime: Timeout=-1ms','Last Screen Off: 23440592']), 'BatteryService':chr(10).join(['pluggedType: 1','temperature: 275']),
+            return {'PowerManagerService':chr(10).join(['Current State: AWAKE','ScreenOffTime: Timeout=-1ms','Last Screen Off: 23440592', 'Last Refresh: 70916094']), 'BatteryService':chr(10).join(['pluggedType: 1','temperature: 275']),
                     'DisplayPowerManagerService':'DeviceBrightness=2', 'WindowManagerService':'Focus window: 5\nladybird0 0 2 5 [0 0 3120 2080]\nbrowser0 0 3 5 [0 0 3120 2080]'}[service]
         if words[:2] == ['aa','start']:
             assert self.muted and self.active is None

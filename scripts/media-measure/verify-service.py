@@ -72,7 +72,7 @@ def exercise(entry, initially_muted, directory, matrix=False):
             if command == ['shell', 'param get const.product.model']:
                 data = 'HAD-W32'
             elif command == ['shell', 'hidumper -s PowerManagerService -a -a']:
-                data = chr(10).join(('Current State: AWAKE', 'ScreenOffTime: Timeout=-1ms', 'Last Screen Off: 23440592'))
+                data = chr(10).join(('Current State: AWAKE', 'ScreenOffTime: Timeout=-1ms', 'Last Screen Off: 23440592', 'Last Refresh: 70916094'))
             elif command == ['shell', 'hidumper -s BatteryService -a -i']:
                 data = chr(10).join(('pluggedType: 1', 'temperature: 275'))
             elif command == ['shell', 'hidumper -s DisplayPowerManagerService -a -a']:

@@ -93,7 +93,7 @@ def main():
             nonlocal initial_conditions
             try:
                 values = read_conditions(shell, dest / f'conditions-{stage}.txt', initial_conditions)
-            except (RuntimeError, subprocess.SubprocessError) as error:
+            except (InterruptedError, RuntimeError, subprocess.SubprocessError) as error:
                 result.update(passed=False, error=str(error))
                 save(out / 'summary.json', results)
                 raise InterruptedError(str(error)) from error

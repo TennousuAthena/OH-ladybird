@@ -215,6 +215,8 @@ def collect(args, out):
                         report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)
                     except Exception as error:
                         report[suite] = dict(complete=False, error=str(error))
+                        if isinstance(error, InterruptedError):
+                            raise
                         session.stop()
                     finally:
                         write_record(out / 'summary.json', report)

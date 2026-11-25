@@ -239,12 +239,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     continue
                 if external_suite:
                     (directory/'run-id.txt').write_text(rid)
+                    idle = read_conditions(shell, directory / 'conditions-after-input.txt', initial_conditions)['lastRefresh']
                     deadline = time.monotonic() + (5400 if args.suite == 'JetStream2.2' else 1800)
                     next_probe = time.monotonic() + 30
                     while not result.exists() and time.monotonic() < deadline:
                         time.sleep(2)
                         if time.monotonic() < next_probe or result.exists():
                             continue
+                        read_conditions(shell, directory / 'conditions-running.txt', initial_conditions, idle_since=idle)
                         gate = capture(directory, 'suite-probe')
                         crash = visible_suite_crash(gate, args.port, rid, args.suite)
                         if crash and not result.exists():
@@ -276,6 +278,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                                 return 1
                         next_probe = time.monotonic() + 90
                     capture(directory, 'suite-end')
+                    read_conditions(shell, directory / 'conditions-before-cleanup.txt', initial_conditions, idle_since=idle)
                     if after_result:
                         after_result(bundle, directory)
                     read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
