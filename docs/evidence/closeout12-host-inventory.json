@@ -1,0 +1,275 @@
+{
+  "asOf": "2026-11-25T13:52:14.375972+08:00",
+  "device": "192.168.2.121:40679",
+  "identity": "build/accept-final-d8ecca134-device/conditions.json",
+  "scope": "主机历史及本机瞬时监听；当前设备状态待持有人独立回读",
+  "original": {
+    "foreground": {
+      "value": {
+        "name": "SCBSystemMomentXPane",
+        "windowId": 94
+      },
+      "source": "build/accept-foreground-original.txt"
+    },
+    "power": {
+      "value": {
+        "接通电源，设备闲置时熄屏": "永不",
+        "接通电源，设备闲置时睡眠": "永不",
+        "电池供电，设备闲置时熄屏": "15分钟",
+        "电池供电，设备闲置时睡眠": "30分钟"
+      },
+      "source": "build/accept-power-settings-before.json"
+    },
+    "volume": {
+      "value": {
+        "route": "SPEAKER",
+        "deviceId": 1,
+        "level": 11,
+        "muted": false
+      },
+      "source": "build/accept-closeout-11/0047-bench/volume/original.json"
+    },
+    "volumeCorroboration": [
+      "build/accept-final-d8ecca134-device/audio-before-readonly.txt",
+      "build/accept-final-d8ecca134-device/audio-routes-readonly.txt"
+    ]
+  },
+  "protected": {
+    "installedBefore": "build/accept-d8ecca134-device/installed-before.txt",
+    "systemBrowser": "build/accept-d8ecca134-device/system-browser-bundle.txt",
+    "originalWindows": "build/accept-foreground-original.txt",
+    "imeForwardBefore": "build/accept-final-d8ecca134-device/ime/forward-before.txt"
+  },
+  "operatorCaptures": [],
+  "sessions": [
+    {
+      "reader": "/data/local/tmp/media-read-22d1b7cc7da647f28178060130d99748",
+      "journal": "build/device-batch-media-normal-1/recovery.json",
+      "readerPresentInExport": null,
+      "hostReader": "build/device-batch-media-normal-1/audio-read"
+    },
+    {
+      "reader": null,
+      "forward": null,
+      "active": null,
+      "finished": true,
+      "volume_restored": true,
+      "journal": "build/accept-closeout-11/0047-bench/recovery.json",
+      "original": {
+        "value": {
+          "route": "SPEAKER",
+          "deviceId": 1,
+          "level": 11,
+          "muted": false
+        },
+        "source": "build/accept-closeout-11/0047-bench/volume/original.json"
+      },
+      "restored": {
+        "value": {
+          "route": "SPEAKER",
+          "deviceId": 1,
+          "level": 11,
+          "muted": false
+        },
+        "source": "build/accept-closeout-11/0047-bench/volume/restored.json"
+      }
+    },
+    {
+      "reader": null,
+      "forward": "tcp:65475",
+      "active": "com.huawei.hmos.browser",
+      "finished": false,
+      "volume_restored": false,
+      "journal": "build/accept-closeout-11/0047-motion/recovery.json",
+      "exactReverseInExport": null,
+      "original": {
+        "value": {
+          "route": "SPEAKER",
+          "deviceId": 1,
+          "level": 11,
+          "muted": false
+        },
+        "source": "build/accept-closeout-11/0047-motion/volume/original.json"
+      }
+    }
+  ],
+  "observedWindows": [
+    {
+      "name": "ladybird0",
+      "windowId": 177,
+      "pid": 54139,
+      "observed": "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-ladybird/windows.txt",
+      "start": "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-ladybird/start.txt",
+      "page": "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-ladybird/screen-gate-1.json"
+    },
+    {
+      "name": "browser0",
+      "windowId": 178,
+      "pid": 54172,
+      "observed": "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-system/windows.txt",
+      "start": "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-system/start.txt",
+      "page": "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-system/screen-gate-1.json"
+    }
+  ],
+  "localPagePorts": {
+    "18859": "build/accept-final-d8ecca134-device/gpu-pages/pdf-viewer-check/attempt-01/browser-loader-report.json",
+    "18861": "build/accept-final-d8ecca134-device/gpu-touch/disabled-start.json",
+    "18858": "build/accept-final-d8ecca134-device/ime-0045/first-candidate.json",
+    "18863": "build/accept-0045-device/normal-ime/first-candidate.json",
+    "62765": "build/accept-0045-device/normal-pixels/launch/attempt-01/browser-loader-report.json",
+    "61450": "build/accept-0045-device/normal-tabs/initial.json",
+    "63122": "build/accept-0045-device/normal-tabs-retry/initial.json",
+    "49460": "build/accept-0045-device/normal-tabs-two-pages/initial.json",
+    "50039": "build/cold-start-2in1-verified/summary.json",
+    "18865": "build/device-batch-mirror-python-pair5/5-ladybird/screen-gate-0.json",
+    "59758": "build/device-batch-normal-regression/normal-pixels/launch/attempt-01/browser-loader-report.json",
+    "57911": "build/device-batch-normal-regression/normal-tabs/first-tab.json",
+    "59140": "build/device-batch-normal-regression/normal-tabs-retry/first-tab.json",
+    "61634": "build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/screen-gate-1.json",
+    "65475": "build/accept-closeout-11/0047-motion/MotionMark1.2/1-ladybird/screen-gate-1.json"
+  },
+  "priorUsbSession": {
+    "ports-before.txt": "build/pc-20261117-0206/ports-before.txt",
+    "ports-owned.txt": "build/pc-20261117-0206/ports-owned.txt",
+    "ports-final.txt": "build/pc-20261117-0206/ports-final.txt",
+    "cleanup-correction.json": "build/pc-20261117-0206/cleanup-correction.json",
+    "host-cleanup-final.json": "build/pc-20261117-0206/host-cleanup-final.json"
+  },
+  "hostListeners": [
+    {
+      "pid": 1260,
+      "endpoints": [
+        "127.0.0.1:57907"
+      ],
+      "cwd": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird",
+      "argv": [
+        "python3",
+        "scripts/diagnose-jetstream.py",
+        "--output",
+        "build/jetstream-0047-diagnosis/trace1"
+      ],
+      "files": {
+        "1": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/jetstream-0047-diagnosis/serve.log",
+        "2": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/jetstream-0047-diagnosis/serve.log"
+      },
+      "disposition": "本机采样时在监听，保留并由该轮负责人交接"
+    },
+    {
+      "pid": 14874,
+      "endpoints": [
+        "127.0.0.1:65475"
+      ],
+      "cwd": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird",
+      "argv": [
+        "python3",
+        "scripts/media-measure/quiet-browserbench.py",
+        "run",
+        "--volume-backend",
+        "service",
+        "--device",
+        "192.168.2.121:40679",
+        "--output",
+        "build/accept-closeout-11/0047-motion",
+        "--suite",
+        "MotionMark1.2"
+      ],
+      "files": {
+        "1": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/accept-closeout-11/0047-motion.log",
+        "2": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/accept-closeout-11/0047-motion.log"
+      },
+      "disposition": "本机采样时在监听，保留并由该轮负责人交接"
+    },
+    {
+      "pid": 38702,
+      "endpoints": [
+        "127.0.0.1:57908"
+      ],
+      "cwd": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird",
+      "argv": [
+        "python3",
+        "scripts/diagnose-jetstream.py",
+        "--port",
+        "57908",
+        "--output",
+        "build/jetstream-0047-diagnosis/trace2"
+      ],
+      "files": {},
+      "disposition": "本机采样时在监听，保留并由该轮负责人交接"
+    },
+    {
+      "pid": 62843,
+      "endpoints": [
+        "127.0.0.1:57910"
+      ],
+      "cwd": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird",
+      "argv": [
+        "python3",
+        "scripts/diagnose-jetstream.py",
+        "--start",
+        "button",
+        "--port",
+        "57910",
+        "--output",
+        "build/jetstream-0047-diagnosis/gate-button"
+      ],
+      "files": {},
+      "disposition": "本机采样时在监听，保留并由该轮负责人交接"
+    },
+    {
+      "pid": 69438,
+      "endpoints": [
+        "127.0.0.1:60997"
+      ],
+      "cwd": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird",
+      "argv": [
+        "python3",
+        "scripts/speedometer-jit-pairs.py"
+      ],
+      "files": {},
+      "disposition": "本机采样时在监听，保留并由该轮负责人交接"
+    }
+  ],
+  "sourceSHA256": {
+    "build/accept-final-d8ecca134-device/conditions.json": "48c21a3dbae6c03f957357f419d20dedbd8385b8ba99c81f072642a6221f50ac",
+    "build/accept-foreground-original.txt": "486a8aae463c88a9bc6f6e3e640d16f14df58b1fe4da26a0b0b726db86fb9e2c",
+    "build/accept-power-settings-before.json": "6e2fcb2abe9685ba6cbd0eb3188c08c3eb82f3ee3c429f0eb864ecf5ddb92975",
+    "build/accept-closeout-11/0047-bench/volume/original.json": "f71698b981a81e377a85be56b3cb345d4cd8cd056414b26fa084cf8220531b3b",
+    "build/accept-final-d8ecca134-device/audio-before-readonly.txt": "eff690dcf76345c8f7838cc62e4022045e4567c239d87d60682f14fc211fcdba",
+    "build/accept-final-d8ecca134-device/audio-routes-readonly.txt": "01723a6e15efc570af07514387990ca772a8ff0b487b539549355df80f3bdf9d",
+    "build/accept-d8ecca134-device/installed-before.txt": "eeeb1101b929bcd04d2f2ff46f45658511be45d710a699a90205520c121b29b8",
+    "build/accept-d8ecca134-device/system-browser-bundle.txt": "1d4bc404e21463548cfcf05b3bcfaa9ca106d73147b7f0a18ff573b62ba3f6e3",
+    "build/accept-final-d8ecca134-device/ime/forward-before.txt": "c769b18b5babef2903583320036d1e507ee1e80e1386b29d098721999cd20bcf",
+    "build/device-batch-media-normal-1/recovery.json": "1b50f29853bfd20ba3b6b7f0d63e105e93297b6afed43360ad06b37af79e8e7e",
+    "build/device-batch-media-normal-1/audio-read": "f36f2718d1f0d60c82dbda4df88ed9230c42d6d28c1c088c690e28247a4f24ca",
+    "build/accept-closeout-11/0047-bench/recovery.json": "24f9c8d33c8a609f3d3903d2bb030eb443149dcb8f3cb8e32e572334c1bc11c7",
+    "build/accept-closeout-11/0047-bench/volume/restored.json": "f71698b981a81e377a85be56b3cb345d4cd8cd056414b26fa084cf8220531b3b",
+    "build/accept-closeout-11/0047-motion/recovery.json": "e4eee9e50bdca8c3e04a9c70bf0739201aa43ba2db4b91b38b4dea603e7c0cda",
+    "build/accept-closeout-11/0047-motion/volume/original.json": "f71698b981a81e377a85be56b3cb345d4cd8cd056414b26fa084cf8220531b3b",
+    "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-ladybird/windows.txt": "a9d03ab9caec5f40dc73c48b13f188a3391b18c16437db284e97454157f342fa",
+    "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-ladybird/start.txt": "4765cf6e38f61be3ce9fa13fdcf53077b79f3da39c947a2123d1facd6c0e3962",
+    "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-ladybird/screen-gate-1.json": "07d02725c8b689ec06139cb348620b7068601361887dbb6e047f138892d87aab",
+    "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-system/windows.txt": "1258f3bd2c517c827abb8f10cb956da2742a568edab54623e590c672be9f9e71",
+    "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-system/start.txt": "4765cf6e38f61be3ce9fa13fdcf53077b79f3da39c947a2123d1facd6c0e3962",
+    "build/accept-final-d8ecca134-device/navigation-0045-same-window/1-system/screen-gate-1.json": "a48bd1b84bac23150cedeefcb5425dee819344aaf7ee16d853e61ef3c8ec29ef",
+    "build/accept-final-d8ecca134-device/gpu-pages/pdf-viewer-check/attempt-01/browser-loader-report.json": "1ea023f31b3cfc0fec07812aedbe0ca12a9699e36d16eddc1839b1a759c0f9f4",
+    "build/accept-final-d8ecca134-device/gpu-touch/disabled-start.json": "4a55dd0202932dd2ac7056e90fad07e600de23d5083caf3939c3efa086618bb6",
+    "build/accept-final-d8ecca134-device/ime-0045/first-candidate.json": "c1ccdf7fb568d588c33f48072eec8b4abac767183864f66b5f5f4d72bba84851",
+    "build/accept-0045-device/normal-ime/first-candidate.json": "ce23e38abe7e426843c52839784a8c0ce27e3dbc3710ebf21ec6f1fd400e7b09",
+    "build/accept-0045-device/normal-pixels/launch/attempt-01/browser-loader-report.json": "68fc3c56fb272d45121ac5ce2001233a442c72df3073544216d225ba4d780fc0",
+    "build/accept-0045-device/normal-tabs/initial.json": "d07e5ab1a52dbd596f9a9449142fd3be72e413b5378dcbd86b8a8c58d7eaf72e",
+    "build/accept-0045-device/normal-tabs-retry/initial.json": "b8b28d4e5edfb5a188c31c5db5548618bd0a3e00d5215c4e903a3152db60e886",
+    "build/accept-0045-device/normal-tabs-two-pages/initial.json": "b8de32782da55cae0d261138aa9155c978c5eae9522c3476f729cd4592b0646d",
+    "build/cold-start-2in1-verified/summary.json": "a5a0a5bc72c66deae44b2d87dde5d07ae79bc2227d78483f584475020e412181",
+    "build/device-batch-mirror-python-pair5/5-ladybird/screen-gate-0.json": "94f0c4faddf2134f5a135290bb69af220d472ed1ac1d91d07f731a2d5a87f348",
+    "build/device-batch-normal-regression/normal-pixels/launch/attempt-01/browser-loader-report.json": "e9bb7fe4482da21fbd2f8fb598b09b9870bd6415c7a1620f835c44db1bc4e564",
+    "build/device-batch-normal-regression/normal-tabs/first-tab.json": "99a8b4b02191baab088f489d34ff1fb3dfef9c6c541789ed7280c47a05cbb6ca",
+    "build/device-batch-normal-regression/normal-tabs-retry/first-tab.json": "2a885812e8c4daf166bc119d792680d2137a0686ef32c2ad757e8cb6d9abfa12",
+    "build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/screen-gate-1.json": "bb3ba50afd6dc54944a25a1daa9db3394518b854967178e68533c39abdb9df70",
+    "build/accept-closeout-11/0047-motion/MotionMark1.2/1-ladybird/screen-gate-1.json": "a61283eb0cca677421b96be3372579826d04e6e3390a4eff96be1131f4d32617",
+    "build/pc-20261117-0206/ports-before.txt": "465c6ea0be785220b2d054ab72c80dc4e33e546475e18d1b788545f4ab4b279b",
+    "build/pc-20261117-0206/ports-owned.txt": "83d12717c10fb5172d58b334a3dfa84ffa5f7c4c09844187dba75d4bf662d76a",
+    "build/pc-20261117-0206/ports-final.txt": "83d12717c10fb5172d58b334a3dfa84ffa5f7c4c09844187dba75d4bf662d76a",
+    "build/pc-20261117-0206/cleanup-correction.json": "94c74a15b23cbaf3aa712edd80dd123d4916259271bd0bec5746b37ed831c81d",
+    "build/pc-20261117-0206/host-cleanup-final.json": "27f0d871cda8aa90bbb8876991bfe635258c1322b1c0765db313b7fcced75aae"
+  }
+}
