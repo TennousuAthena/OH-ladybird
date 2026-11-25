@@ -47,6 +47,14 @@ def verify_exit_capture(directory):
 class Fixture:
     def __init__(self, evidence, fault=None):
         self.policy = (evidence / 'audio-before-readonly.txt').read_text()
+        self.muted_policy = self.policy
+        for before, after in (
+            (' - MUSIC: 11\n', ' - MUSIC: 0\n'),
+            (' MUSIC: mute = 0 ', ' MUSIC: mute = 1 '),
+            (' - AudioStreamType: 1   streamMuteStatus: 0\n', ' - AudioStreamType: 1   streamMuteStatus: 1\n'),
+        ):
+            assert self.policy.count(before) == 1, before
+            self.muted_policy = self.muted_policy.replace(before, after)
         self.routes = (evidence / 'audio-routes-readonly.txt').read_text()
         self.fault = fault
         self.muted = False
@@ -153,7 +161,9 @@ class Fixture:
                 auto = 'ON' if self.fault == 'auto-brightness' and self.power_reads >= 3 else 'OFF'
                 return f'DeviceBrightness=2\nAuto Adjust Brightness: {auto}'
             if service == 'AudioPolicyService':
-                return self.policy if words[-1] == '-v' else self.routes
+                if words[-1] == '-v':
+                    return self.muted_policy if self.muted else self.policy
+                return self.routes
             if service == 'PowerManagerService':
                 if self.muted and not self.guard_active:
                     self.power_reads += 1
