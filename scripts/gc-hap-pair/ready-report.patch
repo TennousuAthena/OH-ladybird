@@ -1,0 +1,21 @@
+--- a/NativeServiceEntry.cpp
++++ b/NativeServiceEntry.cpp
+@@ -36,6 +36,7 @@
+ #ifndef OHOS_SERVICE_ROLE
+ #    error "A fixed packaged service role is required"
+ #endif
++extern "C" size_t ohos_gc_marker_config(bool* from_environment);
+ static constexpr StringView service_role { OHOS_SERVICE_ROLE, sizeof(OHOS_SERVICE_ROLE) - 1 };
+ static int s_startup_fd = -1;
+ static int s_received_ipc_fd = -1;
+@@ -326,6 +327,10 @@
+     startup.set("socketPeerQueryErrno"sv, peer_query_errno);
+     startup.set("startupTokenVerified"sv, true);
+     startup.set("parentIdentitySource"sv, peer_query_errno == 0 ? "SO_PEERCRED and launch token"sv : "NCP envelope and launch token"sv);
++    bool from_environment = false;
++    auto marker_threads = ohos_gc_marker_config(&from_environment);
++    startup.set("gcMarkerThreads"sv, static_cast<u32>(marker_threads));
++    startup.set("gcMarkerConfigSource"sv, from_environment ? "environment"sv : "default"sv);
+     startup.set("isolationVerified"sv, true);
+ #ifdef OHOS_RESOURCE_PROBE
+     startup.set("resourceCatalog"sv, Ladybird::OHOS::verify_packaged_resources());

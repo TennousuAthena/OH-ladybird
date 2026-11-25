@@ -1,0 +1,38 @@
+--- a/Libraries/LibGC/Rust/src/pool.rs
++++ b/Libraries/LibGC/Rust/src/pool.rs
+@@ -16,19 +16,31 @@
+ 
+ /// The threads that mark a heap, the thread that owns it included.
+ pub(crate) fn thread_count() -> usize {
+-    static COUNT: OnceLock<usize> = OnceLock::new();
++    marker_config().0
++}
++
++fn marker_config() -> (usize, bool) {
++    static COUNT: OnceLock<(usize, bool)> = OnceLock::new();
+     *COUNT.get_or_init(|| {
+         if let Some(count) = std::env::var("LIBGC_MARKER_THREADS")
+             .ok()
+             .and_then(|value| value.trim().parse::<usize>().ok())
+         {
+-            return count.clamp(1, 64);
++            return (count.clamp(1, 64), true);
+         }
+-        std::thread::available_parallelism()
++        let count = std::thread::available_parallelism()
+             .map_or(1, usize::from)
+-            .min(DEFAULT_MAX_THREADS)
++            .min(DEFAULT_MAX_THREADS);
++        (count, false)
+     })
+ }
+ 
++#[unsafe(no_mangle)]
++pub extern "C" fn ohos_gc_marker_config(from_environment: &mut bool) -> usize {
++    let (count, explicit) = marker_config();
++    *from_environment = explicit;
++    count
++}
++
+ /// What a collection hands the helpers: a function they each call with the data and their index, from 1 up.
+ #[derive(Clone, Copy)]
