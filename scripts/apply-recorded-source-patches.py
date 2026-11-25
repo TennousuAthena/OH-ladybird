@@ -12,6 +12,7 @@ def main():
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--revision', required=True)
     parser.add_argument('--patch-dir', type=Path, required=True)
+    parser.add_argument('--verify-only', action='store_true', help='Require the complete series without changing the source')
     args = parser.parse_args()
     source = args.source.resolve()
     def git(*arguments, cwd=source, check=True):
@@ -53,6 +54,8 @@ def main():
                 checkpoint = index
         if checkpoint is None:
             raise SystemExit('Cached source differs from every recorded patch checkpoint')
+        if args.verify_only and checkpoint != len(patches):
+            raise SystemExit('Source is missing recorded patches')
         for patch in patches[checkpoint:]:
             git('apply', '--check', str(patch))
             git('apply', str(patch))

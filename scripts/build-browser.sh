@@ -38,7 +38,16 @@ native_build="${OH_LADYBIRD_CORE_BUILD:-$probe_root/build/ohos-core-probe}"
 package_build="${OH_LADYBIRD_PACKAGE_BUILD:-$probe_root/build/$browser_preset}"
 # Keep the source patch checks and all feature switches explicit for fresh caches.
 bash "$probe_root/scripts/bootstrap-ladybird-source.sh"
-bash "$probe_root/scripts/build-qt-ohos-platform.sh"
+qt_kit=${OH_LADYBIRD_RELEASE_QT_KIT:-}
+qt_package_args=()
+if [[ -n $qt_kit ]]; then
+    test "$OH_LADYBIRD_QT_HOST_PREFIX" = "$qt_kit/.local/qt-host-6.12.0"
+    test "$OH_LADYBIRD_QT_OHOS_PREFIX" = "$qt_kit/.local/qt-ohos-6.12.0"
+    python3 "$probe_root/scripts/release-qt-proof.py" verify "$qt_kit"
+    qt_package_args+=("-DOH_LADYBIRD_JPEG_LIBRARY=$qt_kit/.local/clean-libs/libjpeg.so")
+else
+    bash "$probe_root/scripts/build-qt-ohos-platform.sh"
+fi
 python3 "$probe_root/scripts/bootstrap-web-dependencies.py" --only angle ffmpeg
 # Device diagnostics ship only in smoke and the experimental GPU package unless overridden.
 case "$browser_preset" in
@@ -88,6 +97,7 @@ cmake -S "$probe_root/probes/core" -B "$native_build" -G Ninja \
     -DOH_LADYBIRD_ENABLE_RESOURCE_PROBE=OFF \
     -DOH_LADYBIRD_ENABLE_QT_FRONTEND=ON \
     -DOHOS_QT_PREFIX="$OH_LADYBIRD_QT_OHOS_PREFIX" \
+    -DQT_HOST_PATH="$OH_LADYBIRD_QT_HOST_PREFIX" \
     -DOH_LADYBIRD_ENABLE_DIAGNOSTICS="$diagnostics" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" \
     -DOHOS_SKIA_PREFIX="$skia_prefix" \
@@ -112,6 +122,7 @@ esac
 toolchain_build="$package_build/toolchain-probe"
 bash "$probe_root/scripts/build-toolchain-probe.sh" "$toolchain_build" "$toolchain_mode"
 cmake --preset "$browser_preset" -B "$package_build" -DOH_LADYBIRD_CORE_BUILD="$native_build" \
+    ${qt_package_args[@]+"${qt_package_args[@]}"} \
     -DOH_LADYBIRD_TOOLCHAIN_BUILD="$toolchain_build" -DOH_LADYBIRD_TOOLCHAIN_RUST_PROFILE="$rust_profile" \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" -DOHOS_SKIA_PREFIX="$skia_prefix" \
     -DOH_LADYBIRD_COMPILE_API=26 -DOH_LADYBIRD_TARGET_API=26 -DOH_LADYBIRD_COMPATIBLE_API=26 \

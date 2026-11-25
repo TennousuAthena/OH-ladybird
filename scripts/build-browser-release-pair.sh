@@ -13,6 +13,10 @@ cd "$root"
 git rev-parse HEAD > "$output/revision.txt"
 git status --porcelain=v1 > "$output/worktree.txt"
 shasum -a 256 patches/{ladybird,qt}/*.patch > "$output/patches.sha256"
+export OH_LADYBIRD_RELEASE_QT_KIT="$output/qt-kit"
+bash scripts/bootstrap-release-qt.sh "$OH_LADYBIRD_RELEASE_QT_KIT" "$(cat "$output/revision.txt")"
+export OH_LADYBIRD_QT_HOST_PREFIX="$OH_LADYBIRD_RELEASE_QT_KIT/.local/qt-host-6.12.0"
+export OH_LADYBIRD_QT_OHOS_PREFIX="$OH_LADYBIRD_RELEASE_QT_KIT/.local/qt-ohos-6.12.0"
 mkdir -p "$root/.local/src"
 export LADYBIRD_SOURCE_DIR
 LADYBIRD_SOURCE_DIR=$(mktemp -d "$root/.local/src/ladybird-release.XXXXXX")
@@ -36,5 +40,9 @@ for preset in ohos-browser ohos-browser-webgl-shared-gpu; do
     export OH_LADYBIRD_CORE_BUILD="$output/$preset/native"
     export OH_LADYBIRD_PACKAGE_BUILD="$output/$preset/hap"
     bash scripts/build-browser.sh "$preset" 2>&1 | tee "$output/$preset/build.log"
+    entry="$OH_LADYBIRD_PACKAGE_BUILD/harmonyos-build/entry"
+    python3 scripts/release-qt-proof.py package "$OH_LADYBIRD_RELEASE_QT_KIT" \
+        "$entry/build/default/outputs/default/entry-default-signed.hap" "$entry" > "$output/$preset/qt-plugin.json.tmp"
+    mv "$output/$preset/qt-plugin.json.tmp" "$output/$preset/qt-plugin.json"
 done
 shasum -a 256 patches/{ladybird,qt}/*.patch | cmp - "$output/patches.sha256"
