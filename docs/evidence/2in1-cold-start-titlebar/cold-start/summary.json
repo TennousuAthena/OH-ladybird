@@ -1,0 +1,618 @@
+[
+  {
+    "pair": 1,
+    "bundle": "moe.kiwi.ladybird",
+    "url": "http://127.0.0.1:50039/9a697881ce6346f59ade4cc526a16272",
+    "inputs": [
+      {
+        "hostNs": 399764333451583,
+        "window": "83",
+        "point": [
+          1140,
+          855
+        ]
+      }
+    ],
+    "startEpochMs": 1795558622248,
+    "launchHostNs": [
+      399759532639208,
+      399759712019666
+    ],
+    "pid": 10854,
+    "firstFrame": {
+      "node": 46617575030819,
+      "startTraceSeconds": 1209.342255,
+      "first": {
+        "acquireNs": 1213333968985,
+        "buffer": 79560752,
+        "vsync": 2719,
+        "refreshHz": 60,
+        "fence": 1135,
+        "waitEndSeconds": 1213.373516
+      },
+      "ms": 4031.26
+    },
+    "http": {
+      "getNs": 399764077946041,
+      "receipt": {
+        "hostNs": 399764938891208,
+        "dom": {
+          "path": "/9a697881ce6346f59ade4cc526a16272",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 596,
+          "clientY": 330,
+          "epochMs": 1795558627529
+        }
+      }
+    },
+    "domClickMs": 5281,
+    "firstInteractiveBoundsMs": [
+      4365.926375,
+      5406.252
+    ],
+    "passed": true
+  },
+  {
+    "pair": 1,
+    "bundle": "com.huawei.hmos.browser",
+    "url": "http://127.0.0.1:50039/57309c569be34a66bf2907bedd4c41a3",
+    "inputs": [
+      {
+        "hostNs": 399780827361500,
+        "window": "84",
+        "point": [
+          1121,
+          773
+        ]
+      }
+    ],
+    "startEpochMs": 1795558639743,
+    "launchHostNs": [
+      399777003878416,
+      399777176374833
+    ],
+    "pid": 11259,
+    "firstFrame": {
+      "node": 48357036785917,
+      "startTraceSeconds": 1226.837735,
+      "first": {
+        "acquireNs": 1230741922773,
+        "buffer": 79560757,
+        "vsync": 2875,
+        "refreshHz": 60,
+        "fence": 1220,
+        "waitEndSeconds": 1230.814914
+      },
+      "ms": 3977.18
+    },
+    "http": {
+      "getNs": 399780579246000,
+      "receipt": {
+        "hostNs": 399781420082458,
+        "dom": {
+          "path": "/57309c569be34a66bf2907bedd4c41a3",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 550,
+          "clientY": 244,
+          "epochMs": 1795558644084
+        }
+      }
+    },
+    "domClickMs": 4341,
+    "firstInteractiveBoundsMs": [
+      3402.871167,
+      4416.204042
+    ],
+    "passed": true
+  },
+  {
+    "pair": 2,
+    "bundle": "com.huawei.hmos.browser",
+    "url": "http://127.0.0.1:50039/987ffe4ed3f84d43b5cb439ae13902ed",
+    "inputs": [
+      {
+        "hostNs": 399798755558875,
+        "window": "85",
+        "point": [
+          1121,
+          773
+        ]
+      },
+      {
+        "hostNs": 399799331013250,
+        "window": "85",
+        "point": [
+          1121,
+          773
+        ]
+      }
+    ],
+    "startEpochMs": 1795558658483,
+    "launchHostNs": [
+      399795769103458,
+      399795896136375
+    ],
+    "pid": 11600,
+    "firstFrame": {
+      "node": 49821620633853,
+      "startTraceSeconds": 1245.5774290000002,
+      "first": {
+        "acquireNs": 1248693932238,
+        "buffer": 79560761,
+        "vsync": 3291,
+        "refreshHz": 60,
+        "fence": 1456,
+        "waitEndSeconds": 1248.732515
+      },
+      "ms": 3155.09
+    },
+    "http": {
+      "getNs": 399798571864583,
+      "receipt": {
+        "hostNs": 399799607081125,
+        "dom": {
+          "path": "/987ffe4ed3f84d43b5cb439ae13902ed",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 550,
+          "clientY": 244,
+          "epochMs": 1795558662272
+        }
+      }
+    },
+    "domClickMs": 3789,
+    "firstInteractiveBoundsMs": [
+      2675.728208,
+      3837.977667
+    ],
+    "passed": true
+  },
+  {
+    "pair": 2,
+    "bundle": "moe.kiwi.ladybird",
+    "url": "http://127.0.0.1:50039/a0cb30bcc4f34a57a10694024fb91e1c",
+    "inputs": [
+      {
+        "hostNs": 399818570580750,
+        "window": "86",
+        "point": [
+          1140,
+          855
+        ]
+      },
+      {
+        "hostNs": 399819062070583,
+        "window": "86",
+        "point": [
+          1140,
+          855
+        ]
+      }
+    ],
+    "startEpochMs": 1795558677756,
+    "launchHostNs": [
+      399815041741083,
+      399815151764000
+    ],
+    "pid": 11925,
+    "firstFrame": {
+      "node": 51217485004835,
+      "startTraceSeconds": 1264.850667,
+      "first": {
+        "acquireNs": 1267893915460,
+        "buffer": 79560764,
+        "vsync": 3703,
+        "refreshHz": 60,
+        "fence": 1689,
+        "waitEndSeconds": 1267.924027
+      },
+      "ms": 3073.36
+    },
+    "http": {
+      "getNs": 399818445245833,
+      "receipt": {
+        "hostNs": 399819397542166,
+        "dom": {
+          "path": "/a0cb30bcc4f34a57a10694024fb91e1c",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 596,
+          "clientY": 330,
+          "epochMs": 1795558682059
+        }
+      }
+    },
+    "domClickMs": 4303,
+    "firstInteractiveBoundsMs": [
+      3293.481833,
+      4355.801083
+    ],
+    "passed": true
+  },
+  {
+    "pair": 3,
+    "bundle": "moe.kiwi.ladybird",
+    "url": "http://127.0.0.1:50039/112ba39535174f6cb7448db03eebd333",
+    "inputs": [
+      {
+        "hostNs": 399840193738500,
+        "window": "87",
+        "point": [
+          1140,
+          855
+        ]
+      },
+      {
+        "hostNs": 399840779170958,
+        "window": "87",
+        "point": [
+          1140,
+          855
+        ]
+      }
+    ],
+    "startEpochMs": 1795558699092,
+    "launchHostNs": [
+      399836368068541,
+      399836535508625
+    ],
+    "pid": 12245,
+    "firstFrame": {
+      "node": 52591874539555,
+      "startTraceSeconds": 1286.186428,
+      "first": {
+        "acquireNs": 1289670230830,
+        "buffer": 79560767,
+        "vsync": 3835,
+        "refreshHz": 60,
+        "fence": 1775,
+        "waitEndSeconds": 1289.70219
+      },
+      "ms": 3515.76
+    },
+    "http": {
+      "getNs": 399839923791125,
+      "receipt": {
+        "hostNs": 399841088381708,
+        "dom": {
+          "path": "/112ba39535174f6cb7448db03eebd333",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 596,
+          "clientY": 330,
+          "epochMs": 1795558703744
+        }
+      }
+    },
+    "domClickMs": 4652,
+    "firstInteractiveBoundsMs": [
+      3388.2825,
+      4720.313167
+    ],
+    "passed": true
+  },
+  {
+    "pair": 3,
+    "bundle": "com.huawei.hmos.browser",
+    "url": "http://127.0.0.1:50039/807aa17e53714863955124d73c42877e",
+    "inputs": [
+      {
+        "hostNs": 399856398614833,
+        "window": "88",
+        "point": [
+          1121,
+          773
+        ]
+      }
+    ],
+    "startEpochMs": 1795558716415,
+    "launchHostNs": [
+      399853681100416,
+      399853866018791
+    ],
+    "pid": 12624,
+    "firstFrame": {
+      "node": 54219667144957,
+      "startTraceSeconds": 1303.5093379999998,
+      "first": {
+        "acquireNs": 1306310211903,
+        "buffer": 79560771,
+        "vsync": 3996,
+        "refreshHz": 60,
+        "fence": 1880,
+        "waitEndSeconds": 1306.382529
+      },
+      "ms": 2873.19
+    },
+    "http": {
+      "getNs": 399856222610166,
+      "receipt": {
+        "hostNs": 399856947878416,
+        "dom": {
+          "path": "/807aa17e53714863955124d73c42877e",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 550,
+          "clientY": 244,
+          "epochMs": 1795558719611
+        }
+      }
+    },
+    "domClickMs": 3196,
+    "firstInteractiveBoundsMs": [
+      2356.591375,
+      3266.778
+    ],
+    "passed": true
+  },
+  {
+    "pair": 4,
+    "bundle": "com.huawei.hmos.browser",
+    "url": "http://127.0.0.1:50039/c40551483cbf41b8acc15f42daad4d21",
+    "inputs": [
+      {
+        "hostNs": 399875519858791,
+        "window": "89",
+        "point": [
+          1121,
+          773
+        ]
+      },
+      {
+        "hostNs": 399876154665791,
+        "window": "89",
+        "point": [
+          1121,
+          773
+        ]
+      }
+    ],
+    "startEpochMs": 1795558734663,
+    "launchHostNs": [
+      399871946752000,
+      399872084096333
+    ],
+    "pid": 12982,
+    "firstFrame": {
+      "node": 55757265436925,
+      "startTraceSeconds": 1321.757746,
+      "first": {
+        "acquireNs": 1325446147446,
+        "buffer": 79560777,
+        "vsync": 4418,
+        "refreshHz": 60,
+        "fence": 2127,
+        "waitEndSeconds": 1325.482462
+      },
+      "ms": 3724.72
+    },
+    "http": {
+      "getNs": 399875343340000,
+      "receipt": {
+        "hostNs": 399876459264833,
+        "dom": {
+          "path": "/c40551483cbf41b8acc15f42daad4d21",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 550,
+          "clientY": 244,
+          "epochMs": 1795558739117
+        }
+      }
+    },
+    "domClickMs": 4454,
+    "firstInteractiveBoundsMs": [
+      3259.243667,
+      4512.512833
+    ],
+    "passed": true
+  },
+  {
+    "pair": 4,
+    "bundle": "moe.kiwi.ladybird",
+    "url": "http://127.0.0.1:50039/fa32efaa7cad4d2f89fe1a6bf4f56075",
+    "inputs": [
+      {
+        "hostNs": 399895512936125,
+        "window": "90",
+        "point": [
+          1140,
+          855
+        ]
+      },
+      {
+        "hostNs": 399895981517750,
+        "window": "90",
+        "point": [
+          1140,
+          855
+        ]
+      }
+    ],
+    "startEpochMs": 1795558754484,
+    "launchHostNs": [
+      399891771086333,
+      399891894201000
+    ],
+    "pid": 13300,
+    "firstFrame": {
+      "node": 57123065036835,
+      "startTraceSeconds": 1341.578878,
+      "first": {
+        "acquireNs": 1344838156681,
+        "buffer": 79560782,
+        "vsync": 4772,
+        "refreshHz": 60,
+        "fence": 2329,
+        "waitEndSeconds": 1344.868049
+      },
+      "ms": 3289.17
+    },
+    "http": {
+      "getNs": 399895394993791,
+      "receipt": {
+        "hostNs": 399896385514083,
+        "dom": {
+          "path": "/fa32efaa7cad4d2f89fe1a6bf4f56075",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 596,
+          "clientY": 330,
+          "epochMs": 1795558759046
+        }
+      }
+    },
+    "domClickMs": 4562,
+    "firstInteractiveBoundsMs": [
+      3500.792791,
+      4614.42775
+    ],
+    "passed": true
+  },
+  {
+    "pair": 5,
+    "bundle": "moe.kiwi.ladybird",
+    "url": "http://127.0.0.1:50039/51b8fa33c4444942a85700171f4e7d6f",
+    "inputs": [
+      {
+        "hostNs": 399912980727916,
+        "window": "91",
+        "point": [
+          1140,
+          855
+        ]
+      },
+      {
+        "hostNs": 399913465720958,
+        "window": "91",
+        "point": [
+          1140,
+          855
+        ]
+      }
+    ],
+    "startEpochMs": 1795558772384,
+    "launchHostNs": [
+      399909669406708,
+      399909778740875
+    ],
+    "pid": 13610,
+    "firstFrame": {
+      "node": 58454504898595,
+      "startTraceSeconds": 1359.4782559999999,
+      "first": {
+        "acquireNs": 1362342215305,
+        "buffer": 79560786,
+        "vsync": 4897,
+        "refreshHz": 60,
+        "fence": 2417,
+        "waitEndSeconds": 1362.367149
+      },
+      "ms": 2888.89
+    },
+    "http": {
+      "getNs": 399912870453625,
+      "receipt": {
+        "hostNs": 399913814931333,
+        "dom": {
+          "path": "/51b8fa33c4444942a85700171f4e7d6f",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 596,
+          "clientY": 330,
+          "epochMs": 1795558776469
+        }
+      }
+    },
+    "domClickMs": 4085,
+    "firstInteractiveBoundsMs": [
+      3091.71275,
+      4145.524625
+    ],
+    "passed": true
+  },
+  {
+    "pair": 5,
+    "bundle": "com.huawei.hmos.browser",
+    "url": "http://127.0.0.1:50039/8264ea588d5a42a9b6502e8abab5ad6c",
+    "inputs": [
+      {
+        "hostNs": 399930088795541,
+        "window": "92",
+        "point": [
+          1121,
+          773
+        ]
+      },
+      {
+        "hostNs": 399931167909166,
+        "window": "92",
+        "point": [
+          1121,
+          773
+        ]
+      }
+    ],
+    "startEpochMs": 1795558789642,
+    "launchHostNs": [
+      399926927118416,
+      399927048356291
+    ],
+    "pid": 13981,
+    "firstFrame": {
+      "node": 60047937765629,
+      "startTraceSeconds": 1376.736889,
+      "first": {
+        "acquireNs": 1380085912182,
+        "buffer": 79560791,
+        "vsync": 5064,
+        "refreshHz": 60,
+        "fence": 2506,
+        "waitEndSeconds": 1380.32216
+      },
+      "ms": 3585.27
+    },
+    "http": {
+      "getNs": 399929782109333,
+      "receipt": {
+        "hostNs": 399931729038083,
+        "dom": {
+          "path": "/8264ea588d5a42a9b6502e8abab5ad6c",
+          "type": "click",
+          "trusted": true,
+          "target": "target",
+          "detail": 1,
+          "clientX": 550,
+          "clientY": 244,
+          "epochMs": 1795558794369
+        }
+      }
+    },
+    "domClickMs": 4727,
+    "firstInteractiveBoundsMs": [
+      2733.753042,
+      4801.919667
+    ],
+    "passed": true
+  }
+]

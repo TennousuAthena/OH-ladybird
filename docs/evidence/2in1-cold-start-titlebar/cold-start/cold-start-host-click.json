@@ -1,0 +1,10 @@
+{
+  "path": "/host-test",
+  "type": "click",
+  "trusted": true,
+  "target": "target",
+  "detail": 1,
+  "clientX": 160,
+  "clientY": 120,
+  "epochMs": 1795558736536
+}

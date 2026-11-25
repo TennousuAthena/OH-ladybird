@@ -1,0 +1,7 @@
+{
+  "renderServicePid": "1214",
+  "threads": {
+    "1359": "CompThread_0",
+    "7614": "PresentFence_0"
+  }
+}

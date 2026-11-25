@@ -23,3 +23,11 @@
 	python3 scripts/window-acceptance/run.py --host "$CHROMIUM" --output build/window-host-01
 
 主机通过覆盖页面与回执路径。单元测试另用合成系统输出覆盖同号前缀、不同锁类型、禁用锁、缺行和后台失败后的恢复清理。真机系统锁、实际包权限和 GameControllerKit 计数以设备模式的报告为准。
+
+## 2in1 标题栏与精确恢复
+
+API 26 的 2in1 模拟器实测中，窗口 91 从 2280×1710 最大化到 3120×1955，还原后最小化时 Z 序降至 −1。唤回后人为引入 75 px 纵向偏移，采集器将同一 PID 13610 的窗口拖回初始矩形 [0, 0, 2280, 1710]。目录内有六个状态的完整截图和窗口表。[模拟器记录](../../docs/evidence/2in1-cold-start-titlebar/titlebar/summary.json)
+
+将 Ladybird 自由窗口置于前台后运行 `python3 scripts/window-acceptance/titlebar.py --device "$DEVICE" --output-dir "$NEW_EVIDENCE_DIR"`。需要 Python 3、Pillow 和 HDC。输出目录须为新目录。
+
+采集器从系统窗口表取得焦点、主 PID、窗口 ID 和像素矩形，在截图中辨认 Qt 的最小化、最大化／还原和关闭图标，仅点击前两种。最小化后以初始矩形调用 `aa start --wl/--wt/--ww/--wh` 唤回原窗口。若同一自由窗口只有位置发生偏移，保留偏移截图及窗口表，再从标题栏空白区按坐标差反向拖回。最终截图前后均须满足初始 PID、窗口 ID、焦点、模式和完整矩形；缺项则以非零状态退出。

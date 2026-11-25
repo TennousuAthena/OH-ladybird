@@ -88,3 +88,17 @@ python3 -c 'import json,subprocess,sys; subprocess.run(json.load(open(sys.argv[1
 - decoder.json 在 Ladybird 下要求同一冷启动中经令牌验证的 MediaServer PID、HiLog 时间窗、相同实例 ID 的 open 及正输出帧数。保留所有产生输出的解码器以暴露回退。系统浏览器采两次活动 codec 服务 dump，同一 client PID、实例 ID、解码器名及增长的输出计数才形成证据。非 FFmpeg 的 AV1 后端或不同厂商的 dump 如没有这些字段，记录缺项。
 - seek.json、窗口快照与网页可见性序列用于核对 16 秒落点、同一页面和进程的前后台切换，以及恢复后的媒体时间前进。音频保持网页端未静音，audio-callbacks.json 须包含稳态采样窗口内可归属的系统 OnWriteData 跟踪事件。
 - 缺少首帧、实际解码器、视频计数、生命周期或音频回调时，轮次返回非零。异常原文写入轮次日志。主机证据不能代替 HAD-W32 的媒体键效果、设备解码器、CPU 或系统回调实测。
+
+## 两浏览器冷启动对照
+
+API 26 的 2in1 模拟器已完成五对交替冷启动。Ladybird 与系统浏览器的应用首帧中位数分别为 3289 ms 和 3585 ms，首个可信 DOM 点击回执的设备端处理时间中位数分别为 4562 ms 和 4341 ms。逐轮目录保留原始 HiTrace、RSTree（gzip 无损压缩）、启动回执和线程映射。[十次采集记录](../../docs/evidence/2in1-cold-start-titlebar/cold-start/summary.json)
+
+从项目根目录运行以下命令。脚本对已安装的 Ladybird 和系统浏览器各执行五次进程冷启动，奇数轮先跑 Ladybird，偶数轮反序。每次先结束该浏览器并确认主 PID 消失，保留应用数据和缓存。每轮使用唯一的回环 URL，页面由主机临时 HTTP 服务及本次 HDC 反向转发提供。
+
+```sh
+python3 scripts/media-measure/cold-start.py --device "$DEVICE" --output-dir "$NEW_EVIDENCE_DIR"
+```
+
+首帧从设备执行 `aa start` 前的毫秒时间戳起算，复用 `measure.first_frame` 和 HiTrace 的 realtime 时钟同步点。只认当前主 PID 的应用表面首个 AcquireBuffer 和配对的 PresentFence 等待结束。结果表示首个应用缓冲区已呈现，网页首次绘制另需内容证据。模拟器以匿名线程输出时，采集器还会保存 RenderService 线程号到内核线程名的核对记录。
+
+交互采集在收到页面 GET 后向目标 PID 的焦点窗口中心注入点击，直至页面回传本轮路径、目标按钮、`isTrusted` 和事件坐标。窗口标题不参与计时。 `domClickMs` 表示启动后首次观察到真实点击处理的时间，包含采样与输入注入延迟。页面可能更早已可响应；`firstInteractiveBoundsMs` 的下界取主机收到 GET 与启动命令返回之差（最低为零），上界取主机收到 DOM 回执与发送启动命令之差，两端均用主机单调时钟。时间戳矛盾、PID 改变、轨迹缺失或回执缺失的轮次不能计入成对性能统计。原始轨迹、窗口表面树与逐次结果位于指定证据目录。
