@@ -263,6 +263,7 @@ def main():
             root = Path(cleanup.enter_context(tempfile.TemporaryDirectory()))
             page = (HERE/'repaint.html').read_text().replace('READY_TOKEN',keys['ready']).replace('RETURN_TOKEN',keys['returned'])
             (root/'index.html').write_text(page)
+            (root/'lifecycle.js').write_bytes((HERE.parent/'window-acceptance/lifecycle.js').read_bytes())
             handler = runpy.run_path(str(HERE.parent/'serve-browser-acceptance.py'))['IsolatedPageHandler']
             server = cleanup.enter_context(ThreadingHTTPServer(('127.0.0.1',0), partial(handler,directory=root,results_dir=args.output)))
             thread = Thread(target=server.serve_forever, daemon=True)

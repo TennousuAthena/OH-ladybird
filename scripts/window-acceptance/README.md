@@ -33,3 +33,11 @@ API 26 的 2in1 模拟器实测中，窗口 91 从 2280×1710 最大化到 3120�
 将 Ladybird 自由窗口置于前台后运行 `python3 scripts/window-acceptance/titlebar.py --device "$DEVICE" --output-dir "$NEW_EVIDENCE_DIR"`。需要 Python 3、Pillow 和 HDC。输出目录须为新目录。
 
 采集器从系统窗口表取得焦点、主 PID、窗口 ID 和像素矩形，在截图中辨认 Qt 的最小化、最大化／还原和关闭图标，仅点击前两种。最小化后以初始矩形调用 `aa start --wl/--wt/--ww/--wh` 唤回原窗口。若同一自由窗口只有位置发生偏移，保留偏移截图及窗口表，再从标题栏空白区按坐标差反向拖回。最终截图前后均须满足初始 PID、窗口 ID、焦点、模式和完整矩形；缺项则以非零状态退出。
+
+## wake 与 memory 的返回回执诊断（#49）
+
+第 47 批 2in1 模拟器的普通、GPU 两版 wake 日志各只有一次 GET /page.html，另有 120、107 次 GET /control.json（均为 200）。后者是页面查询停止信号；采集器等待 returned 时只轮询主机目录内的 JSON。两版各有 ready、playing、paused 三份 201，属于同一文档，三份的 visibility 都只有 visible。paused 也可由失败清理发出。两版 memory 各有一次 GET / 和一次 ready POST 201，后台焦点已转移，均没有 returned POST。该批日志没有重复页面 GET 或重复 ready 的 409；旧原件无法区分回前台时网页未收到可见性事件、焦点落到另一窗口，或回执未发出。原件见 `build/emulator-functional-47/{normal,gpu}/{wake,memory}.log` 及对应 summary。
+
+新轮次在输出目录额外保存生命周期 JSON。以 ready 回执的 runId 匹配 readyKey，同一 documentId 内按 sequence 查看 document-start、pageshow、pagehide 和 visibilitychange。两个不同文档 ID 的 document-start 证明测试页脚本在新文档执行；navigation=reload 标识重载。pageshow.persisted 为真表示从页面缓存恢复。控制文件轮询不产生新文档。事件以独立 ID 尽力投递，缺事件时保留未知；专项通过仍要求原有阶段、窗口或像素判据。
+
+主机 Chromium 对照中，同文档切出切回取得 returned；显式 Page.reload 生成第二个文档并回报 reload，原 ready 文件保留，重复 POST 得到 409，未产生 returned。模拟器复测由独占者保存本轮 HTTP 日志、返回后的目标 PID／窗／焦点和原始页面 JSON。单独以可信点击采样能检验页面是否存活，须与自动 visibilitychange 回执分列。

@@ -44,6 +44,8 @@ def main():
         root = temp / 'site'
         root.mkdir()
         shutil.copy(HERE / ('web-lock.html' if args.web_lock else 'page.html'), root / 'page.html')
+        if args.web_lock:
+            shutil.copy(HERE / 'lifecycle.js', root)
         keys = {name:uuid.uuid4().hex for name in ('ready', 'playing', 'returned', 'paused')}
 
         def receipt(stage):

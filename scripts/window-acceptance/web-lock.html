@@ -1,8 +1,9 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><title>网页保持亮屏验收</title>
 <style>html,body,button{width:100%;height:100%;margin:0}</style><button>申请屏幕保持亮屏</button>
-<script>
+<script src="lifecycle.js"></script><script>
 const keys = new URLSearchParams(location.search);
 const documentId = crypto.randomUUID();
+observeLifecycle(keys.get('ready'), documentId);
 const visibility = [document.visibilityState];
 let sentinel;
 let releases = 0;
