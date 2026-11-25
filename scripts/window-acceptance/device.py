@@ -18,7 +18,8 @@ def owned_lock(dump, window):
     if valid > total or [int(row[0]) for row in rows] != list(range(1, total + 1)) or (
             'Dump Proxy List:' if total else 'Lock List is Empty.') not in dump:
         raise ValueError('系统锁表不完整')
-    states = [row[3] for row in rows if row[1:3] == ('SCREEN', 'windowLock_' + window)]
+    name = re.compile(r'windowLock_' + re.escape(window) + r'(?:_[0-9]+)?')
+    states = [state for _, kind, label, state in rows if kind == 'SCREEN' and name.fullmatch(label)]
     if any(state not in ('0', '1') for state in states):
         raise ValueError('本窗口的锁状态未知')
     return '1' in states

@@ -35,6 +35,9 @@ class WindowLockTests(unittest.TestCase):
 
     def test_service_holds_exact_screen_lock(self):
         self.assertTrue(owned_lock(table(('SCREEN', 'windowLock_177', 1)), '177'))
+        self.assertTrue(owned_lock(table(('SCREEN', 'windowLock_85_644891', 1)), '85'))
+        self.assertFalse(owned_lock(table(('SCREEN', 'windowLock_851_644891', 1),
+                                          ('SCREEN', 'windowLock_85_text', 1)), '85'))
 
     def test_empty_or_unrelated(self):
         self.assertFalse(owned_lock(table(), '177'))
