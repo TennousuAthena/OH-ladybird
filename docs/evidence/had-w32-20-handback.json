@@ -1,0 +1,37 @@
+{
+  "device": "192.168.2.121:40679",
+  "originalWindow": [
+    "SCBSystemMomentXPane",
+    "0",
+    "4387",
+    "94"
+  ],
+  "returnedWindows": [
+    [
+      "SCBDesktop4",
+      "0",
+      "4387",
+      "7"
+    ],
+    [
+      "SCBDesktop4",
+      "0",
+      "4387",
+      "7"
+    ]
+  ],
+  "originalAndReturnedBundle": "com.ohos.sceneboard",
+  "originalTransientWindowRestored": false,
+  "batchSystemBrowserPid": 52625,
+  "attribution": "build/had-fixed16.qkvvEaA5/19-after/python/5-system/pss/summary.json",
+  "autoBrightness": "ON",
+  "route": "SPEAKER",
+  "volume": 11,
+  "muted": false,
+  "fullVolumeTableRestored": true,
+  "settingsSha256": {
+    "browser-experimental.json": "e936bc6d16fcc917f166d59b70fddd94e4a7cad9f1d8a07541329f399deb65c1",
+    "browser-performance-options.json": "1e9e0c99656e48350bb3a821dc38f1cefaaf6793de77b3b58b2b17e31265619d"
+  },
+  "rawDirectory": "build/had-fixed16.qkvvEaA5"
+}
