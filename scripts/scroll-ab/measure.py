@@ -39,8 +39,8 @@ def run(resources):
     root = (args.package_dir or here).resolve()
     scripts = here.parent if here.name == 'scroll-ab' else here / 'scripts'
     fixtures = scripts.parent / 'probes/browser' if here.name == 'scroll-ab' else root / 'fixtures'
-    if args.session and args.action not in ('summary', 'swipe') or args.pair and (args.action != 'swipe' or not args.session):
-        parser.error('--session 用于 swipe/summary；--pair 需要已有 swipe 会话')
+    if args.session and args.action not in ('summary', 'swipe') or args.pair and args.action != 'swipe':
+        parser.error('--session 用于 swipe/summary，--pair 用于 swipe')
     if args.pair and args.pair not in schedule(args.early_pairs):
         parser.error('补采编号不属于当前配对计划')
     if args.action == 'summary' and not args.session:

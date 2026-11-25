@@ -90,6 +90,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     parser.add_argument('--suite', choices=['navigation','mirror','Speedometer3.1','JetStream2.2','MotionMark1.2'], default='navigation')
     parser.add_argument('--mirror', choices=['go','lua','python'])
     parser.add_argument('--mirror-port', type=int)
+    parser.add_argument('--mirror-pss', action='store_true', help='镜像完成加载后采集当前浏览器进程组的 PSS')
     parser.add_argument('--pages', type=Path, help='Mac 本地服务的页面目录')
     parser.add_argument('--benchmark-source', type=Path, help='锁定的 browserbench.org 资源根目录')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
@@ -108,6 +109,8 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     external_suite = args.suite not in ('navigation', 'mirror')
     if args.suite == 'mirror' and (not args.mirror or not args.mirror_port or args.port == args.mirror_port or args.scroll):
         parser.error('镜像对照需指定独立的 --mirror-port 和站点 --mirror')
+    if args.mirror_pss and args.suite != 'mirror':
+        parser.error('--mirror-pss 仅用于镜像页')
     if external_suite and (not args.pages or not args.benchmark_source or args.scroll):
         parser.error('基准套件需要 --pages 和 --benchmark-source，滚动测试使用 navigation')
     output = args.output_dir
@@ -256,6 +259,13 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                             continue
                     trigger = next((r for r in gate if '开始本轮测量' in r['text'].replace(' ', '')), None)
                     if not trigger:
+                        if attempt == 4 and browser == 'ladybird' and args.suite != 'navigation' and any(
+                                f'127.0.0.1:{args.port}/benchmark-launcher' in r['text'] for r in gate):
+                            focus_rect(prefix)
+                            shell('uitest', 'uiInput', 'keyEvent', '2072', '2017')
+                            focus_rect(prefix)
+                            shell('uitest', 'uiInput', 'keyEvent', '2054')
+                            row['launcherRenavigated'] = True
                         continue
                     rect = focus_rect(prefix)
                     if rect != [0, 0, 3120, 2080]:
@@ -296,6 +306,13 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     if (data['browser'], data['pair'], data['page']) != (browser, str(pair + 1), args.mirror):
                         raise RuntimeError('镜像回传的浏览器、轮次或页面与请求不符')
                     row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
+                    if args.mirror_pss and row['valid']:
+                        idle = read_conditions(shell, directory / 'conditions-before-pss.txt', initial_conditions)['lastRefresh']
+                        subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-pss.py')),
+                                        '--device', args.device, '--hdc', args.hdc, '--bundle', bundle,
+                                        '--output-dir', str(directory / 'pss')], check=True, stdout=subprocess.DEVNULL)
+                        row['pssKiB'] = json.loads((directory / 'pss/summary.json').read_bytes())['attributedPssKiB']
+                        read_conditions(shell, directory / 'conditions-after-pss.txt', initial_conditions, idle_since=idle)
                     read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
                     finish_row()
                     if not row['valid']:
