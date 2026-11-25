@@ -30,40 +30,76 @@
 
 051814、052114 是相互独立的八格运行。每行分母为该次有效采样的角色，附加失败不会记作零。下表的“项 样本/权重%”同时给出叶样本数及 CPU 权重占比。所有记录的 period 恰为 10,101,010 ns，两种排序和百分比相同；完整精度的 period 总和、两种百分比与函数全名在 ranks.tsv.gz。
 
-| 包 / 负载 | 批次 | Browser / WebContent / Compositor 样本 | 前三项（样本/权重%） |
+#### 051814
+
+| 包 / 负载 | 批次 | Browser / WebContent / Compositor 样本 | 仅有样本角色的前三项（样本/本行权重%） |
 | --- | --- | --- | --- |
 | normal / NewsSite-Next | 051814 | 缺测 / 190 / 70 | LibWeb 77/29.6%，Skia NEON 35/13.5%，LibJS 其他函数 32/12.3% |
-| normal / NewsSite-Next | 052114 | 48 / 缺测 / 84 | 内核未解析 50/37.9%，Skia NEON 38/28.8%，libQt6Gui 20/15.2% |
 | normal / React-Stockcharts-SVG | 051814 | 42 / 缺测 / 104 | 内核未解析 62/42.5%，Skia NEON 35/24.0%，libQt6Gui 20/13.7% |
-| normal / React-Stockcharts-SVG | 052114 | 缺测 / 310 / 118 | 内核未解析 103/24.1%，LibJS 其他函数 70/16.4%，LibJS 汇编分派 67/15.7% |
 | normal / TodoMVC-jQuery | 051814 | 缺测 / 241 / 75 | 内核未解析 71/22.5%，LibWeb 69/21.8%，LibJS 其他函数 46/14.6% |
-| normal / TodoMVC-jQuery | 052114 | 67 / 缺测 / 95 | 内核未解析 59/36.4%，Skia NEON 35/21.6%，libQt6Gui 31/19.1% |
 | normal / scroll | 051814 | 93 / 缺测 / 66 | Skia NEON 47/29.6%，memcpy 37/23.3%，内核未解析 37/23.3% |
-| normal / scroll | 052114 | 缺测 / 10 / 77 | Skia NEON 59/67.8%，内核未解析 7/8.0%，Skia 其他函数 4/4.6% |
 | gpu / NewsSite-Next | 051814 | 缺测 / 213 / 66 | LibWeb 90/32.3%，内核未解析 35/12.5%，Skia NEON 33/11.8% |
-| gpu / NewsSite-Next | 052114 | 56 / 203* / 85 | LibWeb 75/21.8%，内核未解析 54/15.7%，Skia NEON 38/11.0% |
 | gpu / React-Stockcharts-SVG | 051814 | 38 / 缺测 / 100 | Skia NEON 50/36.2%，内核未解析 44/31.9%，libQt6Gui 19/13.8% |
-| gpu / React-Stockcharts-SVG | 052114 | 缺测 / 280 / 99 | 内核未解析 87/23.0%，LibWeb 65/17.1%，LibJS 汇编分派 57/15.0% |
 | gpu / TodoMVC-jQuery | 051814 | 48 / 缺测 / 71 | 内核未解析 38/31.9%，Skia NEON 33/27.7%，libQt6Gui 27/22.7% |
-| gpu / TodoMVC-jQuery | 052114 | 缺测 / 264 / 90 | 内核未解析 69/19.5%，LibWeb 65/18.4%，LibJS 其他函数 52/14.7% |
 | gpu / scroll | 051814 | 缺测 / 6 / 70 | Skia NEON 64/84.2%，内核未解析 5/6.6%，libCompositor.so 2/2.6% |
+
+#### 052114
+
+| 包 / 负载 | 批次 | Browser / WebContent / Compositor 样本 | 仅有样本角色的前三项（样本/本行权重%） |
+| --- | --- | --- | --- |
+| normal / NewsSite-Next | 052114 | 48 / 缺测 / 84 | 内核未解析 50/37.9%，Skia NEON 38/28.8%，libQt6Gui 20/15.2% |
+| normal / React-Stockcharts-SVG | 052114 | 缺测 / 310 / 118 | 内核未解析 103/24.1%，LibJS 其他函数 70/16.4%，LibJS 汇编分派 67/15.7% |
+| normal / TodoMVC-jQuery | 052114 | 67 / 缺测 / 95 | 内核未解析 59/36.4%，Skia NEON 35/21.6%，libQt6Gui 31/19.1% |
+| normal / scroll | 052114 | 缺测 / 10 / 77 | Skia NEON 59/67.8%，内核未解析 7/8.0%，Skia 其他函数 4/4.6% |
+| gpu / NewsSite-Next | 052114 | 56 / 203* / 85 | LibWeb 75/21.8%，内核未解析 54/15.7%，Skia NEON 38/11.0% |
+| gpu / React-Stockcharts-SVG | 052114 | 缺测 / 280 / 99 | 内核未解析 87/23.0%，LibWeb 65/17.1%，LibJS 汇编分派 57/15.0% |
+| gpu / TodoMVC-jQuery | 052114 | 缺测 / 264 / 90 | 内核未解析 69/19.5%，LibWeb 65/18.4%，LibJS 其他函数 52/14.7% |
 | gpu / scroll | 052114 | 89 / 缺测 / 63 | Skia NEON 53/34.9%，内核未解析 39/25.7%，memcpy 30/19.7% |
 
 * 表示该角色部分 PID 附加失败，其余 PID 确有样本。缺测格的原始原因见对应 hiperf-PID.txt；出现 Operation not permitted / create mmap fail 时无法估算遗漏线程权重。两次录制各自归一化。
+
+### #65 缺样发生在哪一步
+
+每批八次页面运行，每次向五个 PID 各发起一个十秒 record（Browser、Compositor、三个 WebContent）。两批各有 40 个目标，均为 32 份 perf 成功、8 次在 mmap 步骤报 EPERM，恰好每次页面运行失败一个目标。051814 成功的 perf 中 16 份全程零样本，052114 为 15 份。零样本文件仍有录制回执；mmap 失败者没有 perf 文件。
+
+逐 PID 复核了采前 ps 的 PID、UID 和角色名，再在该次页面单调时钟半开区间内，从 sched_switch 的发出线程取 TGID，要求该线程 TID 与 prev_pid 相等。16 个失败目标（Browser、WebContent 各 8 个）全部在 ps 中具有预期身份，也全部在页面区间内实际被调度。例：051814 普通滚动的 WebContent 3302 在 36.607154–39.611154 秒窗口内有 1,959 条切出记录。052114 GPU NewsSite-Next 中 WebContent 6625 虽被拒，仍在 169.730078–172.241431 秒间留下 8 条切出；同窗另一个 WebContent 6643 有 203 个 CPU 叶样本。切出计数仅证明线程活动，不用于估计耗时或补叶样本。
+
+可以定位的直接故障是采集器报告 mmap 被拒。跨轮 PID 变化符合每次重新启动的采集方式，不能解释同轮仍有活动的目标缺样。原件只有采前 ps，缺少前后成对的 /proc/PID/stat starttime、失败系统调用时间、同时在用的锁页量及额度，无法严格排除 PID 复用，也无法在并发缓冲资源上限与权限策略之间定因。五路并发每次恰失败一路是值得单变量复核的模式。
+
+主机按 80 个 PID 复算采前身份、完整/区间样本、区间切出数及首末时刻（纳秒）：
+
+~~~sh
+python3 docs/evidence/hiperf-64/check-attach.py build/emulator-default-64
+~~~
+
+**给模拟器持机者的同批三角色复采方案（待实测）**。沿用原包、页面、runId、窗口、默认开关和同步 HiTrace。只改录制拓扑：把五个并发 record 合为一个，PID 名单从本次 loader、NativeReady、ps 精确核对，涵盖 Browser、Compositor 及全部在场 WebContent，避免猜哪个 WebContent 运行项目页。原批附带的 hiperf-help.txt 明载 -p 支持逗号分隔。由原持机者在原入口的目标 shell 调用一次，保留 64 页、99 Hz、单事件和十秒，无调用栈：
+
+~~~sh
+hiperf record -e sw-cpu-clock --clockid monotonic -m 64 -f 99 -d 10 -p "$pid_csv" -o "$run_perf"
+~~~
+
+pid_csv 是本轮核验的数字 PID 列表，run_perf 是本次 runId 的新输出路径。附加前、结束后各用一次批量读取留存这些 PID 的 /proc/PID/stat（第 22 字段 starttime）、名称和 UID；保留原始失败输出与 lost 计数。沿用原 trace 锚点，离线对单份 perf 按 SAMPLE 的 PID/TID、MMAP2 与时间拆分，原来的逐 PID 文件解析入口需相应适配。只有同一页面窗口三角色各有正样本、文件与身份核对通过、无丢样才列为完整三角色排名。若仍失败，保留本批；下一独立批可仅降低 -m（例如 64→16，另报 lost），不要拼批或宣称已证实锁页额度不足。
 
 ### Browser 的 QtMainThread
 
 按 COMM 的 TID 与 Browser PID 同时筛选，表中只列实际获得该线程样本的窗口。缺测时保留上一表标记。
 
+#### 051814
+
+| 包 / 负载 | 批次 | 线程样本 | 前三叶（样本/线程权重%） |
+| --- | --- | ---: | --- |
+| normal / React-Stockcharts-SVG | 051814 | 39 | 内核未解析 12/30.8%，void (anonymous namespace)::expblur<12, 10, true>(QImage&, double, bool, int) 8/20.5%，memcpy 7/17.9% |
+| normal / scroll | 051814 | 93 | memcpy 36/38.7%，内核未解析 30/32.3%，qt_memfill32(…) 23/24.7% |
+| gpu / React-Stockcharts-SVG | 051814 | 36 | 内核未解析 14/38.9%，qt_memfill32(…) 8/22.2%，memcpy 4/11.1% |
+| gpu / TodoMVC-jQuery | 051814 | 44 | 内核未解析 12/27.3%，qt_memfill32(…) 7/15.9%，memcpy 6/13.6% |
+
+#### 052114
+
 | 包 / 负载 | 批次 | 线程样本 | 前三叶（样本/线程权重%） |
 | --- | --- | ---: | --- |
 | normal / NewsSite-Next | 052114 | 46 | memcpy 14/30.4%，内核未解析 13/28.3%，void (anonymous namespace)::expblur<12, 10, true>(QImage&, double, bool, int) 7/15.2% |
-| normal / React-Stockcharts-SVG | 051814 | 39 | 内核未解析 12/30.8%，void (anonymous namespace)::expblur<12, 10, true>(QImage&, double, bool, int) 8/20.5%，memcpy 7/17.9% |
 | normal / TodoMVC-jQuery | 052114 | 61 | 内核未解析 22/36.1%，qt_memfill32(…) 13/21.3%，memcpy 9/14.8% |
-| normal / scroll | 051814 | 93 | memcpy 36/38.7%，内核未解析 30/32.3%，qt_memfill32(…) 23/24.7% |
 | gpu / NewsSite-Next | 052114 | 52 | 内核未解析 11/21.2%，memcpy 9/17.3%，qt_memfill32(…) 8/15.4% |
-| gpu / React-Stockcharts-SVG | 051814 | 36 | 内核未解析 14/38.9%，qt_memfill32(…) 8/22.2%，memcpy 4/11.1% |
-| gpu / TodoMVC-jQuery | 051814 | 44 | 内核未解析 12/27.3%，qt_memfill32(…) 7/15.9%，memcpy 6/13.6% |
 | gpu / scroll | 052114 | 89 | 内核未解析 35/39.3%，memcpy 30/33.7%，qt_memfill32(…) 19/21.3% |
 
 ### 可复算原件
