@@ -8,7 +8,7 @@
 | 整页光栅化与合成 | 普通配置可走 CPU 位图；实验包的 Skia GLES 走原生 EGL，NativeImage 共享失败会读回位图。WebGL 可用性与整页 GPU 路径须分别判断。 | 同页采集 GPU/CPU 表面数、读回次数与字节、合成提交、真实呈现帧；故障后验证画面及回退。 |
 | 视频硬解 | 0046 将 FFmpeg 的 h264_ohcodec 与 hevc_ohcodec 接入 MediaServer 的网页视频解码路径，保留软解回退。普通和 GPU 构建入口均启用 OHCodec。 | ARM64 已编译。待用同一签名包静音实播，对比实际解码器、帧数、丢帧和 CPU，覆盖跳转、前后台与 AV1 回退。 |
 | 音频输出 | 已接入 AudioServer 混音到 OHAudio 双声道 48 kHz 浮点播放流。ARM64 链接记录在 build/ohaudio-link2.log，目标库依赖 libohaudio.so。 | 在系统媒体音量为零或已静音时播放已知样本，核对音频服务流状态、写入回调、采样帧、暂停与恢复。 |
-| 网页保持亮屏（LibWakeLock） | 0053 将网页请求与释放接入 0041 的窗口保持亮屏接口。主机 8 个网页用例通过，涵盖隐藏、导航、跨源策略及媒体共用窗口。 | 最终包须同时取得网页 sentinel 和实际窗口状态的回执，并验证最后一个持有者释放后恢复原值。[网页测试与复现](web-screen-wake-lock.md) |
+| 网页保持亮屏（LibWakeLock） | 普通包 `8efa6cab` 和 GPU 包 `2b89d444` 的系统亮屏功能失效。两包返回网页 sentinel，但自带 Qt 的窗口接口查询恒返回空，申请无法到达系统接口。模拟器仅验证了隐藏时的网页释放事件和返回后重申请。 | 修订包须验证本窗口 SCREEN 锁从申请、隐藏、重申请到最后释放的变化，并恢复窗口原状态。[签名包指令级证据](wakelock-53-final-elf.md) · [网页事件](emulator-functional-51.md) |
 | JavaScript 即时编译 | 0052 提供用户开关，0056 提供授权代码分配路径。普通包 3544f092 已验证默认关闭和请求开启后的解释器回退。 | 授权签名正例、最终双包复验仍待验证。[设备证据](javascript-jit-settings.md) · [签名](jit-signing.md) |
 | 游戏手柄（LibGamepad） | 上游 SDLGamepadSource 经 SDL3 取输入。SDK 的 GameControllerKit 提供 OH_GameDevice_GetAllDeviceInfos、设备监视和 OH_GamePad 按钮与轴回调。当前没有物理手柄端到端证据。 | 交叉核对系统设备标识、连接事件、网页 navigator.getGamepads()、按键与双轴变化及拔出事件。虚拟摇杆样本单独标注。 |
 | 输入法 | 0045 修复首次触摸网页输入框时的小艺输入法连接。 | 普通候选实测三次组合，以及删除、切焦和重入，最终两框为“我我”和“你好”。见 ime-0045/events.json，地址栏截图见 ime/。 |
