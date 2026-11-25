@@ -308,6 +308,10 @@ static ErrorOr<int> service_main(NativeChildProcess_Args args)
     TRY(Ladybird::OHOS::verify_service_sandbox(service_role, independent_uid));
     JsonObject startup;
 #ifdef OHOS_SANDBOX_RENDERER
+    bool two_gc_threads = object.get_bool("webGcTwoThreads"sv).value_or(false);
+    if ((two_gc_threads ? setenv("LIBGC_MARKER_THREADS", "2", 1) : unsetenv("LIBGC_MARKER_THREADS")) != 0)
+        return Error::from_syscall("configure WebContent GC marker threads"sv, errno);
+    startup.set("webGcTwoThreads"sv, two_gc_threads);
     bool requested = object.get_bool("jsJitRequested"sv).value_or(false);
     int error = 0;
     auto* reason = LadybirdConfigureJsJit(requested, &error);

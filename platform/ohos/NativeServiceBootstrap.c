@@ -24,10 +24,6 @@ static void start_service(NativeChildProcess_Args args, const char* role, const 
         _Exit(1);
     if (diagnostic_fd >= 0)
         dprintf(diagnostic_fd, "OHLadybird.NativeBootstrap role=%s entry reached\n", role);
-#ifdef OHOS_WEB_GC_TWO_THREADS
-    if (strcmp(role, "WebContent") == 0)
-        (void)setenv("LIBGC_MARKER_THREADS", "2", 0);
-#endif
     void* handle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
         const char* error = dlerror();

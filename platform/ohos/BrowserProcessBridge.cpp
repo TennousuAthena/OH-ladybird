@@ -191,6 +191,8 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
     if (type == ProcessType::WebContent) {
         auto* requested = getenv("OH_LADYBIRD_JS_JIT_REQUESTED");
         envelope.set("jsJitRequested"sv, requested && std::strcmp(requested, "1") == 0);
+        auto* gc_threads = getenv("OH_LADYBIRD_WEB_GC_TWO_THREADS");
+        envelope.set("webGcTwoThreads"sv, gc_threads && std::strcmp(gc_threads, "1") == 0);
     }
     envelope.set("experimentalWebGL"sv, type == ProcessType::Compositor
         && Ladybird::OHOS::LadybirdExperimentalWebGLEnabled());

@@ -39,6 +39,7 @@ static PerformanceOption performance_options[] {
 #endif
     { "hardwareVideoDecode", "视频硬件解码", false },
     { "scriptAndMemory", "脚本与内存优化", false },
+    { "webGcTwoThreads", "网页垃圾回收使用两个标记线程（含主标记线程）", true },
     { "javascriptJit", "JavaScript 即时编译（JIT）", true },
 };
 static QJsonObject s_active_performance_options;
@@ -138,6 +139,7 @@ static void configure_performance_options()
         s_active_performance_options["gpuImageSharing"] = s_gpu_image_sharing_override == 1;
     s_requested_performance_options = s_active_performance_options;
     s_active_performance_options.remove("javascriptJit");
+    qputenv("OH_LADYBIRD_WEB_GC_TWO_THREADS", s_requested_performance_options["webGcTwoThreads"].toBool() ? "1" : "0");
     qputenv("OH_LADYBIRD_JS_JIT_REQUESTED", s_requested_performance_options["javascriptJit"].toBool() ? "1" : "0");
     if (s_high_refresh_window_override >= 0) {
         s_active_performance_options["highRefreshWindow"] = s_high_refresh_window_override == 1;

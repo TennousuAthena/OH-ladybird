@@ -1,10 +1,6 @@
 # Each real upstream service main is a Native Child Process shared-library
 # entry. The platform creates its sandbox before our entry is invoked.
 add_library(ohos_service_bootstrap SHARED "${probe_root}/platform/ohos/NativeServiceBootstrap.c")
-option(OH_LADYBIRD_EXPERIMENT_WEB_GC_TWO_THREADS "Use two GC marking threads in OHOS WebContent" OFF)
-if(OH_LADYBIRD_EXPERIMENT_WEB_GC_TWO_THREADS)
-    target_compile_definitions(ohos_service_bootstrap PRIVATE OHOS_WEB_GC_TWO_THREADS)
-endif()
 option(OH_LADYBIRD_ENABLE_RESOURCE_PROBE "Verify actual HAP resource bytes in UI and isolated services" OFF)
 if(OH_LADYBIRD_ENABLE_RESOURCE_PROBE)
     execute_process(COMMAND "${Python3_EXECUTABLE}" "${probe_root}/scripts/generate-resource-catalog.py"
