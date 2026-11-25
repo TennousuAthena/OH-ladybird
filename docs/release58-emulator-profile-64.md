@@ -2,6 +2,16 @@
 
 分析对象为 2026-11-26 的 ARM64 四核 2in1 模拟器。两个签名包的源码版本为 `4d7ca76bf0c29ec8fc38cb3beb26f91f90157064`。普通包 SHA-256 为 `a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc`，GPU 包为 `aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81`。下文的「GPU」标识安装包；绘制后端和实际启用的选项以本格 loader 回执为准。
 
+## #65 滚动调用者与候选选择
+
+在最终普通包的单进程 FP 录制中，程序化滚动第 30–210 帧覆盖 3.003 秒。QtMainThread 的 99 个窗内样本中，32 个 memcpy 分属两个操作：21 个在平台 backing store 刷新原生窗口，11 个在网页视图将位图绘入 Qt 绘图目标。23 个 qt_memfill32 则分为 Qt backing store 开始绘制时清理 10 个、BrowserWindow 显式填底 10 个、窗口圆角绘制 3 个。没有样本把这些填充归到网页控件的 autoFillBackground。FP 的相邻帧可能越过内联或无帧指针的函数。[逐样本复算与指令核验](release58-qt-stacks-65.md) · [源码与缓冲生命周期](release58-qt-paint-source-65.md)
+
+另一次 3.002 秒的 DWARF 窗口有 97 个 QtMainThread 样本。25 个 memcpy 均核到了调用指令：10 个来自平台 flushImmediate 的复制回调，15 个来自网页视图绘制中的 blitImage。28 个 qt_memfill32 里，11 个在 backing store 开始绘制，9 个在窗口填底，8 个在圆角绘制。53 条目标栈均保留了无法命名的线程根部 musl 帧。两次独立采样的分母分别保留。
+
+仅窗口自身同一次 paintEvent 的两次同色覆盖进入实验。候选保留圆角、边线和回退，仅在同一不透明纯色、单位变换和栅格画引擎等条件成立时跳过中央预填。其直接目标最多涉及上述 FP 10/99 或 DWARF 9/97 的部分 CPU 工作。窗口暴露、尺寸变化及非纯色背景仍需检查。平台复制还承担新缓冲及历史损伤补拷，网页视图绘制则把位图写到另一个目标，两个 memcpy 操作都缺少可安全删除的证据。[候选实现、适用条件与风险](perf-candidates/65-rounded-window-prefill.md)
+
+早先两个默认态批次各有 8 次 mmap 拒绝，16 个对应 PID 均在页面时间窗内仍有调度。新批次的同一滚动窗口采到 Browser 99、Compositor 66、WebContent 7 个样本；另一个 WebContent 并发 mmap 失败，单独附加成功，三次读取的进程启动时间一致。可以排除该次失败由 PID 切换造成，具体内核限制仍未确认。各角色的叶排名只代表本批有样本的角色。[分批覆盖和缺样核验](release58-hiperf-64.md)
+
 ## 默认态热点排序
 
 按页面步骤总时长看，两包都应先查 React 图表缩放，再查 Todo 批量完成。两步都以 Sync 为主。News 三次导航和 React 平移则以 Async 为主。按线程 CPU 看，六个 Speedometer 窗口均为 WebContent 主线程第一，两个滚动窗口均为 Browser 的 QtMainThread 第一。八格 loader 的 paintingBackendRequested 都是 CPU。
