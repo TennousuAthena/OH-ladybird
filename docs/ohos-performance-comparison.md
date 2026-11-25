@@ -181,6 +181,12 @@ HAD-W32 最终普通包五轮均取得首个应用缓冲区的呈现栅栏，**�
 
 #40 首次计分前预检以 Speedometer 审计输入运行守卫，主机实测间隔为 1,405,100,583 ns，设备为 1,325,382,500 ns。两者均超限，守卫拒绝准入。此时 Speedometer 和程序化滚动均未启动，各 0/5 对。该次预检回执见 `build/acceptance-24-holder/resume40/admission-status.json`。
 
+11 月 25 日 23:50，播放流专用查询通过真机预检。主机与设备时钟复算的最大间隔为 890.513417 ms，前后路由表和音量表相同。原件位于 `build/acceptance-24-holder/resume40/ordered-preflight/summary.json`。
+
+11 月 25 日 23:57，最终普通包（SHA-256 `8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92`）在程序化滚动第一臂点击启动。PowerSvc 两次广播分别出现在 23:57:09.985 和 23:57:10.974，间隔 989 ms，低于规定的 990 ms。该臂作废，未取得可计分的 FPS 或 P95。渲染流采样最大间隔为 923.316125 ms。原件位于 `build/programmatic-scroll-40.qjgauxuy/holder-receipt.json`。
+
+11 月 26 日 00:02:53 的补采入场回读显示设备已转为电池供电，熄屏超时从常亮变为 900000 ms。本批程序化滚动 0/5 对，暖 Speedometer 0/5 对。断电后的只读回执位于 `build/acceptance-24-holder/resume40/unplug-handback/state.json`，其中自动亮度为 OFF、亮度 61、MUSIC 为 11，用户原有六个系统浏览器窗口仍在。接电后的恢复情况须以新回执核对。
+
 ## #36 视频与 OHAudio
 
 第 33 批交还和第 35 批进入时，系统均列出三个本地可用输出。最高优先级为 SPEAKER（id 1），进入时命名 MUSIC 为 11、mute 为 0。同一副 FreeClip 2 以 A2DP（id 8）和 SCO（id 6）两条路由出现，服务记录的 MUSIC 各为 5。路由可用性和音量表均无法证明每个设备已独立静音。单输出预检返回 `ready=false`，音量键计数为 0。
