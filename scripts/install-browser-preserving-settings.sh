@@ -8,7 +8,7 @@ device=$1
 hap=$2
 conditions=$3
 output=$4
-hdc_bin=$(command -v hdc || echo /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc)
+hdc_bin=${HDC:-$(command -v hdc || echo /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc)}
 bundle=moe.kiwi.ladybird
 hdc_target() { "$hdc_bin" -t "$device" "$@"; }
 mkdir "$output"

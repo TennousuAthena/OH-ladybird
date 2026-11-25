@@ -131,7 +131,16 @@ def replay(out):
         else:
             require(digest(out/'before'/name) == original and (out/'before'/name).read_bytes() == (out/'restored'/name).read_bytes(),
                     name + ' 恢复后的字节不一致')
-    return dict(passed=True, device=session['device'], hapSha256=session['hapSha256'], stages=results, restored=session['original'])
+    if session.get('uiClicks'):
+        with tempfile.TemporaryDirectory() as scratch:
+            manual_screens(out, Path(scratch), results['off']['pid'], results['on']['pid'])
+        for stage, labels in [('off', ['toolbar', 'menu-open', 'settings-off', 'jit-consent']),
+                              ('on', ['toolbar', 'menu-restarted'])]:
+            clicks = read(out/(stage + '-clicks.json'))
+            identity = read(out/stage/'identity.json')
+            require(clicks['pid'] == identity['pid'] and clicks['run'] == identity['run'] and
+                    [entry['control'] for entry in clicks['events']] == labels, '点击顺序或进程身份不符')
+    return dict(passed=True, device=session['device'], hapSha256=session['hapSha256'], stages=results, restored=session['original'], uiClicks=session.get('uiClicks', False))
 
 
 def consent_visible(report):
@@ -242,6 +251,66 @@ class Device:
         report = self.wait(run, lambda r: r.get('javascriptJitConsentConfirmed') is True and r.get('performanceOptionsRestartRequired') is True, 180)
         write(self.out/'confirmed.json', report)
 
+    def focused_rect(self, pid):
+        dump = self.shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
+        focus = re.search(r'^Focus window: *(\d+)', dump, re.M)
+        for line in dump.splitlines():
+            columns = line.split()
+            if focus and len(columns) > 9 and columns[0].startswith('ladybird') and columns[2:4] == [str(pid), focus[1]]:
+                start = columns.index('[') + 1
+                return tuple(map(int, columns[start:start + 4]))
+        raise ValueError('Ladybird 当前 PID 的窗口未获得焦点')
+
+    def click_settings(self, stage, stack):
+        report = read(self.out/stage/REPORT)
+        pid = report['pid']
+        run = report['diagnosticRunId']
+        left, top, width, height = self.focused_rect(pid)
+        scale = next(w for w in report['windows'] if w.get('class') == 'Ladybird::BrowserWindow')['devicePixelRatio']
+        clicks = dict(pid=pid, run=run, events=[])
+
+        def click(control, x, y):
+            rect = self.focused_rect(pid)
+            require(rect[0] <= x < rect[0]+rect[2] and rect[1] <= y < rect[1]+rect[3], '点击超出焦点窗口')
+            self.shell('uitest', 'uiInput', 'click', str(round(x)), str(round(y)))
+            clicks['events'].append(dict(control=control, point=[round(x), round(y)], focusedRect=rect))
+            write(self.out/(stage + '-clicks.json'), clicks)
+
+        def screen(label, anchor, press=False):
+            image = self.out/(label + '.jpeg')
+            remote = '/data/local/tmp/jit-ui-' + run + '-' + label + '.jpeg'
+            stack.callback(self.shell, 'rm', '-f', remote)
+            for _ in range(8):
+                time.sleep(.5)
+                self.shell('snapshot_display', '-f', remote)
+                self.hdc('file', 'recv', remote, image)
+                data = json.loads(subprocess.check_output([self.args.ui_ocr, image], timeout=30))
+                write(self.out/(label + '.json'), data)
+                matches = []
+                for row in data['regions']:
+                    x1, y1, x2, y2 = row['bounds']
+                    if (anchor in ''.join(row['text'].split()) and left <= x1 <= x2 <= left + width
+                            and top <= y1 <= y2 <= top + height):
+                        matches.append(((x1 + x2)/2, (y1 + y2)/2))
+                if len(matches) == 1:
+                    if press:
+                        click(label, *matches[0])
+                    return
+            raise ValueError(label + ' 未找到唯一控件或状态 ' + anchor)
+
+        click('toolbar', left + 32 * scale, top + 20 * scale)
+        screen('menu-open' if stage == 'off' else 'menu-restarted', '性能优化（实验性）', True)
+        if stage == 'on':
+            screen('settings-requested', '网页进程缺少可执行内存权限')
+            return
+        screen('settings-off', 'JavaScript即时编译', True)
+        write(self.out/'dialog.json', self.wait(run, consent_visible))
+        screen('jit-consent', '确认开启', True)
+        (self.out/'consent.jpeg').write_bytes((self.out/'jit-consent.jpeg').read_bytes())
+        write(self.out/'confirmed.json', self.wait(run, lambda r: r.get('javascriptJitConsentConfirmed') is True
+                                                  and r.get('performanceOptionsRestartRequired') is True))
+        screen('jit-saved', '设置已保存')
+
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -303,7 +372,8 @@ def run(args):
             device.recv(name, before/name)
             original[name] = digest(before/name)
         menu_run = uuid.uuid4().hex
-        write(out/'session.json', dict(device=args.device, hapSha256=digest(args.hap), original=original, menuRun=menu_run))
+        automatic = bool(getattr(args, 'ui_ocr', None))
+        write(out/'session.json', dict(device=args.device, hapSha256=digest(args.hap), original=original, menuRun=menu_run, uiClicks=automatic))
         install = device.hdc('install', '-r', args.hap)
         (out/'install.log').write_text(install)
         require('install bundle successfully' in install.lower(), '覆盖安装未获成功回执')
@@ -328,8 +398,13 @@ def run(args):
                 write(out/'default-settings.json', prefs)
                 device.hdc('file', 'send', '-b', BUNDLE, out/'default-settings.json', PRIVATE + PERF)
         off = device.stage('off', port)
-        device.confirm(off, stack)
+        if automatic:
+            device.click_settings('off', stack)
+        else:
+            device.confirm(off, stack)
         device.stage('on', port)
+        if automatic:
+            device.click_settings('on', stack)
     return replay(out)
 
 
@@ -435,6 +510,7 @@ def main():
             command.add_argument('--device', required=True)
             command.add_argument('--hdc', default=os.environ.get('HDC', str(SDK/'toolchains/hdc')))
         if name == 'run':
+            command.add_argument('--ui-ocr', type=Path, help='以真实系统点击和 OCR 验证风险确认和重启后的拒绝原因')
             command.add_argument('--hap', required=True, type=Path, help='将以 install -r 安装的普通签名 HAP')
         if name == 'replay-manual':
             command.add_argument('--hap', required=True, type=Path, help='原始签名 HAP，仅在主机验签和计算摘要')

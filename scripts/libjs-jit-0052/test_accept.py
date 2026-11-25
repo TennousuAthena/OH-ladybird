@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """离线运行真机入口，用 HDC 替身验证收据、失败路径和逐字节恢复。"""
 import base64
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -175,6 +177,32 @@ class ManualArchive(unittest.TestCase):
         path = self.out/name
         path.unlink()
         accept.write(path, value)
+
+    def test_unattended_click_path_with_archived_screen_pixels(self):
+        with tempfile.TemporaryDirectory() as scratch, ExitStack() as cleanup:
+            out = Path(scratch)
+            device = accept.Device(SimpleNamespace(output=out, ui_ocr=accept.SCRIPTS.parent/'build/read-device-screenshot'))
+            for stage, report_name, captures, count in (
+                    ('off', 'default-report', ['menu-open', 'settings-off', 'jit-consent', 'jit-saved'], 4),
+                    ('on', 'plain-report', ['menu-requested', 'settings-requested'], 2)):
+                (out/stage).mkdir()
+                report = accept.read(self.original/(report_name+'.json'))
+                report['diagnosticRunId'] = stage
+                accept.write(out/stage/accept.REPORT, report)
+                images = iter(captures)
+                clicks = []
+                def shell(*args):
+                    if args[0] == 'hidumper':
+                        return (self.original/'window-before.txt').read_text().replace('23125', str(report['pid']))
+                    if args[:3] == ('uitest', 'uiInput', 'click'):
+                        clicks.append(args[3:])
+                def hdc(*args):
+                    self.assertEqual(args[:2], ('file', 'recv'))
+                    shutil.copyfile(self.original/(next(images)+'.jpeg'), args[-1])
+                with patch.object(device, 'shell', side_effect=shell), patch.object(device, 'hdc', side_effect=hdc), patch.object(device, 'wait', return_value=report):
+                    device.click_settings(stage, cleanup)
+                self.assertEqual(len(clicks), count)
+                self.assertIsNone(next(images, None))
 
     def test_http_rejects_stale_data_url_launch(self):
         self.replace('http-report.json', accept.read(self.original/'js-report.json'))
