@@ -28,6 +28,9 @@ extern "C" __attribute__((visibility("default"))) bool LadybirdConfigureGpuImage
 extern "C" __attribute__((visibility("default"))) bool LadybirdGpuImageSharingActive();
 extern "C" __attribute__((visibility("default"))) void LadybirdDisableGpuImageSharing();
 using PaintingDiagnostic = void (*)(char const*);
+using WebContentReadyObserver = void (*)(char const*);
+extern "C" __attribute__((visibility("default"))) void LadybirdSetWebContentReadyObserver(WebContentReadyObserver);
+extern "C" __attribute__((visibility("default"))) void LadybirdReportWebContentReady(char const*);
 extern "C" __attribute__((visibility("default"))) void LadybirdSetPaintingDiagnostic(PaintingDiagnostic);
 extern "C" __attribute__((visibility("default"))) void LadybirdReportPaintingDiagnostic(char const*);
 inline bool compositor_has_independent_uid()

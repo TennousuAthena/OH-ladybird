@@ -13,7 +13,7 @@
 #include <QVBoxLayout>
 #include <time.h>
 
-static constexpr char experimental_settings_path[] = "/data/storage/el2/base/files/browser-experimental.json";
+static constexpr char experimental_settings_path[] = OHOS_BROWSER_SETTINGS_DIRECTORY "browser-experimental.json";
 static bool s_webgl_enabled = false;
 static bool s_disable_webgl_override = false;
 static constexpr int webgl_consent_version = 2;
@@ -45,6 +45,8 @@ static bool configure_webgl_policy()
     auto configure = library ? reinterpret_cast<Configure>(dlsym(library, "LadybirdConfigureExperimentalWebGL")) : nullptr;
     if (!configure)
         return false;
+    auto observe = reinterpret_cast<void (*)(void (*)(char const*))>(dlsym(library, "LadybirdSetWebContentReadyObserver"));
+    if (observe) observe(receive_jit_status);
 #ifdef OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX
     s_webgl_enabled = saved_webgl_enabled();
 #endif

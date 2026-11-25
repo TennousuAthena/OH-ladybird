@@ -1,0 +1,903 @@
+diff --git a/Libraries/LibWeb/Bindings/Rust/src/permissions/permissions.rs b/Libraries/LibWeb/Bindings/Rust/src/permissions/permissions.rs
+index 23aa3b8435..bba4b60754 100644
+--- a/Libraries/LibWeb/Bindings/Rust/src/permissions/permissions.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/permissions/permissions.rs
+@@ -11,4 +11,5 @@ pub(crate) enum PermissionName {
+     Geolocation = 0,
+     Microphone = 1,
+     Notifications = 2,
++    ScreenWakeLock = 3,
+ }
+diff --git a/Libraries/LibWeb/Bindings/Rust/src/permissions_api/permissions.rs b/Libraries/LibWeb/Bindings/Rust/src/permissions_api/permissions.rs
+index 172dbfc793..6dbe7507aa 100644
+--- a/Libraries/LibWeb/Bindings/Rust/src/permissions_api/permissions.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/permissions_api/permissions.rs
+@@ -27,6 +27,7 @@ use crate::bindings::promise::{
+ use crate::bindings::{CallContext, Exception, WebIdlResult};
+ use crate::permissions::permissions::PermissionName;
+ use crate::permissions_api::permission_status::{PermissionState, PermissionStatus};
++use crate::permissions_policy::permissions_policy::PolicyControlledFeature;
+ 
+ unsafe extern "C" {
+     fn web_permissions_api_permission_state(settings_object: *mut c_void, name: u8) -> u8;
+@@ -55,12 +56,28 @@ impl PermissionName {
+         if *name == "notifications" {
+             return Some(Self::Notifications);
+         }
++        if *name == "screen-wake-lock" {
++            return Some(Self::ScreenWakeLock);
++        }
+         None
+     }
+ }
+ 
+ // https://w3c.github.io/permissions/#dfn-permission-state
+ pub(crate) fn permission_state(name: PermissionName, settings: &CppEnvironmentSettingsObject) -> PermissionState {
++    if name == PermissionName::ScreenWakeLock {
++        let allowed = settings.is_secure_context()
++            && window_from_global_object(settings.global_object()).is_some_and(|window| {
++                window
++                    .associated_document()
++                    .is_allowed_to_use_feature(PolicyControlledFeature::ScreenWakeLock)
++            });
++        return if allowed {
++            PermissionState::Granted
++        } else {
++            PermissionState::Denied
++        };
++    }
+     // SAFETY: The settings object is live.
+     permission_state_from(unsafe { web_permissions_api_permission_state(settings.as_ptr(), name as u8) })
+ }
+@@ -142,6 +159,10 @@ pub(crate) fn request_permission_to_use<C: Trace + Clone + 'static>(
+     captures: C,
+     steps: fn(&Vm, C, PermissionState),
+ ) {
++    if name == PermissionName::ScreenWakeLock {
++        steps(vm, captures, permission_state(name, settings));
++        return;
++    }
+     let cell = PENDING_DECISION_CLASS.allocate(vm, |_| {
+         let steps: Box<dyn DecisionSteps> = Box::new(CapturedDecisionSteps { captures, steps });
+         PendingDecision(RefCell::new(Some(steps)))
+diff --git a/Libraries/LibWeb/Bindings/Rust/src/permissions_policy/permissions_policy.rs b/Libraries/LibWeb/Bindings/Rust/src/permissions_policy/permissions_policy.rs
+index a3709e2266..7866dc4381 100644
+--- a/Libraries/LibWeb/Bindings/Rust/src/permissions_policy/permissions_policy.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/permissions_policy/permissions_policy.rs
+@@ -11,4 +11,5 @@ pub(crate) enum PolicyControlledFeature {
+     EncryptedMedia = 3,
+     Gamepad = 6,
+     Geolocation = 7,
++    ScreenWakeLock = 11,
+ }
+diff --git a/Libraries/LibWeb/Bindings/RustBindingsServices.cpp b/Libraries/LibWeb/Bindings/RustBindingsServices.cpp
+index 85a6281b25..514c45ca82 100644
+--- a/Libraries/LibWeb/Bindings/RustBindingsServices.cpp
++++ b/Libraries/LibWeb/Bindings/RustBindingsServices.cpp
+@@ -283,6 +283,7 @@ bool web_bindings_document_is_fully_active(DOM::Document* document)
+ 
+ static_assert(to_underlying(DOM::PolicyControlledFeature::EncryptedMedia) == 3);
+ static_assert(to_underlying(DOM::PolicyControlledFeature::Geolocation) == 7);
++static_assert(to_underlying(DOM::PolicyControlledFeature::ScreenWakeLock) == 11);
+ 
+ bool web_bindings_document_is_allowed_to_use_feature(DOM::Document* document, u8 feature)
+ {
+diff --git a/Libraries/LibWeb/CMakeLists.txt b/Libraries/LibWeb/CMakeLists.txt
+index 74ba511664..03708a446b 100644
+--- a/Libraries/LibWeb/CMakeLists.txt
++++ b/Libraries/LibWeb/CMakeLists.txt
+@@ -596,6 +596,7 @@ set(SOURCES
+     HTML/TokenizedFeatures.cpp
+     HTML/TrackEvent.cpp
+     HTML/UserActivation.cpp
++    HTML/WakeLock.cpp
+     HTML/UserNavigationInvolvement.cpp
+     HTML/UniversalGlobalScope.cpp
+     HTML/ValidityState.cpp
+diff --git a/Libraries/LibWeb/Forward.h b/Libraries/LibWeb/Forward.h
+index ce521ab441..39c732b5b4 100644
+--- a/Libraries/LibWeb/Forward.h
++++ b/Libraries/LibWeb/Forward.h
+@@ -820,6 +820,8 @@ class TimeRanges;
+ class ToggleEvent;
+ class TrackEvent;
+ class UserActivation;
++class WakeLock;
++class WakeLockSentinel;
+ class UserScrollGestureHold;
+ class ValidityState;
+ class VideoPlaybackQuality;
+diff --git a/Libraries/LibWeb/HTML/EventLoop/Task.h b/Libraries/LibWeb/HTML/EventLoop/Task.h
+index afaaa11b31..8ce11c7595 100644
+--- a/Libraries/LibWeb/HTML/EventLoop/Task.h
++++ b/Libraries/LibWeb/HTML/EventLoop/Task.h
+@@ -107,6 +107,8 @@ public:
+         // https://html.spec.whatwg.org/multipage/iframe-embed-object.html#embed-task-source
+         Embed,
+ 
++        ScreenWakeLock,
++
+         // !!! IMPORTANT: Keep this field last!
+         // This serves as the base value of all unique task sources.
+         // Some elements, such as the HTMLMediaElement, must have a unique task source per instance.
+diff --git a/Libraries/LibWeb/HTML/Navigator.cpp b/Libraries/LibWeb/HTML/Navigator.cpp
+index 9b6845594c..908d4cdede 100644
+--- a/Libraries/LibWeb/HTML/Navigator.cpp
++++ b/Libraries/LibWeb/HTML/Navigator.cpp
+@@ -17,6 +17,7 @@
+ #include <LibWeb/HTML/Navigator.h>
+ #include <LibWeb/HTML/Scripting/Environments.h>
+ #include <LibWeb/HTML/Window.h>
++#include <LibWeb/HTML/WakeLock.h>
+ #include <LibWeb/Loader/ResourceLoader.h>
+ #include <LibWeb/MediaCapture/MediaDevices.h>
+ #include <LibWeb/MediaSession/MediaSession.h>
+@@ -77,6 +78,7 @@ void Navigator::visit_edges(GC::Cell::Visitor& visitor)
+     Base::visit_edges(visitor);
+     visitor.visit(m_window);
+     visitor.visit(m_battery_promise);
++    visitor.visit(m_wake_lock);
+     visitor.visit(m_mime_type_array);
+     visitor.visit(m_plugin_array);
+     visitor.visit(m_clipboard);
+@@ -97,6 +99,13 @@ GC::Ref<MimeTypeArray> Navigator::mime_types()
+     return *m_mime_type_array;
+ }
+ 
++GC::Ref<WakeLock> Navigator::wake_lock()
++{
++    if (!m_wake_lock)
++        m_wake_lock = WakeLock::create(*m_window);
++    return *m_wake_lock;
++}
++
+ GC::Ref<PluginArray> Navigator::plugins()
+ {
+     if (!m_plugin_array)
+diff --git a/Libraries/LibWeb/HTML/Navigator.h b/Libraries/LibWeb/HTML/Navigator.h
+index 5df457ea4a..0693008dc8 100644
+--- a/Libraries/LibWeb/HTML/Navigator.h
++++ b/Libraries/LibWeb/HTML/Navigator.h
+@@ -60,6 +60,7 @@ public:
+     bool webdriver() const;
+ 
+     Window& window() const { return *m_window; }
++    GC::Ref<WakeLock> wake_lock();
+ 
+     [[nodiscard]] GC::Ref<MimeTypeArray> mime_types();
+     [[nodiscard]] GC::Ref<PluginArray> plugins();
+@@ -95,6 +96,7 @@ private:
+     virtual EnvironmentSettingsObject& navigator_storage_settings_object() const override;
+ 
+     GC::Ref<Window> m_window;
++    GC::Ptr<WakeLock> m_wake_lock;
+ 
+     // ^WebLocks::NavigatorLocks
+     virtual Bindings::Wrappable const& this_navigator_locks_object() const override { return *this; }
+diff --git a/Libraries/LibWeb/HTML/Navigator.idl b/Libraries/LibWeb/HTML/Navigator.idl
+index d6be33ffa4..5eadebb954 100644
+--- a/Libraries/LibWeb/HTML/Navigator.idl
++++ b/Libraries/LibWeb/HTML/Navigator.idl
+@@ -1,6 +1,7 @@
+ // https://html.spec.whatwg.org/multipage/system-state.html#navigator
+ [Exposed=Window]
+ interface Navigator {
++    [SecureContext, SameObject] readonly attribute WakeLock wakeLock;
+     // objects implementing this interface also implement the interfaces given below
+ 
+     // https://w3c.github.io/clipboard-apis/#navigator-interface
+diff --git a/Libraries/LibWeb/HTML/WakeLock.cpp b/Libraries/LibWeb/HTML/WakeLock.cpp
+new file mode 100644
+index 0000000000..b2b9534767
+--- /dev/null
++++ b/Libraries/LibWeb/HTML/WakeLock.cpp
+@@ -0,0 +1,143 @@
++#include <LibGC/Heap.h>
++#include <LibGC/RootVector.h>
++#include <LibWeb/Bindings/WrapperWorld.h>
++#include <LibWeb/DOM/Document.h>
++#include <LibWeb/DOM/DocumentObserver.h>
++#include <LibWeb/DOM/Event.h>
++#include <LibWeb/HTML/Scripting/Environments.h>
++#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
++#include <LibWeb/HTML/WakeLockSentinel.h>
++#include <LibWeb/HTML/Window.h>
++#include <LibWeb/WebIDL/DOMException.h>
++
++namespace Web::HTML {
++
++GC_DEFINE_ALLOCATOR(WakeLock);
++GC_DEFINE_ALLOCATOR(WakeLockSentinel);
++
++GC::Ref<WakeLock> WakeLock::create(Window& window)
++{
++    return GC::Heap::the().allocate<WakeLock>(window);
++}
++
++WakeLock::WakeLock(Window& window)
++    : m_window(window)
++    , m_observer(DOM::DocumentObserver::create(window.associated_document()))
++{
++    m_observer->set_document_became_inactive(GC::create_function(heap(), GC::captures(*this), [](auto& self) { self.document_became_inactive(); }));
++    m_observer->set_document_visibility_state_observer(GC::create_function(heap(), GC::captures(*this), [](auto& self, VisibilityState state) {
++        if (state == VisibilityState::Hidden)
++            self.release_all();
++    }));
++}
++
++void WakeLock::visit_edges(GC::Cell::Visitor& visitor)
++{
++    Base::visit_edges(visitor);
++    visitor.visit(m_window);
++    visitor.visit(m_observer);
++    visitor.visit(m_active);
++    visitor.visit(m_pending);
++    if (m_handle.has_value())
++        m_handle->visit_edges(visitor);
++}
++
++void WakeLock::finalize()
++{
++    Base::finalize();
++    m_handle.clear();
++}
++
++void WakeLock::request(Bindings::WakeLockType, GC::Ref<WebIDL::Promise> promise)
++{
++    auto& document = m_window->associated_document();
++    if (!document.is_fully_active()) {
++        WebIDL::reject_promise(promise, WebIDL::InvalidStateError::create("Document is inactive"_utf16));
++        return;
++    }
++    if (!is_secure_context(relevant_settings_object(*m_window)) || !document.is_allowed_to_use_feature(PermissionsPolicy::PolicyControlledFeature::ScreenWakeLock)) {
++        WebIDL::reject_promise(promise, WebIDL::NotAllowedError::create("Screen wake lock is disabled by policy"_utf16));
++        return;
++    }
++    if (document.hidden()) {
++        WebIDL::reject_promise(promise, WebIDL::InvalidStateError::create("Document is hidden"_utf16));
++        return;
++    }
++    if (m_observer->document().ptr() != &document) {
++        document_became_inactive();
++        m_observer->set_document(document);
++    }
++    m_pending.append(promise);
++    queue_global_task(Task::Source::ScreenWakeLock, relevant_global_object(*m_window), GC::create_function(heap(), GC::captures(*this, promise, GC::Ref(document)), [](auto& self, auto& promise, auto& requested_document) {
++        if (!self.m_pending.remove_first_matching([&](auto& pending) { return pending == promise; }))
++            return;
++        auto& realm = WebIDL::promise_realm(*promise);
++        TemporaryExecutionContext context { realm, TemporaryExecutionContext::CallbacksEnabled::Yes };
++        auto& document = self.m_window->associated_document();
++        if (&document != requested_document.ptr() || !document.is_fully_active()) {
++            WebIDL::reject_promise(promise, WebIDL::AbortError::create("Document became inactive"_utf16));
++            return;
++        }
++        if (document.hidden()) {
++            WebIDL::reject_promise(promise, WebIDL::InvalidStateError::create("Document became hidden"_utf16));
++            return;
++        }
++        if (self.m_active.is_empty())
++            self.m_handle.emplace(document.page());
++        auto lock = GC::Heap::the().allocate<WakeLockSentinel>(self);
++        self.m_active.append(lock);
++        WebIDL::resolve_promise(promise, Bindings::wrap(Bindings::host_defined_wrapper_world(realm), realm, lock));
++    }));
++}
++
++void WakeLock::release(WakeLockSentinel& lock)
++{
++    if (!m_active.remove_first_matching([&](auto& item) { return item.ptr() == &lock; }))
++        return;
++    if (m_active.is_empty())
++        m_handle.clear();
++    lock.m_owner = nullptr;
++    lock.dispatch_event(DOM::Event::create(relevant_global_object(*m_window), "release"_fly_string));
++}
++
++void WakeLock::release_all()
++{
++    while (!m_active.is_empty())
++        release(*m_active.first());
++}
++
++void WakeLock::document_became_inactive()
++{
++    GC::RootVector pending { move(m_pending) };
++    for (auto promise : pending) {
++        auto& realm = WebIDL::promise_realm(*promise);
++        TemporaryExecutionContext context { realm, TemporaryExecutionContext::CallbacksEnabled::Yes };
++        WebIDL::reject_promise(promise, WebIDL::AbortError::create("Document became inactive"_utf16));
++    }
++    release_all();
++}
++
++void WakeLockSentinel::visit_edges(GC::Cell::Visitor& visitor)
++{
++    Base::visit_edges(visitor);
++    visitor.visit(m_owner);
++}
++
++void WakeLockSentinel::release(GC::Ref<WebIDL::Promise> promise)
++{
++    if (m_owner)
++        m_owner->release(*this);
++    WebIDL::resolve_promise(*promise);
++}
++
++WebIDL::CallbackType* WakeLockSentinel::onrelease()
++{
++    return event_handler_attribute("release"_utf16_fly_string);
++}
++
++void WakeLockSentinel::set_onrelease(WebIDL::CallbackType* handler)
++{
++    set_event_handler_attribute("release"_utf16_fly_string, handler);
++}
++
++}
+diff --git a/Libraries/LibWeb/HTML/WakeLock.h b/Libraries/LibWeb/HTML/WakeLock.h
+new file mode 100644
+index 0000000000..7605198d54
+--- /dev/null
++++ b/Libraries/LibWeb/HTML/WakeLock.h
+@@ -0,0 +1,33 @@
++#pragma once
++
++#include <LibWeb/Bindings/WakeLock.h>
++#include <LibWeb/Bindings/Wrappable.h>
++#include <LibWeb/Page/ScreenWakeLockHandle.h>
++#include <LibWeb/WebIDL/Promise.h>
++
++namespace Web::HTML {
++
++class WakeLock final : public Bindings::GCAllocatedWrappable {
++    WEB_WRAPPABLE(WakeLock, Bindings::GCAllocatedWrappable);
++    GC_DECLARE_ALLOCATOR(WakeLock);
++
++public:
++    static GC::Ref<WakeLock> create(Window&);
++    void request(Bindings::WakeLockType, GC::Ref<WebIDL::Promise>);
++    void release(WakeLockSentinel&);
++
++private:
++    explicit WakeLock(Window&);
++    void release_all();
++    void document_became_inactive();
++    virtual void visit_edges(GC::Cell::Visitor&) override;
++    virtual void finalize() override;
++
++    GC::Ref<Window> m_window;
++    GC::Ref<DOM::DocumentObserver> m_observer;
++    Vector<GC::Ref<WakeLockSentinel>> m_active;
++    Vector<GC::Ref<WebIDL::Promise>> m_pending;
++    Optional<ScreenWakeLockHandle> m_handle;
++};
++
++}
+diff --git a/Libraries/LibWeb/HTML/WakeLock.idl b/Libraries/LibWeb/HTML/WakeLock.idl
+new file mode 100644
+index 0000000000..83ac97e62b
+--- /dev/null
++++ b/Libraries/LibWeb/HTML/WakeLock.idl
+@@ -0,0 +1,6 @@
++enum WakeLockType { "screen" };
++
++[SecureContext, Exposed=Window]
++interface WakeLock {
++    [CreatesPromise] Promise<WakeLockSentinel> request(optional WakeLockType type = "screen");
++};
+diff --git a/Libraries/LibWeb/HTML/WakeLockSentinel.h b/Libraries/LibWeb/HTML/WakeLockSentinel.h
+new file mode 100644
+index 0000000000..73bd26b5a7
+--- /dev/null
++++ b/Libraries/LibWeb/HTML/WakeLockSentinel.h
+@@ -0,0 +1,26 @@
++#pragma once
++
++#include <LibWeb/DOM/EventTarget.h>
++#include <LibWeb/HTML/WakeLock.h>
++
++namespace Web::HTML {
++
++class WakeLockSentinel final : public DOM::EventTarget {
++    WEB_WRAPPABLE(WakeLockSentinel, DOM::EventTarget);
++    GC_DECLARE_ALLOCATOR(WakeLockSentinel);
++
++public:
++    bool released() const { return !m_owner; }
++    Bindings::WakeLockType type() const { return Bindings::WakeLockType::Screen; }
++    void release(GC::Ref<WebIDL::Promise>);
++    WebIDL::CallbackType* onrelease();
++    void set_onrelease(WebIDL::CallbackType*);
++
++private:
++    friend class WakeLock;
++    explicit WakeLockSentinel(WakeLock& owner) : m_owner(owner) { }
++    virtual void visit_edges(GC::Cell::Visitor&) override;
++    GC::Ptr<WakeLock> m_owner;
++};
++
++}
+diff --git a/Libraries/LibWeb/HTML/WakeLockSentinel.idl b/Libraries/LibWeb/HTML/WakeLockSentinel.idl
+new file mode 100644
+index 0000000000..518defcd69
+--- /dev/null
++++ b/Libraries/LibWeb/HTML/WakeLockSentinel.idl
+@@ -0,0 +1,7 @@
++[SecureContext, Exposed=Window]
++interface WakeLockSentinel : EventTarget {
++    readonly attribute boolean released;
++    readonly attribute WakeLockType type;
++    [CreatesPromise] Promise<undefined> release();
++    attribute EventHandler onrelease;
++};
+diff --git a/Libraries/LibWeb/idl_files.cmake b/Libraries/LibWeb/idl_files.cmake
+index 04fe87a558..24754c9b59 100644
+--- a/Libraries/LibWeb/idl_files.cmake
++++ b/Libraries/LibWeb/idl_files.cmake
+@@ -379,6 +379,8 @@ libweb_js_bindings(HTML/TimeRanges)
+ libweb_js_bindings(HTML/ToggleEvent)
+ libweb_js_bindings(HTML/TrackEvent)
+ libweb_js_bindings(HTML/UserActivation)
++libweb_js_bindings(HTML/WakeLock)
++libweb_js_bindings(HTML/WakeLockSentinel)
+ libweb_js_bindings(HTML/ValidityState)
+ libweb_js_bindings(HTML/VideoFrameRequestCallback)
+ libweb_js_bindings(HTML/VideoPlaybackQuality)
+diff --git a/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.cpp b/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.cpp
+index 2d836fd94c..4e9824ac7f 100644
+--- a/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.cpp
++++ b/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.cpp
+@@ -38,6 +38,8 @@ StringView policy_controlled_feature_token(PolicyControlledFeature feature)
+         return "picture-in-picture"sv;
+     case PolicyControlledFeature::WindowManagement:
+         return "window-management"sv;
++    case PolicyControlledFeature::ScreenWakeLock:
++        return "screen-wake-lock"sv;
+     }
+     VERIFY_NOT_REACHED();
+ }
+@@ -71,6 +73,7 @@ DefaultAllowlist default_allowlist(PolicyControlledFeature feature)
+     case PolicyControlledFeature::Microphone:
+     // https://w3c.github.io/window-management/#api-permission-policy-integration
+     case PolicyControlledFeature::WindowManagement:
++    case PolicyControlledFeature::ScreenWakeLock:
+         return DefaultAllowlist::Self;
+     // https://html.spec.whatwg.org/multipage/infrastructure.html#focus-without-user-activation-feature
+     // AD-HOC: Allow cross-origin script focus as in Chromium and Firefox; the specification's default is "self".
+diff --git a/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.h b/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.h
+index d8a01defc9..c1d6d8e98a 100644
+--- a/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.h
++++ b/Libraries/LibWebCommon/PermissionsPolicy/PermissionsPolicy.h
+@@ -33,9 +33,10 @@ enum class PolicyControlledFeature : u8 {
+     Microphone,
+     PictureInPicture,
+     WindowManagement,
++    ScreenWakeLock,
+ };
+ 
+-static constexpr size_t supported_feature_count = to_underlying(PolicyControlledFeature::WindowManagement) + 1;
++static constexpr size_t supported_feature_count = to_underlying(PolicyControlledFeature::ScreenWakeLock) + 1;
+ 
+ WEBCOMMON_API StringView policy_controlled_feature_token(PolicyControlledFeature);
+ WEBCOMMON_API Optional<PolicyControlledFeature> policy_controlled_feature_from_token(StringView);
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index 311fb70ca4..97009378df 100644
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -3579,6 +3579,7 @@ void ViewImplementation::did_release_page(Badge<CanonicalTraversable>)
+ {
+     update_audibility();
+     update_microphone_capture();
++    update_screen_wake_lock();
+ }
+ 
+ void ViewImplementation::reset_page_media_state()
+@@ -3586,15 +3587,22 @@ void ViewImplementation::reset_page_media_state()
+     update_audibility();
+     update_microphone_capture();
+ 
+-    if (m_screen_wake_lock_state != Web::ScreenWakeLockState::Released) {
+-        m_screen_wake_lock_state = Web::ScreenWakeLockState::Released;
+-        if (on_screen_wake_lock_state_changed)
+-            on_screen_wake_lock_state_changed(m_screen_wake_lock_state);
+-    }
++    update_screen_wake_lock();
+ }
+ 
+-void ViewImplementation::did_change_screen_wake_lock_state(Badge<WebContentPage>, Web::ScreenWakeLockState wake_lock_state)
++void ViewImplementation::update_screen_wake_lock()
+ {
++    auto wake_lock_state = Web::ScreenWakeLockState::Released;
++    traversable().for_each_in_inclusive_subtree([&](CanonicalNavigable& navigable) {
++        auto page = navigable.active_document().host();
++        if (!page)
++            page = traversable().page_hosting(navigable);
++        if (page && page->is_open() && page->screen_wake_lock_state() == Web::ScreenWakeLockState::Acquired) {
++            wake_lock_state = Web::ScreenWakeLockState::Acquired;
++            return IterationDecision::Break;
++        }
++        return IterationDecision::Continue;
++    });
+     if (m_screen_wake_lock_state == wake_lock_state)
+         return;
+ 
+diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
+index ce80da24db..de2d9bedff 100644
+--- a/Libraries/LibWebView/ViewImplementation.h
++++ b/Libraries/LibWebView/ViewImplementation.h
+@@ -600,7 +600,7 @@ public:
+ 
+     bool tab_indicator_visible(TabIndicator indicator) const { return m_tab_indicators.is_visible(indicator); }
+     Vector<bool> const& playing_audio_indicator_transitions() const { return m_playing_audio_indicator_transitions; }
+-    void did_change_screen_wake_lock_state(Badge<WebContentPage>, Web::ScreenWakeLockState);
++    void update_screen_wake_lock(Badge<WebContentPage>) { update_screen_wake_lock(); }
+ 
+     void did_reset_state_for_testing(Badge<WebContentPage>, Web::HTML::SessionHistoryEntryDescriptor);
+     bool capture_session_history_snapshot_for_testing(Badge<WebContentPage>);
+@@ -950,6 +950,7 @@ protected:
+     void reset_page_media_state();
+     void update_audibility();
+     void update_microphone_capture();
++    void update_screen_wake_lock();
+ 
+     // A navigation to make again on reload: one the user stopped before its document was activated, or one a crash cut
+     // short. It's made again from the source it was first made from, when it has one (a javascript: URL has none).
+diff --git a/Libraries/LibWebView/WebContentPage.cpp b/Libraries/LibWebView/WebContentPage.cpp
+index acfc8344b3..30fe38c5bf 100644
+--- a/Libraries/LibWebView/WebContentPage.cpp
++++ b/Libraries/LibWebView/WebContentPage.cpp
+@@ -696,6 +696,7 @@ void WebContentPage::close()
+         GamepadManager::the().page_closed(*this);
+     }
+     set_audibility(Audio::Audibility::Inaudible);
++    did_change_screen_wake_lock_state(Web::ScreenWakeLockState::Released);
+     m_web_ui = nullptr;
+     auto owed_replies = move(m_owed_replies);
+     for (auto owed : owed_replies)
+@@ -2286,8 +2287,13 @@ void WebContentPage::did_change_media_session_state(Optional<Web::MediaSession::
+ 
+ void WebContentPage::did_change_screen_wake_lock_state(Web::ScreenWakeLockState wake_lock_state)
+ {
+-    if (displays_tab())
+-        view().did_change_screen_wake_lock_state({}, wake_lock_state);
++    if (m_screen_wake_lock_state == wake_lock_state)
++        return;
++    m_screen_wake_lock_state = wake_lock_state;
++    if (m_traversable) {
++        if (auto view = m_traversable->view(); view.has_value())
++            view->update_screen_wake_lock({});
++    }
+ }
+ 
+ void WebContentPage::did_start_using_gamepads()
+diff --git a/Libraries/LibWebView/WebContentPage.h b/Libraries/LibWebView/WebContentPage.h
+index 2f3086ac9b..f80077ff00 100644
+--- a/Libraries/LibWebView/WebContentPage.h
++++ b/Libraries/LibWebView/WebContentPage.h
+@@ -112,6 +112,7 @@ public:
+     bool is_open() const { return m_is_open; }
+     // Whether the AudioServer has recently heard the page, muted or not.
+     Audio::Audibility audibility() const { return m_audibility; }
++    Web::ScreenWakeLockState screen_wake_lock_state() const { return m_screen_wake_lock_state; }
+     void set_audibility(Audio::Audibility);
+     // Whether the AudioServer holds a capture stream for the page.
+     bool is_capturing_audio() const { return m_capturing_audio; }
+@@ -452,6 +453,7 @@ private:
+     bool m_is_open { true };
+     RefPtr<WebUI> m_web_ui;
+     Audio::Audibility m_audibility { Audio::Audibility::Inaudible };
++    Web::ScreenWakeLockState m_screen_wake_lock_state { Web::ScreenWakeLockState::Released };
+     bool m_capturing_audio { false };
+     Optional<PresentedBackingStores> m_presented_backing_stores;
+     bool m_needs_beforeunload_check { true };
+diff --git a/Tests/LibWeb/TestConfig.ini b/Tests/LibWeb/TestConfig.ini
+index 662ec873c2..0611e93e88 100644
+--- a/Tests/LibWeb/TestConfig.ini
++++ b/Tests/LibWeb/TestConfig.ini
+@@ -1377,6 +1377,7 @@ Text/input/wpt-import/notifications/constructor-non-secure.html
+ Text/input/wpt-import/notifications/permissions-non-secure.html
+ Text/input/wpt-import/html/browsers/origin/origin-keyed-agent-clusters/insecure-http.sub.html
+ Text/input/HTML/page-from-an-insecure-origin-is-not-a-secure-context.html
++Text/input/HTML/screen-wake-lock-insecure.html
+ ; Geolocation refuses a page that is not a secure context, which localhost would be.
+ Text/input/wpt-import/geolocation/non-secure-contexts.http.html
+ ; A frame nested in its localhost iframe prohibits mixed security contexts while this page does not.
+diff --git a/Tests/LibWeb/Text/expected/HTML/screen-wake-lock-insecure.txt b/Tests/LibWeb/Text/expected/HTML/screen-wake-lock-insecure.txt
+new file mode 100644
+index 0000000000..d47237f249
+--- /dev/null
++++ b/Tests/LibWeb/Text/expected/HTML/screen-wake-lock-insecure.txt
+@@ -0,0 +1,3 @@
++Secure context: false
++Navigator exposes wakeLock: false
++Constructors: undefined, undefined
+diff --git a/Tests/LibWeb/Text/expected/HTML/screen-wake-lock-policy.txt b/Tests/LibWeb/Text/expected/HTML/screen-wake-lock-policy.txt
+new file mode 100644
+index 0000000000..e0815dd5e8
+--- /dev/null
++++ b/Tests/LibWeb/Text/expected/HTML/screen-wake-lock-policy.txt
+@@ -0,0 +1,3 @@
++denied,NotAllowedError
++granted,screen
++denied,NotAllowedError
+diff --git a/Tests/LibWeb/Text/expected/HTML/screen-wake-lock.txt b/Tests/LibWeb/Text/expected/HTML/screen-wake-lock.txt
+new file mode 100644
+index 0000000000..0547ca2284
+--- /dev/null
++++ b/Tests/LibWeb/Text/expected/HTML/screen-wake-lock.txt
+@@ -0,0 +1,14 @@
++true
++TypeError
++screen,true,1,true,true
++media holds page: true
++pause releases page: true
++NotAllowedError
++AbortError
++InvalidStateError
++removed frame released: true
++navigation released: true
++InvalidStateError
++true,1,false,false,true
++show requires new request: true
++true,false,true
+diff --git a/Tests/LibWeb/Text/input/HTML/screen-wake-lock-insecure.html b/Tests/LibWeb/Text/input/HTML/screen-wake-lock-insecure.html
+new file mode 100644
+index 0000000000..8a9ac3aaf5
+--- /dev/null
++++ b/Tests/LibWeb/Text/input/HTML/screen-wake-lock-insecure.html
+@@ -0,0 +1,9 @@
++<!DOCTYPE html>
++<script src="../include.js"></script>
++<script>
++    test(() => {
++        println(`Secure context: ${isSecureContext}`);
++        println(`Navigator exposes wakeLock: ${"wakeLock" in navigator}`);
++        println(`Constructors: ${typeof WakeLock}, ${typeof WakeLockSentinel}`);
++    });
++</script>
+diff --git a/Tests/LibWeb/Text/input/HTML/screen-wake-lock-policy.html b/Tests/LibWeb/Text/input/HTML/screen-wake-lock-policy.html
+new file mode 100644
+index 0000000000..42cc1b67be
+--- /dev/null
++++ b/Tests/LibWeb/Text/input/HTML/screen-wake-lock-policy.html
+@@ -0,0 +1,38 @@
++<!DOCTYPE html>
++<script src="../include.js"></script>
++<script>
++    promiseTest(async () => {
++        const body = `<script>(async () => {
++            let result;
++            if (!navigator.wakeLock) {
++                result = [isSecureContext, typeof WakeLock, typeof WakeLockSentinel];
++            } else {
++                const status = await navigator.permissions.query({ name: "screen-wake-lock" });
++                try {
++                    const lock = await navigator.wakeLock.request();
++                    result = [status.state, lock.type];
++                    await lock.release();
++                } catch (error) {
++                    result = [status.state, error.name];
++                }
++            }
++            parent.postMessage(result.join(","), "*");
++        })().catch(error => parent.postMessage(error.name, "*"));<\/script>`;
++        async function probe(host, allow, policy) {
++            const headers = { "Content-Type": "text/html" };
++            if (policy) headers["Permissions-Policy"] = policy;
++            const url = new URL(await httpTestServer().createEcho("GET", "/wake-" + uniqueID(), { status: 200, headers, body }));
++            if (host) url.hostname = host;
++            const frame = document.createElement("iframe");
++            if (allow) frame.allow = allow;
++            frame.src = url;
++            const result = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
++            document.body.append(frame);
++            println(await result);
++            frame.remove();
++        }
++        await probe(uniqueLocalhostHostname("wake"));
++        await probe(uniqueLocalhostHostname("wake"), "screen-wake-lock");
++        await probe(null, "screen-wake-lock", "screen-wake-lock=()");
++    });
++</script>
+diff --git a/Tests/LibWeb/Text/input/HTML/screen-wake-lock.html b/Tests/LibWeb/Text/input/HTML/screen-wake-lock.html
+new file mode 100644
+index 0000000000..8e9594ba40
+--- /dev/null
++++ b/Tests/LibWeb/Text/input/HTML/screen-wake-lock.html
+@@ -0,0 +1,83 @@
++<!DOCTYPE html>
++<script src="../include.js"></script>
++<video loop src="../../../Assets/test-webm.webm"></video>
++<script>
++    async function rejection(promise) {
++        try {
++            await promise;
++            return "unexpected success";
++        } catch (error) {
++            return error.name;
++        }
++    }
++
++    async function child(allow) {
++        const frame = document.createElement("iframe");
++        frame.allow = allow;
++        frame.srcdoc = "<!DOCTYPE html>";
++        const loaded = new Promise(resolve => frame.onload = resolve);
++        document.body.append(frame);
++        await loaded;
++        return frame;
++    }
++
++    promiseTest(async () => {
++        const api = navigator.wakeLock;
++        println(api === navigator.wakeLock && api instanceof WakeLock);
++        println(await rejection(api.request("system")));
++        const first = await api.request();
++        const second = await api.request("screen");
++        const events = [];
++        first.onrelease = event => events.push(event.isTrusted && event.target === first && first.released);
++        await first.release();
++        await first.release();
++        println([first.type, first instanceof WakeLockSentinel, events.length, events[0], internals.screenWakeLockActive]);
++        const video = document.querySelector("video");
++        internals.setAutoplayPolicy("allow-audio-and-video");
++        await video.play();
++        await second.release();
++        println("media holds page: " + internals.screenWakeLockActive);
++        video.pause();
++        println("pause releases page: " + !internals.screenWakeLockActive);
++
++        const blocked = await child("screen-wake-lock 'none'");
++        println(await rejection(blocked.contentWindow.navigator.wakeLock.request()));
++        blocked.remove();
++        const frame = await child("screen-wake-lock 'self'");
++        const childApi = frame.contentWindow.navigator.wakeLock;
++        const owned = await childApi.request();
++        const pending = rejection(childApi.request());
++        frame.remove();
++        println(await pending);
++        println(await rejection(childApi.request()));
++        println("removed frame released: " + owned.released);
++
++        const navigated = await child("screen-wake-lock");
++        const previous = await navigated.contentWindow.navigator.wakeLock.request();
++        const loaded = new Promise(resolve => navigated.onload = resolve);
++        navigated.srcdoc = "<!DOCTYPE html><title>replacement</title>";
++        await loaded;
++        println("navigation released: " + (previous.released && !internals.screenWakeLockActive));
++        navigated.remove();
++
++        const tab = window.open("about:blank", "_blank");
++        try {
++            const other = await tab.navigator.wakeLock.request();
++            const local = await api.request();
++            let releases = 0;
++            local.addEventListener("release", () => ++releases);
++            await setSystemVisibilityState("hidden");
++            println(await rejection(api.request()));
++            println([local.released, releases, internals.screenWakeLockActive, other.released, tab.internals.screenWakeLockActive]);
++            await setSystemVisibilityState("visible");
++            println("show requires new request: " + !internals.screenWakeLockActive);
++            const again = await api.request();
++            tab.close();
++            await waitForCondition(() => other.released);
++            println([other.released, again.released, internals.screenWakeLockActive]);
++            await again.release();
++        } finally {
++            tab.close();
++        }
++    });
++</script>
+diff --git a/UI/Qt/Tab.cpp b/UI/Qt/Tab.cpp
+index eade6d0253..f104e1e27e 100644
+--- a/UI/Qt/Tab.cpp
++++ b/UI/Qt/Tab.cpp
+@@ -1088,6 +1088,10 @@ void Tab::set_window(BrowserWindow& window)
+ 
+     m_window = &window;
+     recreate_location_edit_icons();
++#ifdef AK_OS_OHOS
++    m_screen_display_sleep_inhibitor.clear();
++    set_screen_wake_lock_state(m_requested_screen_wake_lock);
++#endif
+ 
+     // The tab's pages hold the geometry of the window that hosted them until now.
+     m_view->set_window_position({ window.x(), window.y() });
+@@ -1275,6 +1279,9 @@ int Tab::tab_index()
+ 
+ void Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState wake_lock_state)
+ {
++#ifdef AK_OS_OHOS
++    m_requested_screen_wake_lock = wake_lock_state;
++#endif
+     switch (wake_lock_state) {
+     case Web::ScreenWakeLockState::Released:
+         m_screen_display_sleep_inhibitor.clear();
+@@ -1283,7 +1290,7 @@ void Tab::set_screen_wake_lock_state(Web::ScreenWakeLockState wake_lock_state)
+         if (m_screen_display_sleep_inhibitor.has_value())
+             break;
+ #ifdef AK_OS_OHOS
+-        if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create_for_window(window()->windowHandle()); !inhibitor.is_error())
++        if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create_for_window(m_window->windowHandle()); !inhibitor.is_error())
+ #else
+         if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create("Ladybird Content"sv); !inhibitor.is_error())
+ #endif
+@@ -1317,6 +1324,10 @@ void Tab::hideEvent(QHideEvent* event)
+ void Tab::showEvent(QShowEvent* event)
+ {
+     QWidget::showEvent(event);
++#ifdef AK_OS_OHOS
++    if (m_requested_screen_wake_lock == Web::ScreenWakeLockState::Acquired && !m_screen_display_sleep_inhibitor.has_value())
++        set_screen_wake_lock_state(m_requested_screen_wake_lock);
++#endif
+     update_permission_prompts();
+ }
+ 
+diff --git a/UI/Qt/Tab.h b/UI/Qt/Tab.h
+index 321d3382f9..fab66aa45e 100644
+--- a/UI/Qt/Tab.h
++++ b/UI/Qt/Tab.h
+@@ -238,6 +238,9 @@ private:
+     WebContentView* m_view { nullptr };
+     FindInPageWidget* m_find_in_page { nullptr };
+     Optional<WakeLock::DisplaySleepInhibitor> m_screen_display_sleep_inhibitor;
++#ifdef AK_OS_OHOS
++    Web::ScreenWakeLockState m_requested_screen_wake_lock { Web::ScreenWakeLockState::Released };
++#endif
+     BrowserWindow* m_window { nullptr };
+     QString m_title;
+     Optional<QString> m_fixed_title;
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index c3022adcdb..7bbfc44192 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -148,6 +148,11 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+                                   .is_tab = initial_state.is_tab,
+                               })
+ {
++#ifdef AK_OS_OHOS
++    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this] {
++        set_system_visibility_state(m_requested_visibility);
++    });
++#endif
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     // Keep the QRhiWidget out of the top-level QWidget backing store. If it is
+     // parented before becoming native, Qt propagates its RHI config to the whole
+@@ -2133,6 +2138,16 @@ void WebContentView::update_zoom()
+     update_viewport_size();
+ }
+ 
++#ifdef AK_OS_OHOS
++void WebContentView::set_system_visibility_state(Web::HTML::VisibilityState requested)
++{
++    m_requested_visibility = requested;
++    auto state = QGuiApplication::applicationState();
++    auto hidden = state == Qt::ApplicationHidden || state == Qt::ApplicationSuspended;
++    RemoteView::set_system_visibility_state(hidden ? Web::HTML::VisibilityState::Hidden : requested);
++}
++#endif
++
+ void WebContentView::showEvent(QShowEvent* event)
+ {
+     WebContentViewBase::showEvent(event);
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index 84241e37f2..d0393365f5 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -157,6 +157,7 @@ public:
+ #ifdef AK_OS_OHOS
+     QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
+     QVariantMap ohos_touch_stats() const;
++    void set_system_visibility_state(Web::HTML::VisibilityState);
+ #endif
+ 
+ #if !defined(LADYBIRD_QT_USE_RHI_WIDGET)
+@@ -300,6 +301,7 @@ private:
+     void send_ohos_touch_click(QPointF const& position, Qt::MouseButton);
+     void enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase);
+     Ladybird::OHOS::TouchGestureRecognizer m_ohos_touch;
++    Web::HTML::VisibilityState m_requested_visibility { Web::HTML::VisibilityState::Hidden };
+     QTimer m_ohos_touch_timer;
+     OhosTouchStats m_ohos_touch_stats;
+     bool m_ohos_touch_pinch_active { false };

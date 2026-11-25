@@ -13,6 +13,17 @@ static std::atomic<int> s_compositor_ipc { -1 };
 static std::atomic<int> s_gpu_image_sharing { -1 };
 static std::atomic<bool> s_gpu_image_sharing_disabled { false };
 static std::atomic<PaintingDiagnostic> s_diagnostic { nullptr };
+static std::atomic<WebContentReadyObserver> s_web_content_observer { nullptr };
+
+void LadybirdSetWebContentReadyObserver(WebContentReadyObserver observer)
+{
+    s_web_content_observer.store(observer);
+}
+
+void LadybirdReportWebContentReady(char const* record)
+{
+    if (auto observer = s_web_content_observer.load()) observer(record);
+}
 
 bool LadybirdConfigureExperimentalWebGL(bool enabled)
 {

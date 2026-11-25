@@ -163,6 +163,10 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
     envelope.set("role"sv, role);
     envelope.set("ownerPid"sv, static_cast<u32>(getpid()));
     envelope.set("ownerUid"sv, static_cast<u32>(getuid()));
+    if (type == ProcessType::WebContent) {
+        auto* requested = getenv("OH_LADYBIRD_JS_JIT_REQUESTED");
+        envelope.set("jsJitRequested"sv, requested && std::strcmp(requested, "1") == 0);
+    }
     envelope.set("experimentalWebGL"sv, type == ProcessType::Compositor
         && Ladybird::OHOS::LadybirdExperimentalWebGLEnabled());
     envelope.set("batchedWebGLReadback"sv, type == ProcessType::Compositor
@@ -264,6 +268,8 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
     }
     startup_information.value().set("uiSocketTypeVerified"sv, true);
     auto ready_record = startup_information.value().serialized().to_byte_string();
+    if (type == ProcessType::WebContent)
+        Ladybird::OHOS::LadybirdReportWebContentReady(ready_record.characters());
     fprintf(stderr, "OHLadybird.NativeReady %s\n", ready_record.characters());
     if (type == ProcessType::Compositor)
         Ladybird::OHOS::LadybirdFrameTimelineNewCompositor(started.pid);

@@ -39,6 +39,7 @@ foreach(service WebContent RequestServer ImageDecoder MediaServer AudioServer Vi
         set(sandbox_target requestserverservice)
         set(sandbox_role OHOS_SANDBOX_REQUEST)
     elseif(service STREQUAL "WebContent")
+        target_include_directories(WebContent PRIVATE "${CMAKE_SYSROOT}/../../../hms/native/sysroot/usr/include")
         set(sandbox_target ${service})
         set(sandbox_role OHOS_SANDBOX_RENDERER)
     elseif(service STREQUAL "ImageDecoder")

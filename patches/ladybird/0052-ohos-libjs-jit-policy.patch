@@ -1,0 +1,31 @@
+diff --git a/Libraries/LibJS/CMakeLists.txt b/Libraries/LibJS/CMakeLists.txt
+--- a/Libraries/LibJS/CMakeLists.txt
++++ b/Libraries/LibJS/CMakeLists.txt
+@@ -11,6 +11,11 @@ endif()
+ if (ENABLE_THREAD_SANITIZER)
+     list(APPEND LIBJS_RUST_FEATURES thread-sanitizer)
+ endif()
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    # Both OHOS products ship the AArch64 compiler. Runtime activation is separate.
++    # The standalone engine and the copy folded into LibWeb use the same features.
++    set(ENABLE_JS_JIT ON)
++endif()
+ # The JIT is a default feature of the crate, so that cargo builds and lints it unless told otherwise.
+ if (ENABLE_JS_JIT)
+     list(APPEND LIBJS_RUST_FEATURES jit)
+diff --git a/Libraries/LibJS/Rust/src/jit_options.rs b/Libraries/LibJS/Rust/src/jit_options.rs
+--- a/Libraries/LibJS/Rust/src/jit_options.rs
++++ b/Libraries/LibJS/Rust/src/jit_options.rs
+@@ -380,6 +380,12 @@ impl Options {
+     /// these, or not written as one, is rejected: the process exits with a message that says why. With "help", the
+     /// options are listed on stderr.
+     pub fn from_environment() -> Self {
++        if cfg!(target_env = "ohos") {
++            // The JSVM ACL has no documented path for LibJS's anonymous code allocator.
++            // Never let an inherited developer option enable it, even after a successful probe.
++            return Self { enabled: false, ..Self::default() };
++        }
++
+         let Ok(value) = std::env::var("LIBJS_JIT") else {
+             return Self::default();
+         };

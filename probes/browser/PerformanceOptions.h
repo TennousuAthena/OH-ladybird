@@ -13,7 +13,10 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-static constexpr char performance_options_path[] = "/data/storage/el2/base/files/browser-performance-options.json";
+#ifndef OHOS_BROWSER_SETTINGS_DIRECTORY
+#define OHOS_BROWSER_SETTINGS_DIRECTORY "/data/storage/el2/base/files/"
+#endif
+static constexpr char performance_options_path[] = OHOS_BROWSER_SETTINGS_DIRECTORY "browser-performance-options.json";
 struct PerformanceOption {
     char const* key;
     char const* label;
@@ -35,6 +38,7 @@ static PerformanceOption performance_options[] {
 #endif
     { "hardwareVideoDecode", "视频硬件解码", false },
     { "scriptAndMemory", "脚本与内存优化", false },
+    { "javascriptJit", "JavaScript 即时编译（JIT）", true },
 };
 static QJsonObject s_active_performance_options;
 static QJsonObject s_requested_performance_options;
@@ -57,28 +61,47 @@ static QJsonObject saved_performance_options()
     QFile file(QString::fromUtf8(performance_options_path));
     QJsonObject saved;
     bool gpu_consent = false;
+    bool jit_consent = false;
     if (file.open(QIODevice::ReadOnly) && file.size() <= 4096) {
         auto document = QJsonDocument::fromJson(file.readAll()).object();
         if (document["schemaVersion"].toInt() == 1) {
             saved = document["options"].toObject();
             gpu_consent = document["pageGpuConsentVersion"].toInt() == 1;
+            jit_consent = document["javascriptJitConsentVersion"].toInt() == 1;
         }
     }
     for (auto const& option : performance_options) {
         auto key = QString::fromUtf8(option.key);
         result[key] = option.available && saved[key].isBool() && saved[key].toBool()
-            && (key != QStringLiteral("pageGpuPainting") || gpu_consent);
+            && (key != QStringLiteral("pageGpuPainting") || gpu_consent)
+            && (key != QStringLiteral("javascriptJit") || jit_consent);
     }
     return result;
 }
 
-static bool save_performance_options(QJsonObject const& options)
+static bool save_performance_option(QString const& key, bool enabled)
 {
+    QJsonObject document;
+    QFile source(QString::fromUtf8(performance_options_path));
+    if (source.exists()) {
+        if (!source.open(QIODevice::ReadOnly) || source.size() > 4096)
+            return false;
+        document = QJsonDocument::fromJson(source.readAll()).object();
+        if (document["schemaVersion"].toInt() != 1 || !document["options"].isObject())
+            return false;
+    }
+    auto options = document.value("options").toObject();
+    options[key] = enabled;
+    document["options"] = options;
+    document["schemaVersion"] = 1;
+    if (key == QStringLiteral("javascriptJit")) document["javascriptJitConsentVersion"] = enabled ? 1 : 0;
+    if (key == QStringLiteral("pageGpuPainting")) document["pageGpuConsentVersion"] = enabled ? 1 : 0;
+    auto bytes = QJsonDocument(document).toJson(QJsonDocument::Compact);
+    if (bytes.size() > 4096) return false;
     QSaveFile file(QString::fromUtf8(performance_options_path));
     if (!file.open(QIODevice::WriteOnly))
         return false;
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    auto bytes = QJsonDocument(QJsonObject { {"schemaVersion", 1}, {"pageGpuConsentVersion", options["pageGpuPainting"].toBool() ? 1 : 0}, {"options", options} }).toJson();
     return file.write(bytes) == bytes.size() && file.commit();
 }
 
@@ -108,6 +131,8 @@ static void configure_performance_options()
     if (s_gpu_image_sharing_override >= 0)
         s_active_performance_options["gpuImageSharing"] = s_gpu_image_sharing_override == 1;
     s_requested_performance_options = s_active_performance_options;
+    s_active_performance_options.remove("javascriptJit");
+    qputenv("OH_LADYBIRD_JS_JIT_REQUESTED", s_requested_performance_options["javascriptJit"].toBool() ? "1" : "0");
     if (s_hardware_video_override >= 0) {
         s_requested_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1;
         s_active_performance_options["hardwareVideoDecode"] = s_hardware_video_override == 1 && hardware_video_available;
@@ -128,6 +153,50 @@ static void configure_performance_options()
     s_report["gpuImageSharingDependencySatisfied"] = s_active_performance_options["pageGpuPainting"].toBool();
     s_report["performanceOptionsCommandLineOverride"] = s_partial_repaint_override >= 0 || s_batched_readback_override >= 0 || s_page_gpu_override >= 0 || s_frame_scheduling_override >= 0 || s_gpu_image_sharing_override >= 0 || s_hardware_video_override >= 0;
     s_report["performanceOptionsFilePresent"] = QFile::exists(QString::fromUtf8(performance_options_path));
+}
+
+static QString jit_status_text()
+{
+    auto receipt = s_report.value("webContentJit").toObject();
+    auto requested = s_requested_performance_options.value("javascriptJit").toBool();
+    auto text = QStringLiteral("JIT 本次启动请求%1。").arg(requested ? QStringLiteral("开启") : QStringLiteral("关闭"));
+    if (!receipt.value("active").isBool())
+        return text + QStringLiteral("实际状态未知，尚无匹配的 WebContent 引擎回执。");
+    static const QMap<QString, QString> reasons {
+        {"disabled", "本次启动未请求开启"}, {"secure-shield", "系统处于安全盾模式"},
+        {"mode-unknown", "无法确认系统安全模式"}, {"acl-denied", "网页进程缺少可执行内存权限"},
+        {"acl-unknown", "无法查询网页进程权限"}, {"allocator-unsupported", "当前引擎尚不支持系统的可执行内存分配方式"},
+        {"mmap-failed", "可执行内存映射失败"}, {"munmap-failed", "释放测试映射失败"}
+    };
+    auto reason = receipt.value("reason").toString();
+    return text + QStringLiteral("最近启动的 WebContent（PID %1）实际%2。原因：%3")
+        .arg(receipt.value("pid").toInt()).arg(receipt.value("active").toBool() ? QStringLiteral("开启") : QStringLiteral("关闭"), reasons.value(reason, reason));
+}
+
+static void receive_jit_status(char const* json)
+{
+    auto record = QJsonDocument::fromJson(QByteArray(json)).object();
+    auto* app = QApplication::instance();
+    if (!app) return;
+    QMetaObject::invokeMethod(app, [record] {
+        auto jit = record.value("libJsJit").toObject();
+        auto requested = jit.value("requested");
+        auto actual = jit.value("active");
+        auto reason = jit.value("reason").toString();
+        QJsonObject receipt;
+        if (record.value("role").toString() == QStringLiteral("WebContent") && record.value("pid").toInt() > 0
+            && requested.isBool() && requested == s_requested_performance_options.value("javascriptJit") && actual.isBool() && !reason.trimmed().isEmpty()) {
+            receipt = jit;
+            receipt["pid"] = record.value("pid");
+        }
+        s_report["webContentJit"] = receipt;
+        s_active_performance_options["javascriptJit"] = receipt.value("active");
+        s_report["performanceOptionsActive"] = s_active_performance_options;
+        for (auto* window : QApplication::topLevelWidgets()) {
+            if (auto* label = window->findChild<QLabel*>(QStringLiteral("OHOSJitStatus"))) label->setText(jit_status_text());
+        }
+        save_report();
+    }, Qt::QueuedConnection);
 }
 
 static void show_performance_options(QWidget* window)
@@ -175,28 +244,35 @@ static void show_performance_options(QWidget* window)
         checkbox->setEnabled(option.available);
         checkbox->setChecked(saved[key].toBool());
         layout->addWidget(checkbox);
+        if (key == QStringLiteral("javascriptJit")) {
+            auto* effective = new QLabel(jit_status_text(), dialog);
+            effective->setObjectName(QStringLiteral("OHOSJitStatus"));
+            effective->setTextFormat(Qt::PlainText);
+            effective->setWordWrap(true);
+            layout->addWidget(effective);
+        }
         if (!option.available)
             continue;
         QObject::connect(checkbox, &QCheckBox::toggled, dialog, [dialog, checkbox, key, refresh_status](bool enabled) {
-            if (enabled && key == QStringLiteral("pageGpuPainting")) {
-                SettingsConsentDialog confirmation(dialog, QStringLiteral("OHOSPageGpuConsent"), QStringLiteral("开启实验性 GPU 绘制？"),
-                    QStringLiteral("让显卡参与普通网页绘制，仍在试验中，可能出现显示异常或崩溃。\n\n开启后，负责绘图的进程会获得访问本应用数据和使用网络的权限；处理网页内容的进程仍保持隔离。确认开启，并在重启后生效？"));
+            bool jit = key == QStringLiteral("javascriptJit");
+            if (enabled && (jit || key == QStringLiteral("pageGpuPainting"))) {
+                SettingsConsentDialog confirmation(dialog, jit ? QStringLiteral("OHOSJitConsent") : QStringLiteral("OHOSPageGpuConsent"),
+                    jit ? QStringLiteral("开启 JavaScript 即时编译？") : QStringLiteral("开启实验性 GPU 绘制？"),
+                    jit ? QStringLiteral("JIT 将网页脚本编译为机器码，需要系统允许网页进程使用可执行内存。这会增加运行不受信任脚本的风险，也可能造成标签页崩溃。确认仅保存请求，实际启用取决于引擎、签名权限和系统策略。完全退出并重新打开浏览器后生效。") : QStringLiteral("让显卡参与普通网页绘制，仍在试验中，可能出现显示异常或崩溃。\n\n开启后，负责绘图的进程会获得访问本应用数据和使用网络的权限；处理网页内容的进程仍保持隔离。确认开启，并在重启后生效？"));
                 if (s_performance_options_check) {
-                    QTimer::singleShot(0, &confirmation, [&confirmation] {
-                        (s_gpu_consent_check_cancel ? confirmation.cancel : confirmation.accept_button)->click();
+                    QTimer::singleShot(0, &confirmation, [&confirmation, jit] {
+                        (jit || s_gpu_consent_check_cancel ? confirmation.cancel : confirmation.accept_button)->click();
                     });
                 }
                 if (confirmation.exec() != QDialog::Accepted) {
                     QSignalBlocker blocker(checkbox);
                     checkbox->setChecked(false);
-                    s_report["pageGpuConsentCancelled"] = true;
+                    s_report[jit ? "javascriptJitConsentCancelled" : "pageGpuConsentCancelled"] = true;
                     return;
                 }
-                s_report["pageGpuConsentConfirmed"] = true;
+                s_report[jit ? "javascriptJitConsentConfirmed" : "pageGpuConsentConfirmed"] = true;
             }
-            auto updated = saved_performance_options();
-            updated[key] = enabled;
-            if (!save_performance_options(updated)) {
+            if (!save_performance_option(key, enabled)) {
                 QSignalBlocker blocker(checkbox);
                 checkbox->setChecked(saved_performance_options()[key].toBool());
                 QMessageBox::critical(dialog, QStringLiteral("未能保存"), QStringLiteral("设置保存失败，请稍后重试。"));
@@ -282,11 +358,17 @@ static void begin_performance_options_check()
             cases["restartStateRestored"] = s_report["performanceOptionsRestartRequired"].toBool() == (original != s_requested_performance_options);
             QJsonObject secondary;
             for (auto const& option : performance_options) {
-                if (!option.available || QByteArray(option.key) == "partialRepaint") continue;
+                if (!option.available || QByteArrayView(option.key) == "partialRepaint") continue;
                 auto key = QString::fromUtf8(option.key);
                 auto* control = dialog->findChild<QCheckBox*>(QStringLiteral("OHOSPerformanceOption_") + key);
                 bool verified = control && control->isEnabled() && control->isChecked() == original[key].toBool();
-                if (verified) {
+                if (verified && key == QStringLiteral("javascriptJit")) {
+                    if (!control->isChecked()) {
+                        control->click();
+                        verified = !control->isChecked() && saved_performance_options() == original
+                            && s_report["javascriptJitConsentCancelled"].toBool();
+                    }
+                } else if (verified) {
                     if (key == QStringLiteral("pageGpuPainting") && !control->isChecked()) {
                         s_gpu_consent_check_cancel = true;
                         control->click();

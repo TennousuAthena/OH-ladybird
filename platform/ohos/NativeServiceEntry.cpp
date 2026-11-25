@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ServiceContext.h"
+#ifdef OHOS_SANDBOX_RENDERER
+#    include "JsJitDiagnostic.h"
+#endif
 #include "ServicePolicy.h"
 #include "NativeCompositorIpc.h"
 #include "OhosFrameTimeline.h"
@@ -304,6 +307,16 @@ static ErrorOr<int> service_main(NativeChildProcess_Args args)
         : service_role != "RequestServer"sv && service_role != "MediaServer"sv;
     TRY(Ladybird::OHOS::verify_service_sandbox(service_role, independent_uid));
     JsonObject startup;
+#ifdef OHOS_SANDBOX_RENDERER
+    bool requested = object.get_bool("jsJitRequested"sv).value_or(false);
+    auto result = Ladybird::OHOS::JsJit::configure(requested);
+    JsonObject jit;
+    jit.set("requested"sv, requested);
+    jit.set("active"sv, result.active);
+    jit.set("reason"sv, StringView { result.reason, strlen(result.reason) });
+    jit.set("errno"sv, result.error);
+    startup.set("libJsJit"sv, move(jit));
+#endif
     startup.set("role"sv, service_role);
     startup.set("parentPid"sv, owner_pid.value());
     startup.set("parentUid"sv, owner_uid.value());
