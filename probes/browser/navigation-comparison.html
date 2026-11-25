@@ -8,9 +8,13 @@ body{font:1rem/1.6 system-ui,sans-serif;margin:auto;padding:1rem;max-width:64rem
 <output id="status" aria-live="polite"></output><main></main>
 <script type="module">
 const runId = new URL(location.href).searchParams.get('run');
+if (new URL(location.href).searchParams.get('warm') === '1') {
+    fetch('/scroll-return/' + runId).then(response => { if (response.status === 204) history.back(); });
+}
 const main = document.querySelector('main');
 const button = document.querySelector('button');
 const status = document.querySelector('output');
+if (new URL(location.href).searchParams.get('warm') === '1') status.textContent = runId.slice(-8);
 for (let index = 1; index <= 200; index++) {
     const article = document.createElement('article');
     article.textContent = '第 ' + index + ' 节　浏览器页面加载、中文排版与滚动测试。';

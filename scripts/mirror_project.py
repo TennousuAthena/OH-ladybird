@@ -80,7 +80,7 @@ def window_state(shell, bundle):
 
 
 @contextmanager
-def project_arm(root, device, shell, bundle, ability, browser, url, rid, row, results):
+def project_arm(root, device, shell, bundle, ability, browser, url, rid, row, results, *, protected_windows=None):
     if json.loads((root/'session.json').read_bytes())['device'] != device:
         raise ValueError('项目页绑定到其他设备')
     job = root/(browser+'.job')
@@ -104,6 +104,11 @@ def project_arm(root, device, shell, bundle, ability, browser, url, rid, row, re
         current, windows, focused = window_state(shell,bundle)
         if current!=pid or windows!=original or focused not in windows:
             raise RuntimeError('前台项目页对应的 PID、窗口或尺寸变化')
+        if protected_windows is not None:
+            protected = {wid: list(map(int, rect)) for owner, wid, *rect in re.findall(
+                r'^browser[0-9]+[ \t]+[0-9]+[ \t]+([0-9]+)[ \t]+([0-9]+)[ \t]+[^\n]*?\[\s*(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s*\]', protected_windows, re.M) if owner == pid}
+            if not protected or focused in protected or windows != {**protected, focused: windows[focused]}:
+                raise RuntimeError('系统项目窗口必须是原窗口集合之外唯一新增的焦点窗口，原矩形须保持')
         identity = dict(pid=pid, windows=windows, project=focused, tab=tab)
         binding = root/(browser+'.binding.json')
         if binding.exists() and json.loads(binding.read_bytes()) != identity:

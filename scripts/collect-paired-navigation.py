@@ -120,7 +120,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--frame-ids', action='store_true')
     args = parser.parse_args(argv)
-    if args.warm_project and (args.suite != 'mirror' or args.painting or args.high_refresh_window or args.early_vsync or args.stride_copy):
+    if args.warm_project and (not (args.suite == 'mirror' or (args.suite == 'navigation' and args.scroll)) or args.painting or args.high_refresh_window or args.early_vsync or args.stride_copy):
         parser.error('暖项目标签仅适用于不覆盖启动设置的镜像测量')
     if args.painting == 'high-refresh' and args.high_refresh_window is None:
         args.high_refresh_window = 'on'
@@ -291,6 +291,41 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     initial_conditions = conditions
                 row.update(conditions)
                 idle_after_exit = None
+                if args.warm_project and args.scroll:
+                    project = runpy.run_path(str(Path(__file__).with_name('mirror_project.py')))
+                    url = f'http://127.0.0.1:{args.port}/navigation-comparison.html?run={rid}&warm=1'
+                    protected = (args.warm_project/'before-system-windows.txt').read_text() if browser == 'system' else None
+                    with project['project_arm'](args.warm_project, args.device, shell, bundle, ability, browser, url, rid, row, args.results, protected_windows=protected):
+                        result = args.results / (rid + '.json')
+                        for attempt in range(8):
+                            time.sleep(1)
+                            regions = capture(directory, attempt)
+                            buttons = [r for r in regions if '记录首次交互' in r['text'].replace(' ', '')]
+                            if len(buttons) == 1 and any(rid[-8:] in r['text'].replace(' ', '').lower() for r in regions):
+                                pid, windows, focus = project['window_state'](shell, bundle)
+                                if (int(pid), focus, windows.get(focus)) != (row['browserPid'], row['projectWindow'], row['screenRect']):
+                                    raise RuntimeError('项目窗口焦点或几何变化')
+                                left, top, right, bottom = buttons[0]['bounds']
+                                x, y, width, height = row['screenRect']
+                                if not (x <= left < right <= x+width and y <= top < bottom <= y+height):
+                                    raise RuntimeError('交互按钮未完全落在项目窗口内')
+                                shell('uitest','uiInput','click',(left+right)//2,(top+bottom)//2)
+                                break
+                        for _ in range(20):
+                            if result.exists(): break
+                            time.sleep(.2)
+                        data = json.loads(result.read_bytes())
+                        if data['runId'] != rid or ('Ladybird/' if browser=='ladybird' else 'HuaweiBrowser/') not in data['userAgent']:
+                            raise RuntimeError('滚动页交互回执与本轮浏览器不符')
+                        row['viewport'] = data['viewport']
+                        subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-scroll.py')), '--device', args.device,
+                            '--hdc', args.hdc, '--browser', browser, '--project-window', row['projectWindow'], '--project-pid', str(row['browserPid']),
+                            '--output-dir', str(directory/'scroll')], check=True)
+                        row['scroll'] = json.loads((directory/'scroll/summary.json').read_bytes())
+                    read_conditions(shell, directory/'conditions-end.txt', initial_conditions)
+                    row['valid'] = True
+                    finish_row()
+                    continue
                 if args.warm_project:
                     project_arm = runpy.run_path(str(Path(__file__).with_name('mirror_project.py')))['project_arm']
                     mirror_url = f'http://127.0.0.1:{args.mirror_port}/{args.mirror}.html?browser={browser}&pair={pair+1}&run={rid}&warm=1'
@@ -301,12 +336,12 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     if not row['valid']:
                         return 1
                     continue
-                if args.suite == 'mirror' and browser == 'system':
+                if (args.suite == 'mirror' or args.scroll) and browser == 'system':
                     system_pid = shell('pidof', bundle).strip()
                     if system_pid:
                         raise RuntimeError('系统浏览器正在运行，镜像冷测已停止；两侧请使用 --warm-project')
                 def stop_prior_process():
-                    if args.suite == 'mirror' and browser == 'system':
+                    if (args.suite == 'mirror' or args.scroll) and browser == 'system':
                         if shell('pidof', bundle).strip():
                             raise RuntimeError('系统浏览器已启动，取消冷测')
                         return

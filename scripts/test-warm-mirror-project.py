@@ -7,6 +7,7 @@ import threading
 import time
 import uuid
 from contextlib import ExitStack
+from functools import partial
 from http.server import HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +27,9 @@ with tempfile.TemporaryDirectory() as temp, ExitStack() as cleanup:
         cleanup.callback(server.shutdown)
         return server
     project = serve(ProjectHandler)
+    media = runpy.run_path(str(Path(__file__).parent/'media-measure/serve.py'))
+    page_root = Path(__file__).resolve().parents[1]/'probes/browser'
+    scroll_server = serve(partial(media['MediaHandler'], directory=page_root, results_dir=root))
     project.token, project.root, project.tabs = uuid.uuid4().hex, root, {}
     mirror = serve(assets['Handler'])
     mirror.assets, mirror.results = assets['load_assets'](),root
@@ -76,6 +80,18 @@ with tempfile.TemporaryDirectory() as temp, ExitStack() as cleanup:
                     receipt = json.loads(path.read_bytes())
                     assert receipt['runId']==rid and receipt['valid'] and receipt['api']=='L2'
                 assert row['projectReturned'] and row['originalWindows']==['700','701']
+            rid = uuid.uuid4().hex
+            url = f'http://127.0.0.1:{scroll_server.server_port}/navigation-comparison.html?run={rid}&warm=1'
+            before = 'browser0 0 123 700 1 [0 0 800 600]'
+            row = {}
+            with project_arm(root,'host',shell,bundle,'ability',browser,url,rid,row,root,protected_windows=before):
+                time.sleep(.7)
+            assert row['projectReturned'] and row['projectWindow'] == '701'
+            try:
+                with project_arm(root,'host',shell,bundle,'ability',browser,url,rid,{},root,protected_windows=before.replace('700','701')):
+                    raise AssertionError('向受保护窗口投递')
+            except RuntimeError as error:
+                assert '唯一新增' in str(error)
         finally:
             process.terminate()
             process.wait(timeout=15)

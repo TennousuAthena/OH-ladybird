@@ -1,5 +1,6 @@
 import re
 import runpy
+import time
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -9,6 +10,16 @@ Base = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'serve-browser-a
 
 class MediaHandler(Base):
     def do_GET(self):
+        release = re.fullmatch(r'/scroll-return/([a-f0-9]{32})', self.path)
+        if release:
+            marker = self.results_dir / ('return-' + release[1])
+            for _ in range(600):
+                if marker.exists():
+                    break
+                time.sleep(.2)
+            self.send_response(204 if marker.exists() else 408)
+            self.end_headers()
+            return
         header = self.headers.get('Range')
         if not header or self.path not in ('/h264.mp4', '/hevc.mp4', '/av1.mp4'):
             return super().do_GET()

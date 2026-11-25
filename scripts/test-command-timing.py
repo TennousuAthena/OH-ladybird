@@ -84,6 +84,32 @@ class TimingTest(unittest.TestCase):
             clocks = [row for row in replay(root, power, 'fixture') if row['commandType'] == 'device-clock']
             self.assertEqual([row['candidatePowerLines'] for row in clocks], [[1], [2]])
 
+            original_transport = transport
+            def warm_transport(argv, **kwargs):
+                if 'WindowManagerService' in argv:
+                    reply = f'Focus window: {focus}\nbrowser0 0 12 7 [0 0 2280 1710]\nbrowser6 0 12 8 [675 151 2280 1710]'
+                elif 'RenderService' in argv:
+                    base = 12 << 32
+                    reply = chr(10).join(f'SURFACE_NODE[{base + number}] instanceRootNodeId[{base + owner}] Name [{name}] hasRenderNode: 1'
+                        for number, owner, name in ((1,1,'browser0'),(2,1,'RosenWeb'),(3,3,'browser6'),(4,3,'RosenWeb')))
+                else:
+                    return original_transport(argv, **kwargs)
+                return subprocess.CompletedProcess(argv, 0, reply, '')
+            for focus in ('8', '7'):
+                root = Path(temp) / ('project-' + focus)
+                argv = ['scroll','--device','fixture','--hdc','fixture-hdc','--browser','system','--output-dir',str(root),
+                        '--project-window','8','--project-pid','12']
+                times = iter(['1795593840188', '1795593840199'])
+                with patch.object(sys,'argv',argv), patch.dict(os.environ,{'OH_LADYBIRD_SCROLL_CONDITIONS':''}), patch('subprocess.run',warm_transport), patch('subprocess.Popen',start_trace), patch('time.sleep'):
+                    if focus == '7':
+                        with self.assertRaisesRegex(RuntimeError,'焦点'):
+                            main()
+                        self.assertNotIn('uitest uiInput swipe', (root/'command-timing.jsonl').read_text())
+                    else:
+                        self.assertEqual(main(), 0)
+                        self.assertEqual(json.loads((root/'summary.json').read_bytes())['windowName'], 'browser6')
+                        self.assertEqual(len(list(root.glob('swipe-*-windows.txt'))), 4)
+
 
 if __name__ == '__main__':
     unittest.main()

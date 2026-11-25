@@ -106,6 +106,10 @@ def extract(case, entry, source, data, bundle):
         return metrics
     if case == 'fps':
         trace = read(directory / 'scroll/summary.json')
+        if row.get('mirrorProtocol') == 'warm-project-v1':
+            require(row.get('projectReturned') is True and trace['pid'] == row['browserPid'] and
+                    trace['projectWindow'] == row['projectWindow'] and row['projectWindow'] in row['originalWindows'],
+                    '滚动项目窗口身份或交还回执缺失')
         require(row['suite'] == 'navigation' and row['scroll'] == trace and trace['valid'] is True and
                 trace['matched'] >= max(10, .95*trace['acquired']), '呈现帧归属不足')
         return dict(fps=number(trace['intervalFps']), p95Ms=number(trace['p95Ms']))

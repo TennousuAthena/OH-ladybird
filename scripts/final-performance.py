@@ -109,10 +109,10 @@ def collect(case, browser, arm, args, log):
             http.assets, http.results = mirror['load_assets'](), results
             http.origin = f'http://127.0.0.1:{http.server_port}'
             flags = ['--suite','mirror','--mirror',case.split('-')[1],'--mirror-port',stack.enter_context(serving(http)),'--mirror-pss']
-            if getattr(args, 'warm_project', None):
-                flags += ['--warm-project', args.warm_project, '--first-pair', read(arm/'begin.json')['pair']]
         else:
             flags = ['--scroll']
+        if getattr(args, 'warm_project', None):
+            flags += ['--warm-project', args.warm_project, '--first-pair', read(arm/'begin.json')['pair']]
         invoke(SCRIPTS/'collect-paired-navigation.py', '--hdc', args.hdc, '--browser', browser, '--pairs', 1,
                '--port', port, '--results', results, '--ocr', args.ocr, '--output-dir', out, *flags)
     return out/'summary.json'
@@ -199,7 +199,7 @@ def derive(archive, arm):
     observed = begin['observed']
     conditions = dict(device=begin['device'], power='AC', brightness=brightness, screenRect=rect,
                       refreshHz=observed['refreshHz'], fontScale=observed['fontScale'], workloadSha256=begin['workloadSha256'])
-    if case.startswith('mirror-') and row.get('mirrorProtocol'):
+    if (case.startswith('mirror-') or case == 'fps') and row.get('mirrorProtocol'):
         conditions['mirrorProtocol'] = row['mirrorProtocol']
         conditions['viewport'] = row['viewport']
     entry = dict(**base, source=str(source.relative_to(archive)), sourceSha256=end['sourceSha256'], runId=rid, conditions=conditions,
@@ -281,9 +281,9 @@ def acquire(args, root):
     else:
         write_record(root/'package.json', config)
     require(subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'param get const.product.model'], text=True).strip() == 'HAD-W32', '设备型号不符')
-    if not getattr(args, 'warm_project', None) and 'system' in sides and any(case.startswith('mirror-') for case in cases):
+    if not getattr(args, 'warm_project', None) and 'system' in sides and any(case.startswith('mirror-') or case == 'fps' for case in cases):
         pid = subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'pidof '+stats['SYSTEM']], text=True).strip()
-        require(not pid, '系统浏览器已有进程，冷镜像批次停止；保留原窗口请使用双侧 --warm-project')
+        require(not pid, '系统浏览器已有进程，请使用双侧 --warm-project')
     if not args.ocr.is_file() and any(case == 'fps' or case.startswith('mirror-') for case in cases):
         args.ocr = root/'read-device-screenshot'
         subprocess.run(['xcrun','swiftc', SCRIPTS/'read-device-screenshot.swift','-o',args.ocr], check=True)
@@ -372,7 +372,7 @@ def main(argv=None):
     run.add_argument('--device', required=True)
     run.add_argument('--conditions', required=True, type=Path)
     run.add_argument('--against', choices=('0047','system','both'), default='both')
-    run.add_argument('--warm-project', type=Path, help='已准备的两侧镜像项目标签目录')
+    run.add_argument('--warm-project', type=Path, help='双侧项目标签目录，fps 另需新建窗口前的 before-system-windows.txt')
     run.add_argument('--warm-identity', type=Path, help='持机者当前已安装最终包的身份回执')
     run.add_argument('--case', choices=CASES, action='append')
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
@@ -388,8 +388,8 @@ def main(argv=None):
     root = args.archive.resolve()
     if args.mode == 'run':
         if bool(args.warm_project) != bool(args.warm_identity) or (args.warm_project and
-                (args.against != 'system' or args.return_hap or not args.case or any(not case.startswith('mirror-') for case in args.case))):
-            parser.error('暖测需要项目页和安装身份，限定 system 对照和镜像 case，使用当前安装包交还')
+                (args.against != 'system' or args.return_hap or not args.case or any(case != 'fps' and not case.startswith('mirror-') for case in args.case))):
+            parser.error('暖测需要项目页和安装身份，限定 system 对照的 fps 或镜像 case，使用当前安装包交还')
         if args.first_pair < 1 or (any(case.startswith('video-') for case in args.case or CASES) and not args.samples):
             parser.error('轮次从 1 开始；媒体项目需要 --samples')
         root.mkdir(parents=True, exist_ok=True)
