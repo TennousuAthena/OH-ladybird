@@ -127,8 +127,8 @@ class InputGuardTests(unittest.TestCase):
         self.assertEqual([item[0] for item in self.guard.active['inject']], ['down','move','move','move'])
         self.assertEqual(len(self.guard.active['pulses']),1)
         self.guard.event(self.first+20,'986','3427','C02805/multimodalinput/InputKeyFlow','[P:M:104348|586]SendMsg:1255, pointerAc:3, PI:10000')
-        self.guard.event(self.first+900,'7507','7507','C03100/uitest/UiTestKit_Server','Add touchItem, finger:0, pressed:0, location:1600, 600')
-        self.guard.event(self.first+902,'986','3427','C02805/multimodalinput/InputKeyFlow','[P:U:104349|586]SendMsg:1255, pointerAc:4, PI:10000')
+        self.guard.event(self.first+35,'7507','7507','C03100/uitest/UiTestKit_Server','Add touchItem, finger:0, pressed:0, location:1600, 600')
+        self.guard.event(self.first+37,'986','3427','C02805/multimodalinput/InputKeyFlow','[P:U:104349|586]SendMsg:1255, pointerAc:4, PI:10000')
         self.guard.end(self.first+910)
         pulse(self.guard,self.first+1000)
         with self.assertRaisesRegex(InterruptedError,'稳定期'): self.guard.settle(self.first+2499)
@@ -170,9 +170,9 @@ class InputGuardTests(unittest.TestCase):
         for index in range(4):
             start=2000*index
             ledger.begin(['uitest','uiInput','swipe','1600','1640','1600','600','900'],'99',start)
-            for offset,pressed,phase,action,y in [(10,1,'D',2,1640),(60,1,'M',3,1100),(110,0,'U',4,600)]:
+            for offset,pressed,phase,action,y in [(10,1,'D',2,1640),(30,1,'M',3,1100),(50,0,'U',4,600)]:
                 ledger.event(start+offset,'10','10','C03100/uitest/UiTestKit_Server',f'Add touchItem, finger:0, pressed:{pressed}, location:1600, {y}')
-                ledger.event(start+offset,'20','20','C02805/multimodalinput/InputKeyFlow',f'[P:{phase}:{offset//50}|1]SendMsg:99, pointerAc:{action}, PI:10000')
+                ledger.event(start+offset,'20','20','C02805/multimodalinput/InputKeyFlow',f'[P:{phase}:{offset}|1]SendMsg:99, pointerAc:{action}, PI:10000')
                 if phase=='D': pulse(ledger,start+offset)
             ledger.end(start+120); pulse(ledger,start+1010)
         self.assertEqual(len(ledger.settle(9000)),4)
@@ -206,6 +206,89 @@ class InputGuardTests(unittest.TestCase):
         ledger=Ledger(); click(ledger)
         with self.assertRaises(InterruptedError): ledger.event(1100,'1842','999',POWER,MSG)
         with self.assertRaises(InterruptedError): ledger.event(200,'986','2','C02805/multimodalinput/InputKeyFlow','[P:U:186|586]SendMsg:10702, pointerAc:4, PI:10000')
+
+
+class SwipeStreamTests(unittest.TestCase):
+    def setUp(self):
+        fixture = Path(__file__).with_name('fixtures')/'input-guard-35-swipes.jsonl'
+        self.records = [json.loads(line) for line in fixture.read_text().splitlines()]
+
+    def replay(self, records):
+        guard = Ledger(lambda: host_ns)
+        for record in records:
+            host_ns = record['hostNs']
+            if record['kind']=='registered':
+                guard.begin(record['command'],record['target'],record['deviceStartMs'])
+            elif record['kind']=='command':
+                self.assertEqual(record['packet']['action'],'end')
+                guard.end(host_ns//1_000_000 + 1795158862522)
+            else:
+                timestamp,pid,tid,_,tag,msg = record['line'].split(maxsplit=5)
+                stamp = int(timestamp.replace('.',''))
+                guard.event(stamp,pid,tid,tag[:-1],msg)
+                guard.check_first_pulses(stamp)
+        return guard
+
+    def test_archived_two_swipes(self):
+        guard = self.replay(self.records)
+        self.assertEqual([(len(row['inject']),len(row['delivery']),len(row['pulses'])) for row in guard.pending],
+                         [(232,2,2),(49,1,1)])
+        self.assertEqual([event[1] for event in guard.pending[0]['delivery']], [104581,104812])
+        self.assertEqual(guard.active['pulses'][0][2]-guard.active['inject'][-1][2],7)
+        with self.assertRaisesRegex(InterruptedError,'未完成'): guard.settle(1795616340000)
+        end = next(index for index,row in enumerate(self.records) if row['kind']=='command')
+        first_only = self.replay(self.records[:end+1])
+        watermark = first_only.pending[0]['end']+1500
+        self.assertEqual(len(first_only.settle(watermark)),1)
+
+    def test_stream_requires_recent_point_and_target_down(self):
+        tail = self.records[-1]
+        for lag in (20,21):
+            guard = self.replay(self.records[:-1])
+            stamp = guard.active['inject'][-1][2]+lag
+            pulse(guard,stamp)
+            if lag==20: guard.check_first_pulses(stamp)
+            else:
+                with self.assertRaises(InterruptedError): guard.check_first_pulses(stamp)
+        records = [row for row in self.records if '[P:D:104813' not in row.get('line','')]
+        guard = self.replay(records)
+        guard.clock = lambda: tail['hostNs']+500_000_000
+        with self.assertRaisesRegex(InterruptedError,'目标按下'): guard.check_pointer_arrivals()
+
+    def test_broken_injection_stream(self):
+        for before,after in [('10482 10482','99999 10482'),('10482 10482','10482 99999'),('finger:0','finger:1'),
+                             ('1600, 1423','1601, 1423'),('1600, 1423','1600, 1429'),
+                             ('1600, 1423','1600, 599')]:
+            with self.subTest(change=after):
+                records = list(self.records)
+                records[-2] = dict(records[-2],line=records[-2]['line'].replace(before,after))
+                with self.assertRaises(InterruptedError): self.replay(records)
+        records = self.records[:-5]+self.records[-2:]
+        with self.assertRaisesRegex(InterruptedError,'点间隔'): self.replay(records)
+
+    def test_open_registration_alone_cannot_explain_late_pulse(self):
+        guard = self.replay(self.records[:-1])
+        with self.assertRaisesRegex(InterruptedError,'未登记'):
+            pulse(guard,guard.active['start']+1500)
+        guard.end(guard.active['inject'][-1][2])
+        with self.assertRaisesRegex(InterruptedError,'未登记'):
+            pulse(guard,1795616323607)
+
+    def test_real_endpoints_and_extra_broadcast(self):
+        end = next(index for index,row in enumerate(self.records) if row['kind']=='command')
+        records = self.records[:end+1]
+        guard = self.replay(records)
+        for offset in (1,1499,1500):
+            with self.assertRaisesRegex(InterruptedError,'未登记'):
+                pulse(guard,guard.pending[0]['end']+offset)
+        for replacement in ('SendMsg:999','[P:U:104581','pointerAc:2'):
+            with self.subTest(replacement=replacement):
+                source = next(row for row in records if '[P:U:' in row.get('line',''))
+                old = {'SendMsg:999':'SendMsg:1255','[P:U:104581':'[P:U:104812','pointerAc:2':'pointerAc:4'}[replacement]
+                changed = [dict(row,line=row['line'].replace(old,replacement)) if row is source else row for row in records]
+                with self.assertRaises(InterruptedError): self.replay(changed)
+        guard = self.replay([row for row in records if '[P:U:' not in row.get('line','')])
+        with self.assertRaises(InterruptedError): guard.settle(guard.pending[0]['end']+1500)
 
 
 if __name__=='__main__': unittest.main()

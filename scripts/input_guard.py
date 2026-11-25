@@ -9,6 +9,7 @@ import time
 STREAM_TIMEOUT = 90
 POINTER_CAUSAL_MS = 15
 POINTER_ARRIVAL_NS = 500_000_000
+SWIPE_POINT_MS = 20
 
 
 def require(ok, message):
@@ -100,7 +101,9 @@ class Ledger:
             matches = []
             for row in self.pending:
                 pulses = row['pulses']
-                if not pulses and row['start'] <= stamp <= min(row.get('end', stamp),row['start']+1000):
+                inside = row['start'] <= stamp <= row.get('end', stamp)
+                if not pulses and inside and (stamp <= row['start']+1000 or
+                        (row['args'][0]=='swipe' and self.swipe_move_at(row, stamp))):
                     matches.append(row)
                 elif len(pulses)==1 and pulses[0][:2]==[pid,tid] and 990<=stamp-pulses[0][2]<=1002:
                     matches.append(row)
@@ -131,7 +134,17 @@ class Ledger:
                     require(coords==expected,'触点坐标不匹配')
                 else:
                     require(coords[0]==args[1] and int(args[4])<=int(coords[1])<=int(args[2]), '滑动轨迹超出登记坐标')
-            row['inject'].append([phase,pid,stamp])
+            point = [phase,pid,stamp]
+            if args[0]=='swipe':
+                require(tag=='C03100/uitest/UiTestKit_Server', '滑动注入来源不符')
+                point.extend((tid,int(coords[1])))
+                if row['inject']:
+                    previous = row['inject'][-1]
+                    require(previous[0]!='up' and previous[1]==pid and previous[3]==tid, '滑动注入来源改变或抬起后仍有输入')
+                    require(0 <= stamp-previous[2] <= SWIPE_POINT_MS and point[4]<=previous[4], '滑动点间隔或方向不符')
+                else:
+                    require(phase=='down', '滑动缺少按下')
+            row['inject'].append(point)
         elif key:
             match = re.search(r'\[K:([DU]):(\d+)\|',msg)
             require(args[0]=='keyEvent' and match,'额外键盘输入')
@@ -139,21 +152,36 @@ class Ledger:
         else:
             match = re.search(r'\[P:([DMU]):(\d+)\|\d+\]SendMsg:(\d+), pointerAc:(\d+), PI:10000$',msg)
             require(match and args[0]!='keyEvent' and match[3]==row['target'] and match[4]=={'D':'2','M':'3','U':'4'}[match[1]],'额外指针输入或目标不符')
-            row['delivery'].append([{'D':'down','M':'move','U':'up'}[match[1]],int(match[2]),stamp])
+            phase = {'D':'down','M':'move','U':'up'}[match[1]]
+            serial = int(match[2])
+            if args[0]=='swipe':
+                require(tag=='C02805/multimodalinput/InputKeyFlow', '滑动 MMI 来源不符')
+                delivery = row['delivery']
+                if delivery:
+                    require(pid==row['mmiPid'], '滑动 MMI 投递进程改变')
+                    require(phase!='down' and delivery[-1][0]!='up' and serial>delivery[-1][1] and stamp>=delivery[-1][2], '滑动投递重复或倒序')
+                else:
+                    require(phase=='down', '滑动缺少目标按下投递')
+                    row['mmiPid'] = pid
+            row['delivery'].append([phase,serial,stamp])
 
     def settle(self, watermark):
         require(self.pending and self.active is None, '输入登记未完成')
         for row in self.pending:
             inject, delivery, pulses = (row[key] for key in ('inject','delivery','pulses'))
             for seq in (inject,delivery):
-                if row['args'][0]=='swipe':
+                if row['args'][0]=='swipe' and seq is inject:
                     require(len(seq)>=3, '滑动缺少移动或抬起')
                 require(len(seq)>=2 and seq[0][0]=='down' and seq[-1][0]=='up' and all(v[0]=='move' and row['args'][0]=='swipe' for v in seq[1:-1]), '输入序列缺失或重复')
-            require(len({v[1] for v in inject})==1 and all(b[1]==a[1]+1 for a,b in zip(delivery,delivery[1:])), '注入进程改变或投递序号不连续')
+            require(len({v[1] for v in inject})==1, '注入进程改变')
+            if row['args'][0]!='swipe':
+                require(all(b[1]==a[1]+1 for a,b in zip(delivery,delivery[1:])), '投递序号不连续')
             require(all(abs(inject[i][2]-delivery[i][2])<=5 for i in (0,-1)), '投递时间不匹配')
             if row['args'][0] in ('click', 'swipe'):
                 require(len(pulses)==2, '缺少已匹配的迟发活动')
                 self.check_pointer_press(row, final=True)
+                if row['args'][0]=='swipe' and pulses[1][2]<inject[-1][2]:
+                    require(self.swipe_move_at(row, pulses[1][2]), '滑动期间迟发广播前缺少连续移动点')
                 require(all(row['start'] <= stamp <= row['end'] for stamp in
                             [pulses[0][2], *(event[2] for event in inject), *(event[2] for event in delivery)]), '指针证据超出命令区间')
             else:
@@ -162,12 +190,29 @@ class Ledger:
         rows,self.pending = self.pending,[]
         return rows
 
+    @staticmethod
+    def swipe_move_at(row, stamp):
+        for point in reversed(row['inject']):
+            if point[2]<=stamp:
+                return point[0]=='move' and stamp-point[2]<=SWIPE_POINT_MS
+        return False
+
     def check_pointer_press(self, row, final=False):
         first = row['pulses'][0][2]
+        if row['args'][0]=='swipe' and row['inject']:
+            inject = row['inject']
+            require(inject[-1][0]!='up' or first<=inject[-1][2], '滑动首次广播发生在抬起之后')
+            if first-inject[0][2]>POINTER_CAUSAL_MS and self.swipe_move_at(row, first):
+                delivery = row['delivery']
+                if delivery:
+                    require(delivery[0][2]<=first and abs(delivery[0][2]-inject[0][2])<=5, '滑动起点与目标按下投递不匹配')
+                else:
+                    require(not final and self.clock()<row['pointerEvidenceDeadlineNs'], '滑动缺少目标按下投递')
+                return
         for source in ('inject','delivery'):
             seq = row[source]
             if seq:
-                phase, _, stamp = seq[0]
+                phase, _, stamp = seq[0][:3]
                 require(phase=='down' and 0 <= first-stamp <= POINTER_CAUSAL_MS,
                         '指针首次广播没有因果窗口内的项目按下与目标投递')
             else:
