@@ -10,6 +10,16 @@ import uuid
 from pathlib import Path
 
 
+def visible_suite_crash(regions, port, run_id, suite):
+    expected = f'127.0.0.1:{port}/{run_id}/{suite}/index.html'
+    headings = [region for region in regions if ' '.join(region['text'].lower().split()) == 'this tab crashed']
+    for region in regions:
+        url = ''.join(region['text'].split()).removeprefix('http://')
+        if headings and url == expected:
+            return dict(heading=headings[0], url=region, expectedUrl=expected)
+    return None
+
+
 def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     parser = argparse.ArgumentParser(description='在已启用的本地回传服务上交替采集两个浏览器的加载与 PSS')
     parser.add_argument('--device', required=True)
@@ -180,16 +190,34 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                 if external_suite:
                     (directory/'run-id.txt').write_text(rid)
                     deadline = time.monotonic() + (5400 if args.suite == 'JetStream2.2' else 1800)
-                    next_probe = time.monotonic() + 90
+                    next_probe = time.monotonic() + 30
                     while not result.exists() and time.monotonic() < deadline:
                         time.sleep(2)
-                        if browser == 'ladybird' and time.monotonic() >= next_probe:
+                        if time.monotonic() < next_probe or result.exists():
+                            continue
+                        gate = capture(directory, 'suite-probe')
+                        crash = visible_suite_crash(gate, args.port, rid, args.suite)
+                        if crash and not result.exists():
+                            for suffix in ('jpeg', 'json'):
+                                (directory / ('screen-suite-probe.' + suffix)).rename(directory / ('screen-crash.' + suffix))
+                            row.update(error='本轮基准 URL 显示 This tab crashed', completed=False, valid=False)
+                            (directory/'crash.json').write_text(json.dumps(dict(**row, **crash), ensure_ascii=False, indent=2))
+                            (output/'summary.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2))
+                            if browser == 'ladybird':
+                                try:
+                                    hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-startup.log',directory/'browser-startup.log')
+                                except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                                    (directory/'startup-log-error.txt').write_text(str(error))
+                            if after_result:
+                                after_result(bundle, directory)
+                            return 1
+                        if browser == 'ladybird':
                             log = directory/'browser-startup.log'
                             hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-startup.log',log)
                             if any('WebContent process crashed!' in line and rid in line for line in log.read_text(errors='replace').splitlines()):
                                 row['error'] = '当前基准页的 WebContent 进程已终止'
                                 break
-                            next_probe = time.monotonic() + 90
+                        next_probe = time.monotonic() + 90
                     capture(directory, 'suite-end')
                     if after_result:
                         after_result(bundle, directory)
