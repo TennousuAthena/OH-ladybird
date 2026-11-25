@@ -51,3 +51,65 @@ SendMsg 提供目标 PID、动作和序号。可见投递须来自同一 MMI 进
 持机者的 22-guard-clock/clocks.jsonl 有 20 组只读样本，毫秒与九位小数均有非零读数；首轮单个整秒值不能证明时钟总是整秒。feed.jsonl 中订阅后先收到旧记录，随后 17.774 秒才有新记录。现在保留每次 date +%s.%N 原文和主机单调时钟往返区间，遇整毫秒部分为零或往返过长会重采，三次均不满足则在启动子命令前退出。
 
 守护仍从连续的 hilog 取证。闲置时允许稀疏标签保持安静；启动、输入前日志已陈旧、检查点、结算及退出均须等实际日志越过对应边界。主机时间不会推进日志水位。等待上限为 90 秒，超过实测空档并为低频标签留出余量；断流、显式丢失、未登记输入及未来时间戳仍立即中止。events.jsonl 的首个 aborted 和恢复查询保留具体原因。Home 的守护匹配已在主机验证，设备上的完整按键链仍需本轮持机回执。
+
+## #43 归档输入至迟发广播的分布
+
+读取时间 2026-11-26 00:14:13 至 2026-11-26 00:14:17（香港时间）。在仓库根执行 rg --files --hidden --no-ignore -g events.jsonl .，读取 126 份；58 份为代理 HTTP 记录，其余 68 份为守卫原件，按文件 SHA-256 去重后 68 份。守卫清单指纹 789fc96917d8bcc930ec20f756f51a1f9da9a82b7851924270a29cb93fe3803d，取法是将每份摘要、两个空格、仓库相对路径和换行按摘要与路径排序，再取 SHA-256。测试夹具、重复解码的 HiLog 及非守卫流水不进入分母。
+
+30 份含 command/begin，共 46 次。每次从 begin 至下一次 begin 或本文件末尾，在原始 system 行找 UiTest 注入按下与同一 PowerSvc PID/TID 的两条 USER_ACTIVITY ret=1 广播，不按时长预筛。13 次只有首次广播，1 次未记录按下和广播。剩余 32 次按设备、注入 PID/TID 和按下毫秒、发布 PID/TID 和两条广播毫秒去重，得到 32 个唯一样本。settled 中的复述只用于核验结算状态。
+
+全观测含 2 次 keyEvent、29 次 click、1 次 swipe。其中 29 次有该输入的 settled；Home 键所在会话因限流或丢日志中止，长滑动缺该手势的 settled，989 ms 点击触发中止。这三次，只计入观测分布。输入结算也不代表整个测试臂有效。
+
+A 为第二次广播减实际注入按下（滑动取首个触点）；B 为第二次广播减首次广播。取 system.line 的设备 epoch 毫秒转整数后相减。分位数使用最近秩，取排序后第 ceil(n×p/100) 项。单位均为 ms。
+
+| 范围 | 定义 | n | 最小 | P5 | P25 | P50 | P75 | P90 | P95 | P99 | 最大 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 全观测 | A | 32 | 999 | 999 | 1003 | 1004 | 1004 | 1005 | 1006 | 1007 | 1007 |
+| 全观测 | B | 32 | 989 | 991 | 997 | 999 | 1000 | 1001 | 1001 | 1002 | 1002 |
+| 已结算 | A | 29 | 999 | 1002 | 1003 | 1004 | 1005 | 1005 | 1006 | 1007 | 1007 |
+| 已结算 | B | 29 | 991 | 994 | 997 | 999 | 1000 | 1001 | 1001 | 1002 | 1002 |
+
+全观测 A 的逐毫秒频数（ms × 次数）为 999 × 2，1002 × 3，1003 × 9，1004 × 10，1005 × 6，1006 × 1，1007 × 1。
+
+全观测 B 的逐毫秒频数（ms × 次数）为 989 × 1，991 × 1，994 × 2，995 × 2，996 × 1，997 × 5，998 × 1，999 × 7，1000 × 7，1001 × 4，1002 × 1。
+
+±1 ms 敏感性：原始日志只显示到毫秒。B 按现有 990–1002 ms 闭区间有 31/32 次落窗；若让每个观测差值独立变化 ±1 ms，仍必然落窗的有 30/32 次。989 ms 的一次加 1 才到下界，1002 ms 的 1 次加 1 会越过上界。该敏感性分析不校正观测值、不改变守卫。另以 1000 ±1 ms 为描述区间，A 有 2/32 次，B 有 18/32 次。
+
+**989 ms 原件。** build/programmatic-scroll-40.qjgauxuy/guard/events.jsonl，SHA-256 a3518f41b24400a2c1557d19fb1bb468b1d0de6266625cd2a76029b2e5b37b99。第 7 行注入按下 1795622229.971，第 9 行首次广播 1795622229.985，第 14 行同一发布者 1842/5953 第二次广播 1795622230.974。首次广播比注入晚 14 ms，所以 A = 1003 ms，B = 989 ms。第 15 行记为 aborted，维持原拒收结论。
+
+**逐输入索引。** 文件名均为 events.jsonl，H/ 表示 build/acceptance-24-holder/。三个行号按注入按下、首次广播、第二次广播排列。
+
+| 原件目录 | 行号 | 输入 | A | B | settled |
+|---|---|---|---:|---:|---|
+| H/live/mute-guard | 7, 8, 13 | keyEvent | 999 | 999 | 有 |
+| H/resume29/home-guard | 8, 7, 12 | keyEvent | 999 | 999 | 无 |
+| H/resume31/batch-end-32-display/guard-1 | 6, 8, 12 | click | 1002 | 999 | 有 |
+| H/resume33/scroll-dc33ae7/runs/system/fps/1/final/input-guard | 7, 9, 14 | click | 1003 | 997 | 有 |
+| H/resume33/scroll-1a503ef/runs/system/fps/1/final/input-guard | 7, 9, 14 | click | 1003 | 997 | 有 |
+| H/resume33/scroll-1a503ef/runs/system/fps/1/final/input-guard | 19, 21, 191 | swipe | 1003 | 1000 | 无 |
+| H/resume33/batch-end-33/close-guard | 7, 9, 13 | click | 1005 | 994 | 有 |
+| H/resume33/return-display-33/guard-1 | 7, 9, 13 | click | 1004 | 1000 | 有 |
+| H/resume33/return-display-33/guard-1 | 17, 19, 23 | click | 1005 | 997 | 有 |
+| H/resume35/entry-35-fixed/guard-1 | 7, 9, 13 | click | 1003 | 1000 | 有 |
+| H/resume35/entry-35-fixed/guard-1 | 17, 19, 23 | click | 1005 | 999 | 有 |
+| H/resume35/cold-normal/guard | 7, 9, 14 | click | 1003 | 998 | 有 |
+| H/resume35/cold-normal/guard | 19, 21, 26 | click | 1005 | 1001 | 有 |
+| H/resume35/cold-normal/guard | 31, 33, 38 | click | 1006 | 1002 | 有 |
+| H/resume35/cold-normal/guard | 43, 45, 50 | click | 1002 | 996 | 有 |
+| H/resume35/cold-normal/guard | 55, 57, 62 | click | 1002 | 999 | 有 |
+| H/resume35/return-35-display-retry1/guard-1 | 7, 9, 13 | click | 1004 | 994 | 有 |
+| H/resume35/return-35-display-retry1/guard-1 | 17, 19, 23 | click | 1004 | 1000 | 有 |
+| H/resume37/entry-37-fixed/guard-1 | 7, 9, 13 | click | 1004 | 1000 | 有 |
+| H/resume37/entry-37-fixed/guard-1 | 17, 19, 23 | click | 1004 | 1001 | 有 |
+| build/speedometer-audited-37.ik45w2sz/input-guard | 9, 11, 16 | click | 1007 | 995 | 有 |
+| H/resume37/batch-end/close-guard | 7, 9, 13 | click | 1004 | 995 | 有 |
+| H/resume37/return-37-display-retry1/guard-1 | 7, 9, 13 | click | 1005 | 991 | 有 |
+| H/resume37/return-37-display-retry1/guard-1 | 17, 19, 23 | click | 1003 | 999 | 有 |
+| H/programmatic37/entry-programmatic37-fixed/guard-1 | 7, 9, 13 | click | 1005 | 1001 | 有 |
+| H/programmatic37/entry-programmatic37-fixed/guard-1 | 17, 19, 23 | click | 1004 | 1000 | 有 |
+| H/programmatic37/close39-guard | 7, 9, 14 | click | 1004 | 1001 | 有 |
+| H/programmatic37/return-39-display/guard-1 | 7, 9, 13 | click | 1004 | 997 | 有 |
+| H/programmatic37/return-39-display/guard-1 | 17, 19, 23 | click | 1004 | 997 | 有 |
+| H/resume40/entry-40-fixed/guard-1 | 7, 9, 13 | click | 1003 | 1000 | 有 |
+| H/resume40/entry-40-fixed/guard-1 | 17, 19, 23 | click | 1003 | 999 | 有 |
+| build/programmatic-scroll-40.qjgauxuy/guard | 7, 9, 14 | click | 1003 | 989 | 无 |
