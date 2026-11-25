@@ -1,5 +1,25 @@
 # 鸿蒙 Ladybird 四项验收
 
+## 新旧签名双包身份（2026-11-26）
+
+| 项目 | 旧双包（11 月 25 日真机基线） | 新双包（#54 / #56） |
+| --- | --- | --- |
+| 产品源码提交 | `377877080f84ca646ef5b7943f4cd5ad3d2687df` | `056f8c70091180f27384f4160f5351a4b7f10069` |
+| 普通 SHA-256 | `8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92` | `e36939d127dd23db73bd73799432f9773c1b412960d1548e1bf529e60ae8c520` |
+| 普通 HAP（仓库相对路径） | `build/final-release-24.GJOwYW/pair/ohos-browser/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap` | `build/release54.ROdAiDe4/pair/ohos-browser/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap` |
+| GPU SHA-256 | `2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27` | `96dad9bcebcf6538692e944eea371e2c8b7afa7f9a857ef54343f5cc3e014957` |
+| GPU HAP（仓库相对路径） | `build/final-release-24.GJOwYW/pair/ohos-browser-webgl-shared-gpu/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap` | `build/release54.ROdAiDe4/pair/ohos-browser-webgl-shared-gpu/hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap` |
+| 构建回执 | `build/final-release-24.GJOwYW/pair/verified-pair.json` | `build/release54.ROdAiDe4/pair/verified-pair.json` |
+
+两代共用冻结上游 `d8ecca1344ade9afc29c14992333cc32b5cabc9d`。新普通和新 GPU 使用同一干净产品提交。相对旧提交的完整产品差异为以下四个文件。
+
+- `platform/ohos/OhosDisplaySleepInhibitor.cpp`：通过平台窗口句柄取得亮屏锁窗口 ID。
+- `platform/ohos/OhosWindowDensity.h`：从 Qt 平台屏幕读取 OHOS 显示密度，作为每 vp 逻辑像素的布局比例输入。
+- `cmake/ohos-qt-frontend.cmake`：接入上述平台实现所需的链接依赖。
+- `patches/ladybird/0057-ohos-picker-save.patch`：取自 `f3a9dc9` 的另存修复，含写入失败回滚。
+
+新双包已通过主机签名与打包验证。下文 11 月 25 日的“最终包”及其功能和性能数字均按旧包 SHA 归档。新包的 HAD-W32 性能状态见[性能表](ohos-performance-comparison.md)。
+
 **续跑前的用户四步**：① 解锁；② 接交流电；③ 在设置的「显示和亮度」打开自动亮度；④ 确认附近耳机已关机或断开。随后由唯一持机者按[真机续跑手册](device-rerun-47.md)归档 AudioPolicy 原表，核实并关闭唯一残留的 Mirror project 项目窗（历史 682），保全原窗 605–610，全程不操作蓝牙。SPEAKER 下的 JetStream、视频和 OHAudio 仍须通过全设备静音门；A2DP 只允许零命中的 Speedometer 和程序化滚动采分。MotionMark 成绩栏留空，冷测强停会波及共享进程的六原窗。
 
 **真机交还待办（11 月 26 日，香港时间）**　设备在电池供电下已熄屏。00:22 的显示服务读数为自动亮度 OFF、亮度 61，焦点在锁屏窗口 18。此前尝试恢复时，系统浮层 684 持有焦点，设置窗口未能取得焦点。用户回来后请解锁，进入系统设置的“显示和亮度”，打开自动亮度开关，让系统按环境光调节亮度。亮度滑块无需手调。项目窗口 682 的唯一标签为 Mirror project；用户原有的六个浏览器窗口 605–610 均保留，原焦点为 605。三列交还记录见 `build/acceptance-24-holder/resume40/return44/receipt.md`，锁屏回读见 `build/acceptance-24-holder/resume40/power43/1795623749902/`。
