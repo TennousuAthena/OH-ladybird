@@ -1,5 +1,7 @@
 # HAD-W32 浏览器性能对照方法
 
+最终包对系统浏览器、最终包对 0047 的离线验收见[汇总命令与采集索引格式](final-performance-report.md)。
+
 无线 HDC 已通过 bm dump -a 查实系统浏览器为 com.huawei.hmos.browser，Ladybird 为 moe.kiwi.ladybird。原始包名记录在 build/upstream-device-browser-bundles.txt。本文为测量协议，基线数据待采集。
 
 同一台设备在充电保活、相同亮度、系统字号、刷新率和窗口尺寸下测试，记录版本、构建 SHA、GPU 开关、电源、温度和自由窗口几何。每对浏览器交替运行，交替改变先后顺序；每项至少五对有效样本。每条结果包含 runId、原始值、单位、证据文件和失败原因。报告中位数、最小和最大值，同时列启动失败、超时和测试无效的数量。两边保留原有数据；另记测试 URL、缓存、Cookie 和下载痕迹。
