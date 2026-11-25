@@ -30,6 +30,7 @@
 
 | 暖进程导航时刻 | Go | Lua | Python |
 | --- | ---: | ---: | ---: |
+| responseStart（ms） | −18.3 | −31.9 | −28.3 |
 | load 结束（ms） | −223.5 | −282.4 | −279.3 |
 | DOMContentLoaded 结束（ms） | +84.0 | +31.3 | +32.0 |
 
@@ -86,6 +87,10 @@ Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。�
 | 播放、媒体窗口与网页亮屏锁 | 主机播放回执 `build/media-19-commit-playback/summary.json` 记录 H.264、HEVC、AV1 均 seek 至 16 秒，均有 hidden→visible 事件并继续播放。 | 最终双包的 `window/summary.json`、`web-wake-lock/summary.json` 均无 ready 回执，网页锁申请、释放及系统窗口常亮原值恢复尚未证实。视频硬解和 OHAudio 回调仍受 #36 的音频输出接管条件限制。 |
 
 HTTPS 的八个真机负例及两例归因缺口见上方 HTTPS 项。保留各自已有的页面拒绝证据；通用握手失败的两例仍缺对应请求的错误码。
+
+### 第 47 批同包模拟器专项
+
+2in1 模拟器上，最终双包均通过标题栏切换。网页亮屏锁各取得一次申请及释放，申请时系统 SCREEN 锁读数均为 0；内存轮取得告警与 PSS，两项均缺页面返回回执。两包 JIT、文件专项及 GPU 中文输入的阻塞点已按原件核对。这里的 PSS、窗口和输入结果仅属于模拟器。HAD-W32 的原轮计数见上表。[模拟器逐项结果与原件](evidence/final-pair-2in1-review-47.md)
 
 ### 无音频基准模式
 
