@@ -1,0 +1,71 @@
+file	line	byte_column	expression	resource_role	browser_tests	kind	reason	source_excerpt
+Octane/gbemu-part1.js	104	17	AudioContext	浏览器计划	gbemu	本地替身定义	本地 GameBoyAudioContext 函数	function GameBoyAudioContext () {
+Octane/gbemu-part1.js	620	40	WebAudio	浏览器计划	gbemu	测试控制文本	强制抛错以跳到 catch	throw (new Error("Select initializeWebAudio case"));  // Line added for benchmar
+Octane/gbemu-part1.js	630	22	WebAudio	浏览器计划	gbemu	内部方法调用	catch 调用 XAudioServer.initializeWebAudio	this.initializeWebAudio();
+Octane/gbemu-part1.js	644	25	new Audio	浏览器计划	gbemu	条件构造	Moz 初始化方法内的原生 Audio；常规入口先强制抛错	this.audioHandleMoz = new Audio();
+Octane/gbemu-part1.js	669	34	WebAudio	浏览器计划	gbemu	内部方法定义	定义初始化方法，按 launchedContext 分支	XAudioServer.prototype.initializeWebAudio = function () {
+Octane/gbemu-part1.js	918	39	AudioContext	浏览器计划	gbemu	本地替身构造	优先构造基准自带的替身	audioContextHandle = new GameBoyAudioContext();              //Create a system au
+Octane/gbemu-part1.js	922	30	new Audio	浏览器计划	gbemu	异常回退构造	替身构造抛错时调用原生 AudioContext	audioContextHandle = new AudioContext();                //Create a
+Octane/gbemu-part1.js	922	34	AudioContext	浏览器计划	gbemu	异常回退构造	替身构造抛错时调用原生 AudioContext	audioContextHandle = new AudioContext();                //Create a system
+Octane/mandreel.js	1094	15	WebAudio	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	var preCreatedWebAudioContext = null;
+Octane/mandreel.js	1094	18	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	var preCreatedWebAudioContext = null;
+Octane/mandreel.js	1163	21	WebAudio	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	try { preCreatedWebAudioContext = new webkitAudioContext(); }
+Octane/mandreel.js	1163	24	AudioContext	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	try { preCreatedWebAudioContext = new webkitAudioContext(); } catch(
+Octane/mandreel.js	1163	49	AudioContext	浏览器计划	mandreel	条件构造	尝试 new webkitAudioContext()	CreatedWebAudioContext = new webkitAudioContext(); } catch(err) { preCreatedWebAudio
+Octane/mandreel.js	1163	90	WebAudio	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	ontext(); } catch(err) { preCreatedWebAudioContext = null; }
+Octane/mandreel.js	1163	93	AudioContext	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	ext(); } catch(err) { preCreatedWebAudioContext = null; }
+Octane/mandreel.js	1167	18	WebAudio	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( preCreatedWebAudioContext != null )
+Octane/mandreel.js	1167	21	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( preCreatedWebAudioContext != null )
+Octane/mandreel.js	1418	10	WebAudio	浏览器计划	mandreel	内部方法调用	NaCl 分支调用 wa_initWebAudio	wa_initWebAudio();
+Octane/mandreel.js	7137	13	AudioContext	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	try { webAudioContext = new webkitAudioContext(); } catch(
+Octane/mandreel.js	7137	38	AudioContext	浏览器计划	mandreel	条件构造	尝试 new webkitAudioContext()	try { webAudioContext = new webkitAudioContext(); } catch(err) { webAudioContext =
+Octane/mandreel.js	7137	72	AudioContext	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	tAudioContext(); } catch(err) { webAudioContext = 0; }
+Octane/mandreel.js	7138	12	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7315	8	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	var webAudioContext = 0;
+Octane/mandreel.js	7318	17	WebAudio	浏览器计划	mandreel	内部方法定义	定义 wa_initWebAudio	function wa_initWebAudio()
+Octane/mandreel.js	7320	17	WebAudio	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( preCreatedWebAudioContext != null )
+Octane/mandreel.js	7320	20	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( preCreatedWebAudioContext != null )
+Octane/mandreel.js	7322	6	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	webAudioContext = preCreatedWebAudioContext;
+Octane/mandreel.js	7322	31	WebAudio	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	webAudioContext = preCreatedWebAudioContext;
+Octane/mandreel.js	7322	34	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	webAudioContext = preCreatedWebAudioContext;
+Octane/mandreel.js	7326	12	AudioContext	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	try { webAudioContext = new webkitAudioContext(); } catch(
+Octane/mandreel.js	7326	37	AudioContext	浏览器计划	mandreel	条件构造	尝试 new webkitAudioContext()	try { webAudioContext = new webkitAudioContext(); } catch(err) { webAudioContext =
+Octane/mandreel.js	7326	71	AudioContext	浏览器计划	mandreel	上下文变量	构造结果赋值或异常回退清零	tAudioContext(); } catch(err) { webAudioContext = 0; }
+Octane/mandreel.js	7512	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7530	44	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	ebAudioBuffers[fileNameNoExt] = webAudioContext.createBuffer(response, false);
+Octane/mandreel.js	7553	44	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	ebAudioBuffers[fileNameNoExt] = webAudioContext.createBuffer(request.response, false
+Octane/mandreel.js	7608	40	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	ebAudioBuffers[fileNameNoExt] = webAudioContext.createBuffer(bufferdata.buffer, fals
+Octane/mandreel.js	7637	7	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	webAudioContext.decodeAudioData(bufferdata.buffer,ma
+Octane/mandreel.js	7670	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7683	42	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	ebAudioBuffers[fileNameNoExt] = webAudioContext.createBuffer(response, true);
+Octane/mandreel.js	7755	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7769	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7785	48	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	ioBuffers[audioFile.fileName] = webAudioContext.createBuffer(bufferdata.buffer, fals
+Octane/mandreel.js	7804	17	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	var chn = webAudioContext.createBufferSource();
+Octane/mandreel.js	7805	18	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	var gain = webAudioContext.createGainNode();
+Octane/mandreel.js	7812	21	AudioContext	浏览器计划	mandreel	播放或输出连接	节点连接到上下文 destination	gain.connect(webAudioContext.destination);
+Octane/mandreel.js	7826	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7841	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7851	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	7858	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if ( webAudioContext )
+Octane/mandreel.js	8124	10	AudioContext	浏览器计划	mandreel	上下文变量	声明、存在性判断或句柄间赋值	if (webAudioContext)
+Octane/mandreel.js	8127	21	AudioContext	浏览器计划	mandreel	上下文方法调用	创建缓冲区或音频节点，或请求解码；该位置本身不证明输出	var source =  webAudioContext.createJavaScriptNode(1024*4, 0, 2);
+Octane/mandreel.js	8128	22	AudioContext	浏览器计划	mandreel	播放或输出连接	节点连接到上下文 destination	source.connect(webAudioContext.destination);
+Octane/mandreel.js	8153	14	new Audio	浏览器计划	mandreel	条件构造	Moz 输出初始化	var audio = new Audio();
+Octane/mandreel.js	8639	15	new Audio	浏览器计划	mandreel	条件构造	探测音频格式 canPlayType	var at = new Audio();
+Octane/mandreel.js	8747	14	new Audio	浏览器计划	mandreel	条件构造	创建并预备 HTML 音频通道	var sound = new Audio();
+Octane/mandreel.js	8783	9	.play(	浏览器计划	mandreel	播放或输出连接	sound.play()	sound.play();
+Octane/zlib-data.js	859	39	new Audio	浏览器计划	octane-zlib	可执行条件构造	zlibEval 安装的音频预载失败回调创建空元素	{g||(g=n,Module.preloadedAudios[b]=new Audio,d&&d())}var g=t;if(Tb){try{var \
+Octane/zlib-data.js	861	1	new Audio	浏览器计划	octane-zlib	可执行条件构造	zlibEval 安装的音频预载解码分支创建元素，监听 canplaythrough	new Audio;l.addEventListener("canplaythrough",
+code-load/inspector-payload-minified.js	43	320978	AudioContext	浏览器计划	first-inspector-code-load,multi-inspector-code-load	签名字典键	webkitAudioContext 的方法签名表	], [docVal]",__proto__:null},webkitAudioContext:{createBuffer:"numberOfChannels, num
+code-load/inspector-payload-minified.js	43	1271810	<video	浏览器计划	first-inspector-code-load,multi-inspector-code-load	界面说明字符串	UIString 中的 Element is <video>，没有创建元素	(WebInspector.UIString("Element is <video>")),S.canvas&&C(WebInspector.UIStrin
+code-load/inspector-payload.js	4107	42924	AudioContext	未选择的非压缩副本	—	签名字典键	webkitAudioContext 的方法签名表	, [docVal]",__proto__:null,},webkitAudioContext:{createBuffer:"numberOfChannels, num
+code-load/inspector-payload.js	15054	45	<video	未选择的非压缩副本	—	界面说明字符串	UIString 中的 Element is <video>，没有创建元素	(WebInspector.UIString("Element is <video>"));if(compositingReasons.canvas)
+simple/float-mm.c.js	3968	47	new Audio	浏览器计划	float-mm.c	可执行条件构造	Emscripten 的音频预载失败回调创建空元素	Module["preloadedAudios"][name] = new Audio(); // empty shim
+simple/float-mm.c.js	3978	25	new Audio	浏览器计划	float-mm.c	可执行条件构造	Emscripten 的音频预载解码分支创建元素，监听 canplaythrough	var audio = new Audio();
+web-tooling-benchmark/browser.js	199261	3218	AudioContext	浏览器计划	acorn-wtb,babylon-wtb,chai-wtb,coffeescript-wtb,espree-wtb,jshint-wtb,lebab-wtb,prepack-wtb,uglify-js-wtb	全局名称字典	导出对象的布尔属性；无构造、调用或属性读取	lse,"AudioBufferSourceNode":false,"AudioContext":false,"AudioDestinationNode":false,
+web-tooling-benchmark/browser.js	199261	9622	AudioContext	浏览器计划	acorn-wtb,babylon-wtb,chai-wtb,coffeescript-wtb,espree-wtb,jshint-wtb,lebab-wtb,prepack-wtb,uglify-js-wtb	全局名称字典	导出对象的布尔属性；无构造、调用或属性读取	udioCompletionEvent":false,"OfflineAudioContext":false,"offscreenBuffering":false,"o
+web-tooling-benchmark/browser.js	199261	11480	speechSynthesis	浏览器计划	acorn-wtb,babylon-wtb,chai-wtb,coffeescript-wtb,espree-wtb,jshint-wtb,lebab-wtb,prepack-wtb,uglify-js-wtb	全局名称字典	导出对象的布尔属性；无构造、调用或属性读取	false,"SiteBoundCredential":false,"speechSynthesis":false,"SpeechSynthesisEvent":false,
+web-tooling-benchmark/cli.js	199514	3218	AudioContext	CLI 分支	—	全局名称字典	导出对象的布尔属性；无构造、调用或属性读取	lse,"AudioBufferSourceNode":false,"AudioContext":false,"AudioDestinationNode":false,
+web-tooling-benchmark/cli.js	199514	9622	AudioContext	CLI 分支	—	全局名称字典	导出对象的布尔属性；无构造、调用或属性读取	udioCompletionEvent":false,"OfflineAudioContext":false,"offscreenBuffering":false,"o
+web-tooling-benchmark/cli.js	199514	11480	speechSynthesis	CLI 分支	—	全局名称字典	导出对象的布尔属性；无构造、调用或属性读取	false,"SiteBoundCredential":false,"speechSynthesis":false,"SpeechSynthesisEvent":false,
