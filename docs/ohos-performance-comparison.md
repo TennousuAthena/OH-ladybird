@@ -111,3 +111,67 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
 build/device-batch-mirror-{go,lua,python}/paired-stats.json 保存汇总。Python 第五对首次启动遇到恢复标签提示，未到达测试入口；该次没有计时。补采在 build/device-batch-mirror-python-pair5，combined.json 将前四对与补采的第五对合并。三个页面的原始回传在 build/device-batch-mirrors-results，文件名标出页面、轮次和浏览器。系统浏览器保留本轮访问的本机测试 URL 与既有标签。
 
+## #19 0054 解析工作区的普通包前后对照
+
+2026-11-25，持机者已完成 HAD-W32 两份诊断包的镜像页对照。最终同源码普通签名包另列回归。0054 将初始虚拟地址预留从 16 GiB 调到 32 MiB，进程组 PSS 单独从每轮存活进程读回。
+
+### 诊断包现场镜像结果
+
+A 为 tablet-log，B 为 tablet-fixed，包哈希见下节。每个包每页五对 Ladybird / 系统浏览器，共 60 条有效记录。两批均固定亮度 73、关闭自动亮度、接交流电，外窗 3120×2080；Ladybird 与系统 CSS 视口分别为 1641×977、1643×964。每格为中位数（最小–最大），Navigation Timing L2 以导航起点为零，PSS 为同轮应用进程组合计。
+
+| 镜像 | 浏览器及批次 | responseStart (ms) | DOMContentLoaded 结束 (ms) | loadEventEnd (ms) | PSS (KiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| go | Ladybird A | 19.92（15.08–103.76） | 590.85（562.82–770.88） | 771.88（730.05–819.55） | 667519（666071–675345） |
+| go | Ladybird B | 20.81（13.80–29.09） | 571.92（556.60–830.59） | 738.75（712.90–831.70） | 672146（668593–674828） |
+| go | 系统 A | 30.80（22.60–65.30） | 186.10（180.00–239.00） | 1065.20（1061.70–1113.10） | 1415757（1413421–1424805） |
+| go | 系统 B | 38.50（33.50–73.00） | 190.50（180.70–225.60） | 1071.90（1063.70–1106.60） | 1422179（1416386–1428521） |
+| lua | Ladybird A | 21.02（10.95–57.37） | 594.93（538.35–598.22） | 893.67（822.60–965.22） | 685110（682766–691221） |
+| lua | Ladybird B | 23.75（22.11–53.72） | 587.64（556.27–652.52） | 919.17（911.64–992.42） | 687385（683799–694010） |
+| lua | 系统 A | 31.40（30.90–35.20） | 310.60（305.60–315.40） | 1162.20（1153.30–1182.00） | 1423050（1416946–1428069） |
+| lua | 系统 B | 29.20（24.20–53.80） | 329.20（299.50–398.80） | 1171.50（1154.30–1184.90） | 1437101（1435950–1441433） |
+| python | Ladybird A | 22.98（14.88–27.91） | 554.78（534.30–631.20） | 631.91（597.58–642.17） | 628111（627626–629642） |
+| python | Ladybird B | 19.12（12.72–24.38） | 561.08（533.38–646.91） | 637.92（589.48–658.28） | 632059（627903–633850） |
+| python | 系统 A | 26.00（25.40–30.40） | 170.70（167.10–173.00） | 873.90（870.40–877.20） | 1391639（1389242–1392943） |
+| python | 系统 B | 26.20（22.40–31.90） | 170.20（164.90–196.50） | 880.50（864.80–910.80） | 1403842（1402121–1408132） |
+
+Ladybird 的加载中位数在 Go 下降 33.13 ms，在 Lua 和 Python 分别增加 25.50、6.01 ms。三页的 PSS 中位数分别增加 0.69%、0.33%、0.63%。现场先整批测 A，再整批测 B，轮号只对应各批内的位置；缓存、温度、既有标签及时间顺序可能影响结果。系统浏览器在两批的三页 PSS 中位数也都上涨。五对数据描述本次现场波动，无法单独估计 0054 的因果效应。
+
+已将现场 19-report.json 的前后六组加载和 PSS 中位数及极值与原始回执逐项复核；网页、采样、安装和条件文件的 SHA-256 见[逐轮指标与输入清单](evidence/jetstream-0047/parser-0054-device-mirrors.json)。首个未完成的窗口定位尝试排除。Speedometer 3.1 初次修前预检报“路由音量与流音量不一致”，修后初批记录跳过；完整前后得分待持机者的严格静音补采。
+
+### 0047 普通包历史参考
+
+对 30 份镜像原始回传逐项核对页面、轮次、浏览器、视口和 Timing，对 10 份 Speedometer 原始回传核对 runId、得分及十次内部迭代。下表每格为五对样本的中位数，顺序为 Ladybird 0047 / 系统浏览器，时间单位 ms。两端物理外窗为 3120×2080，CSS 视口分别为 1641×977、1643×964。Python 第五对沿用已归档的补采。旧镜像采集未记录同页进程 PSS。
+
+| 镜像 | responseStart | DOMContentLoaded 结束 | loadEventEnd | 两端同页 PSS 有效对数 |
+| --- | ---: | ---: | ---: | ---: |
+| Go 规范 | 19.06 / 33.40 | 542.57 / 194.50 | 699.17 / 1070.50 | 0/5 |
+| Lua 手册 | 24.21 / 33.80 | 556.01 / 313.80 | 879.06 / 1161.30 | 0/5 |
+| Python 教程 | 24.55 / 28.10 | 558.67 / 169.10 | 627.15 / 879.60 | 0/5 |
+
+同一 0047 基线的 Speedometer 3.1 五对得分依次为 **3.93 / 11.3、3.89 / 11.2、3.90 / 11.1、3.77 / 11.3、3.80 / 11.4**。同轮得分比的中位数为 0.347。上述两侧使用不同引擎；这些观察不估计 0054 的收益。滚动页和 200 行 DOM 页的 PSS 只适用于各自的工作负载。[原始回传与摘要哈希](evidence/jetstream-0047/parser-0054-control.json)
+
+### 包身份与构建入口
+
+在主机 build 目录筛查含 LibWeb 的 62 份非 unsigned 命名 HAP，按 ZIP 条目名、大小和 CRC 去重得到 46 个内容清单。对通过引擎差异筛选的诊断对另行复算 SHA-256，逐项解包比对全部 264 项。tablet-log.hap 为 `2ec2d683ff939640d8930b8db08b997736fa1e7bb259be21851cc5f6a1d7032f`，tablet-fixed.hap 为 `5a70c74b93f66ec0ac4c8daa2943b9729f57c61983600ac35530abe7a9a2bdd6`，仅 liblagom-web.so 和生成的 .pages.info 变化。修后两个 Rust 源文件均与 0054 应用结果逐字节相同。这对包启用了服务日志并复用了平板 Qt 插件，支持 bomb-workers 模拟器诊断。现有普通签名专项包 `3544f092…` 的两个文件名对应同一份 0056 JIT 包，不能组成解析器前后对照。[诊断包与单项证据](jetstream-0047-diagnosis.md)
+
+最终回归以统一构建的普通 HAP 为 B。A 使用同一移植仓提交、同一冻结上游、同一 Qt kit 和普通签名，只从独立源码树的补丁列表移除 0054，保留 0055、0056。此次主机从 d8ecca134 重放得到 A 47 个补丁、B 48 个补丁，A 补回 0054 后完整 Git tree 等于 B。在冻结的最终构建工作区运行以下入口；FINAL_RELEASE 指向 build-browser-release-pair.sh 的输出。省略 --release 可只复验源码，不构建 HAP。
+
+    python3 scripts/parser-0054-control.py build/parser-0054-control --release "$FINAL_RELEASE"
+
+sources.json 记录源码树及补丁哈希，build-options.json 记录编译配置，packages.json 记录两包真实路径、SHA-256、解包差异和 matchedForMeasurement。构建入口校验最终普通包的上游补丁状态、证书、profile、Qt 插件和诊断配置。两包任一其他库或资源变化时保留差异清单，暂不发给持机者计分。
+
+### 持机者交接
+
+packages.json 的 matchedForMeasurement 为 true 后再安排同一台 HAD-W32 的空档。A、B 均按普通 Ladybird 采集。用 install-browser-preserving-settings.sh 覆盖安装，每臂证据根目录分别为 without 和 with0054，安装记录放在本臂的 install/。保留设备型号、系统版本、前后台、供电、固定亮度、温度、设置文件、JIT 启动状态与每次实际包哈希。按相同冷启动和窗口条件取样；重做时保留失败记录，为两臂选择相同的新轮次。多对复测交替 A/B 的先后。
+
+每臂使用单独的入口目录 pages（含 probes/browser/benchmark-launcher.html），由 serve-browser-acceptance.py 提供入口并写入本臂 results/。镜像使用 benchmarks/offline-navigation/serve.py 的独立端口，将回传写入本臂新的 mirror-results/。两个服务均绑定回环。以下仅供持机者运行，ARM 指本臂目录，PORT 和 MIRROR_PORT 指对应服务端口；OCR 为既有截图识别程序，BENCH 为已锁定的 browserbench.org 资源根目录。
+
+    for site in go lua python; do
+        python3 scripts/collect-paired-navigation.py --browser ladybird --pairs 5 --device "$DEVICE" --ocr "$OCR" --port "$PORT" --suite mirror --mirror "$site" --mirror-port "$MIRROR_PORT" --mirror-pss --results "$ARM/mirror-results" --output-dir "$ARM/$site" || exit 1
+    done
+
+Speedometer 沿用持机者的严格静音流程。先在同一签名安装回执下用 media-measure/quiet-browserbench.py 的 Session 核实机型并静音，调用采集器 main 时传入 before_start=session.before、after_result=session.after，在 finally 中恢复。两臂参数均为 --browser ladybird --suite Speedometer3.1 --pairs 5，输出到本臂 speedometer/ 和 results/。若预检未过，保留原始错误，在本臂 speed-skipped.txt 填原因；汇总器仍可输出已完成的镜像配对。单轮只作筛查。
+
+收齐后在主机运行以下命令。每页输出 A、B 和 B−A 的 responseStart、DOMContentLoaded 结束、loadEventEnd（ms）及同轮进程组 PSS（KiB）。Speedometer 输出两侧得分及分差。不同轮次、缺原始回传、PSS 进程集合变化、安装或设置回执不匹配均保留为缺项。首轮一对仅作回归筛查；固定本地文档与一个综合套件不能代表所有站点。
+
+    python3 scripts/report-parser-0054-pairs.py build/parser-0054-control/packages.json without with0054 > parser-0054-pairs.json

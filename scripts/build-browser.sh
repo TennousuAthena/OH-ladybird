@@ -7,6 +7,7 @@ browser_preset="${1:-ohos-browser}"
 consent_smoke=OFF
 webgl_validation=OFF
 webgl2_validation=OFF
+bootstrap_args=()
 if [[ "${2:-}" == --exercise-webgl-consent && "$browser_preset" == ohos-browser-webgl-shared-smoke && $# -eq 2 ]]; then
     consent_smoke=ON
 elif [[ "${2:-}" == --validate-webgl1 && "$browser_preset" == ohos-browser-webgl-shared-smoke && $# -eq 2 ]]; then
@@ -19,6 +20,10 @@ elif [[ "${2:-}" == --validate-webgl1-rendering && "$browser_preset" == ohos-bro
     webgl_validation=ON
 elif [[ "${2:-}" == --validate-webgl2-rendering && "$browser_preset" == ohos-browser-webgl-shared-smoke && $# -eq 2 ]]; then
     webgl2_validation=ON
+elif [[ $# == 2 && $browser_preset == ohos-browser && $2 == --without-parser-0054 ]]; then
+    : "${LADYBIRD_SOURCE_DIR:?0054 control needs its own source}" "${OH_LADYBIRD_CORE_BUILD:?0054 control needs its own native build}" "${OH_LADYBIRD_PACKAGE_BUILD:?0054 control needs its own package build}"
+    [[ ! -e $OH_LADYBIRD_CORE_BUILD && ! -e $OH_LADYBIRD_PACKAGE_BUILD ]]
+    bootstrap_args=(--without-parser-0054)
 elif [[ $# -gt 1 ]]; then
     printf 'Diagnostics require ohos-browser-webgl-shared-smoke with --exercise-webgl-consent, --validate-webgl1 / --validate-webgl2, or --validate-webgl1-rendering / --validate-webgl2-rendering\n' >&2
     exit 2
@@ -37,7 +42,7 @@ export CARGO_BUILD_JOBS=4
 native_build="${OH_LADYBIRD_CORE_BUILD:-$probe_root/build/ohos-core-probe}"
 package_build="${OH_LADYBIRD_PACKAGE_BUILD:-$probe_root/build/$browser_preset}"
 # Keep the source patch checks and all feature switches explicit for fresh caches.
-bash "$probe_root/scripts/bootstrap-ladybird-source.sh"
+bash "$probe_root/scripts/bootstrap-ladybird-source.sh" ${bootstrap_args[@]+"${bootstrap_args[@]}"}
 qt_kit=${OH_LADYBIRD_RELEASE_QT_KIT:-}
 qt_package_args=()
 if [[ -n $qt_kit ]]; then

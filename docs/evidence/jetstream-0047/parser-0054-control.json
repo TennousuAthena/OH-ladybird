@@ -1,0 +1,99 @@
+{
+  "projectAtReplay": "d95e4ef",
+  "sourceProof": {
+    "upstream": "d8ecca1344ade9afc29c14992333cc32b5cabc9d",
+    "project": "d95e4efb94fa50f601fe2417e083d930e8f8b54f",
+    "patchSha256": "46090667f3d1f8fc01e8b9c956782237231206a322ed0eeb93311ff918d0114b",
+    "trees": {
+      "without": "b51efd4d732b6fb653db2e0ab3259b8381c9d852",
+      "with": "cb026d115983f0b69c266dc6fa33163950c10fd2"
+    },
+    "restoredTree": "cb026d115983f0b69c266dc6fa33163950c10fd2"
+  },
+  "diagnosticPackages": {
+    "tablet-log.hap": {
+      "path": "build/jetstream-0047-diagnosis/supervision14-3OKXVI/tablet-log.hap",
+      "sha256": "2ec2d683ff939640d8930b8db08b997736fa1e7bb259be21851cc5f6a1d7032f",
+      "engineSha256": "87c71aea35a1eee77a414931095458a424e74c97d2dd04cde3c2673c1c796e87"
+    },
+    "tablet-fixed.hap": {
+      "path": "build/jetstream-0047-diagnosis/supervision14-3OKXVI/tablet-fixed.hap",
+      "sha256": "5a70c74b93f66ec0ac4c8daa2943b9729f57c61983600ac35530abe7a9a2bdd6",
+      "engineSha256": "4e81c1b421ec06a4e5b3e63711c89e85c32f43b994da15c44d8faf12b032138f"
+    }
+  },
+  "historicalInputs": {
+    "go": {
+      "summary": "build/device-batch-mirror-go/summary.json",
+      "sha256": "9ed5d651d1cd8050345176428aa8bd8cecaeeaf98c90961fceca0d7fbaf8587e",
+      "rows": 10,
+      "pssRows": 0,
+      "rawResultHashes": {
+        "go-1-ladybird.json": "5b03f468691960faf61a4d9485d0872c33e8767d59f4a1f3185897f38ec1512f",
+        "go-1-system.json": "a7e9f49d169eeb1b6eeedd7dea68598a0c6a96cf0a365032dfa87d15a34e7849",
+        "go-2-system.json": "b5d02476a42adcc4cfb35b879076d1e785453fa99c8857923c3d1f5b150cf75e",
+        "go-2-ladybird.json": "6b34e518d05fadf637c59bbe41e1751e020661b6a57ec9cc743941dd0ad1b260",
+        "go-3-ladybird.json": "453d6d11375f6f8af73a95f00e83776102bafe5ec588a7ae45ca3b9e430de23b",
+        "go-3-system.json": "c7dd30bfa351a9111632197e4c788e709133466b003336975099b2787dbf5daa",
+        "go-4-system.json": "3c79f0fb5bdd6ad3f97e804aa728daa0bb8c8976929dd3c79bb0e12503eb253a",
+        "go-4-ladybird.json": "429c64759a77987c1846bf423ca0b0dbed2c2066611e0209d01bc1ce875adb86",
+        "go-5-ladybird.json": "fef2984d96d90d0456055b3cf2a76685601009d1284c9cd50c685d7816c04e14",
+        "go-5-system.json": "71978e45107ee23fa8ffbec155229835f8132fb48885e8a7bd08871ff8f193ee"
+      }
+    },
+    "lua": {
+      "summary": "build/device-batch-mirror-lua/summary.json",
+      "sha256": "d4e51eb9504d310cad2556bfb2474b96a2c0801bbcadedd50331c1d858c9f6ea",
+      "rows": 10,
+      "pssRows": 0,
+      "rawResultHashes": {
+        "lua-1-ladybird.json": "ae04ac58de88681751eec05668ea0a60ed529a772c45d13b5befeb0bc0c9464f",
+        "lua-1-system.json": "756a6effa4d4159c78678c689870e548dab4a12df1d5b0f59c42728c6a489e22",
+        "lua-2-system.json": "77dbda41fa31b014a1b22c89d8311c62990ba94dd77e93006905fc8e9f6d0daf",
+        "lua-2-ladybird.json": "6ead2af692da66cca01e0be5f5ae983b4f9008a3aa91930d0f605052f7379d66",
+        "lua-3-ladybird.json": "8744ac31c2f44cd94ce5ca75f81e425bd457f7d5c3029a7d3f07ae41eeb67fc6",
+        "lua-3-system.json": "27a1182c8b0a810a6a7652cc9e62944a796ba86802ddaf247f6d3b293f778878",
+        "lua-4-system.json": "4f81e9802ee52d9042f1097c83efceb333a00dc2e99f3bb94570b8a6447e20c1",
+        "lua-4-ladybird.json": "2340b76c62c124b1dfb75b465b6853b5785797a1528283310eaa013e2b033a6d",
+        "lua-5-ladybird.json": "ad34336cd7428b6f219ba7e234186d3b2db640d63094a4544f3696e0ab83ecb0",
+        "lua-5-system.json": "153fe2f123e0d0bf05d5af599d2e3cc9ea14fe07e62076818cf47515d1cdfde2"
+      }
+    },
+    "python": {
+      "summary": "build/device-batch-mirror-python/combined.json",
+      "sha256": "ca448ca86c9d0bf883d13be29dd56fc1742d35c45ecdd4d7c78226848a4640d1",
+      "rows": 10,
+      "pssRows": 0,
+      "rawResultHashes": {
+        "python-1-ladybird.json": "79b25ff0fcac709914f5f86a555cf9b238a2c5df8b66aeecb15a81c9a79ab949",
+        "python-1-system.json": "a6ed9cfc71d11d2b27b94b27dfeada0b487b1af51d66fc68c04f22c374bd4c04",
+        "python-2-system.json": "e04d68fe2df5cea8750f8b4277fb4fdf430cead3f086caff61a4465af923bb8f",
+        "python-2-ladybird.json": "204a63ad09bae806c368deb3d2b935b2ab75ad46a26d93dbb562eb34aa23aaea",
+        "python-3-ladybird.json": "3867d003f1376a3688703ac651717cd78b639bf5a6f5e1d8bece0d4580b19ee0",
+        "python-3-system.json": "cb2fc8d1693318db63614a7e2768e3be1a420b7d1b9a57b4c4272e15110c0d0f",
+        "python-4-system.json": "3bbafd30e583ec5361fd937f621390c9f8614a1d78f896c88005b7f5f2c4adf4",
+        "python-4-ladybird.json": "02f260d4da9b9441fecd087f35d6f1f87d8edb597b3b670d8e3af409790e58e8",
+        "python-5-ladybird.json": "80238384b3afb292fbd9ad42ae3860f826fbecec0344a550e96ea7a5dbe557fe",
+        "python-5-system.json": "b68abb58bf8cd4926538183cacf08c81dbbc5b83d8dc7f94e221b999e7994b2f"
+      }
+    },
+    "Speedometer3.1": {
+      "summary": "build/speedometer-ipc0047-five/summary.json",
+      "sha256": "c93dad0cc43cf1c44e6e2d45369d0f1b49a070258f40853628e6f93ba495107a",
+      "rows": 10,
+      "pssRows": 0,
+      "rawResultHashes": {
+        "8aab29bda211494a8167f39adb9ab3d9.json": "179590a90f27a064f1982495cd018c345e76b45357f44e5737c290c888eddcd5",
+        "7cf870e9453d48cb87fbab1765f3117e.json": "9d56d9366bb62d83ff6cc279b3d635296f3fe53681fe92205ef37becbdba8347",
+        "347b5d30e21343989f90672b742e3a0b.json": "c1633c0a4bb100fe5ba44ff0fb7edeae8b5c49404106afdff7d135ad82acd161",
+        "29ceddd78880447d9d50381375704f60.json": "9331a29f9b655696c2287f74f2fc228ea23b65eb5d79947ebafb582034ec4f84",
+        "cacb2cd6d31c4069af1bcd2a30f5471e.json": "37013c91b192b42cfbc9ea6bdb4fc6596acd28c8558941f598127bc24e015878",
+        "6d4c44112bf84a59adf48ee5af882d38.json": "f211a09725211019028fae81b1bc256179c1f6c4fd666902f0e1559a94c2e426",
+        "c087d8da61224435bd75b52d1664fba8.json": "11fef9fcdf96d928254fb61201eb7bd60270a9398ca0ef3d43dd8b5b41731cc3",
+        "84051f0e89ce4236b60842d8a53d14bb.json": "ce60507d9899673b9b2fbff146389290836c26cb88425b038e5d02c7fb96fda8",
+        "02ea88d58fe64c1eb495c5e924c16507.json": "cf3a364a4323939d3ee6f7be13db5872dab0cc974f84af565d14b9986502ca22",
+        "02b116b6a59a49858787b48515c752ad.json": "fa5f0e7bb8eb22e687deda90f8294155627e13e7ce0a3b32faaecb36fd107081"
+      }
+    }
+  }
+}
