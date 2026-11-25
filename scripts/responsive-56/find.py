@@ -345,7 +345,9 @@ def replay(out):
             click(side+'-'+action,rect,center(boxes[action]))
         order = [indices[side+'-'+a] for a in ('field','next','previous','close')]
         check(order==sorted(order),'查找控件点击顺序不符')
-        typed = frame(side+'-typed',rect); match(typed,edit,rf'\b{query}\b')
+        typed = frame(side+'-typed',rect)
+        tokens = [row for row in regions(typed,rect) if re.fullmatch(rf'(?:Q *)?{query}',row['text'].strip(),re.I)]
+        check(sum(left<=center(row['bounds'])[0]<right and top<=center(row['bounds'])[1]<bottom for row in tokens)==1,'输入区未识别唯一完整查找词')
         counts = [count(typed,rect)]+[count(frame(side+'-'+s,rect),rect) for s in ('next','previous')]
         check(counts[1]==counts[0]%3+1 and counts[2]==counts[0],'前后命中状态错误')
         closed = frame(side+'-close',rect)
