@@ -30,9 +30,9 @@ def main():
         def log_message(self, *args):
             pass
 
-        def reply(self, status, body=b''):
+        def reply(self, status, body=b'', content_type='text/plain; charset=utf-8'):
             self.send_response(status)
-            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Type', content_type)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
@@ -50,7 +50,7 @@ def main():
                 try:
                     connection.request('GET', path, headers={'X-0048-Hop': marker})
                     response = connection.getresponse()
-                    self.reply(response.status, response.read())
+                    self.reply(response.status, response.read(), response.getheader('Content-Type'))
                 finally:
                     connection.close()
                 return
@@ -63,9 +63,12 @@ def main():
                     emit(event='duplicate', phase=phase)
                     return self.reply(409)
                 seen.add(phase)
-                receipt = secrets.token_hex(8)
+                receipt = str(secrets.randbelow(9 * 10**15) + 10**15)
                 emit(event='origin', phase=phase, route=route, receipt=receipt)
-            self.reply(200, f'{run} {phase} {route} {receipt}'.encode())
+            body = f'<!doctype html><meta charset=utf-8><style>body{{padding:6vh 2vw;font:32px sans-serif}}strong{{font: bold 40px monospace}}</style><p>{phase} / {route}</p><strong>{receipt}</strong><p>{run}</p>'
+            if phase == 'proxy':
+                body += f'<p><a href="/{run}/direct">Open direct receipt</a></p>'
+            self.reply(200, body.encode(), 'text/html; charset=utf-8')
 
     with ThreadingHTTPServer((address, 0), Handler) as origin, ThreadingHTTPServer((address, 0), Handler) as proxy:
         authority = f'{address}:{origin.server_port}'

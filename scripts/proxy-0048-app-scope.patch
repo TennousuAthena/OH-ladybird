@@ -1,0 +1,36 @@
+--- a/entry/src/main/ets/qabilitystage/QAbilityStage.ets
++++ b/entry/src/main/ets/qabilitystage/QAbilityStage.ets
+@@ -1,3 +1,4 @@
+ import AbilityStage from '@ohos.app.ability.AbilityStage';
+ import QAbility from '../qability/QAbility';
++import connection from '@ohos.net.connection';
+ import QChildProcess from '../process/QChildProcess';
+@@ -44,2 +45,3 @@
+   onNewProcessRequest(want: Want): string {
++    this.configureProbe(want);
+     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbilityStage::onNewProcessRequest: want.parameters: ' + JSON.stringify(want.parameters));
+@@ -52,2 +54,3 @@
+   onAcceptWant(want: Want): string {
++    this.configureProbe(want);
+     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbilityStage::onAcceptWant: want.parameters: ' + JSON.stringify(want.parameters));
+@@ -58,1 +61,20 @@
++  private probeConfigured: boolean = false;
++  private configureProbe(want: Want): void {
++    const port = want.parameters?.['test.proxy0048.port'];
++    if (this.probeConfigured || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
++      return;
++    }
++    this.probeConfigured = true;
++    const proxy: connection.HttpProxy = { host: '127.0.0.1', port: port, exclusionList: [] };
++    connection.setAppHttpProxy(proxy);
++    connection.getDefaultHttpProxy().then((current: connection.HttpProxy) => {
++      hilog.info(LOG_DOMAIN, 'Proxy0048', 'configured %{public}s:%{public}d', current.host, current.port);
++    });
++    setTimeout(() => {
++      connection.setAppHttpProxy({ host: '', port: 0, exclusionList: [] });
++      connection.getDefaultHttpProxy().then((current: connection.HttpProxy) => {
++        hilog.info(LOG_DOMAIN, 'Proxy0048', 'cleared %{public}s:%{public}d', current.host, current.port);
++      }).catch((error: Error) => hilog.info(LOG_DOMAIN, 'Proxy0048', 'clear read %{public}s', JSON.stringify(error)));
++    }, 45000);
++  }
+   onDestroy() {

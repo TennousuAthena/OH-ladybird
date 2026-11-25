@@ -1,0 +1,5 @@
+{"run": "4687263b92b6faeabbd71319", "event": "ready", "proxy_endpoint": "127.0.0.1:60500", "urls": ["http://127.0.0.1:60499/4687263b92b6faeabbd71319/proxy", "http://127.0.0.1:60499/4687263b92b6faeabbd71319/direct"]}
+{"run": "4687263b92b6faeabbd71319", "event": "proxy", "phase": "proxy"}
+{"run": "4687263b92b6faeabbd71319", "event": "origin", "phase": "proxy", "route": "proxy", "receipt": "4694214338253171"}
+{"run": "4687263b92b6faeabbd71319", "event": "proxy", "phase": "direct"}
+{"run": "4687263b92b6faeabbd71319", "event": "origin", "phase": "direct", "route": "proxy", "receipt": "3354253093318664"}

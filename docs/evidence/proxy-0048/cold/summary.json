@@ -1,0 +1,71 @@
+{
+  "mode": "instrumented-emulator",
+  "target": "127.0.0.1:15285",
+  "suppliedHapSha256": "319519ec050c2c94d512a6f47b3fba816b2b77231ecce880c273518196adcbbd",
+  "phases": {
+    "proxy": {
+      "receipt": {
+        "run": "78eb20c8d43af858fd40b78f",
+        "event": "origin",
+        "phase": "proxy",
+        "route": "proxy",
+        "receipt": "7346757503282983"
+      },
+      "processes": {
+        "browser": "16494",
+        "requestServers": [
+          "17058",
+          "17190"
+        ]
+      },
+      "visible": true
+    },
+    "direct": {
+      "receipt": {
+        "run": "78eb20c8d43af858fd40b78f",
+        "event": "origin",
+        "phase": "direct",
+        "route": "direct",
+        "receipt": "4735940708973705"
+      },
+      "processes": {
+        "browser": "16991",
+        "requestServers": [
+          "17975",
+          "18103"
+        ]
+      },
+      "visible": true
+    }
+  },
+  "model": "emulator",
+  "before": {
+    "rc": 2100208,
+    "host": "",
+    "port": 0,
+    "exclude": []
+  },
+  "independentReaderWhileSet": {
+    "rc": 2100208,
+    "host": "",
+    "port": 0,
+    "exclude": []
+  },
+  "cleared": {
+    "rc": 2100208,
+    "host": "",
+    "port": 0,
+    "exclude": []
+  },
+  "coldControl": true,
+  "routesPassed": true,
+  "sameBrowser": false,
+  "sameRequestServers": false,
+  "after": {
+    "rc": 2100208,
+    "host": "",
+    "port": 0,
+    "exclude": []
+  },
+  "restored": true
+}
