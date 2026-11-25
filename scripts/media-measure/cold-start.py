@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import runpy
 import shlex
 import subprocess
 import threading
@@ -78,6 +79,8 @@ def main():
     port = server.server_port
     endpoint = 'tcp:' + str(port)
     results = []
+    read_conditions = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'collect-paired-navigation.py'))['read_conditions']
+    initial_conditions = None
 
     def run_one(pair, bundle, ability):
         dest = out / f'{pair}-{bundle}'
@@ -87,16 +90,19 @@ def main():
         session = sessions[route] = {}
         result = dict(pair=pair, bundle=bundle, url=url, inputs=[])
         results.append(result)
-        def record_brightness(stage):
-            display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
-            (dest / ('display-' + stage + '.txt')).write_text(display)
-            level = re.search(r'^DeviceBrightness=(\d+)', display, re.M)
-            if not level:
-                raise ValueError('系统显示服务未返回亮度')
-            result['brightness' + stage.capitalize()] = int(level[1])
+        def record_conditions(stage):
+            nonlocal initial_conditions
+            try:
+                values = read_conditions(shell, dest / f'conditions-{stage}.txt', initial_conditions)
+            except (RuntimeError, subprocess.SubprocessError) as error:
+                result.update(passed=False, error=str(error))
+                save(out / 'summary.json', results)
+                raise InterruptedError(str(error)) from error
+            if initial_conditions is None:
+                initial_conditions = values
+            result['brightness' + stage.capitalize()] = values['brightness']
 
-        record_brightness('before')
-        (dest / 'battery-before.txt').write_text(shell('hidumper', '-s', 'BatteryService', '-a', '-i'))
+        record_conditions('before')
         start = ['aa', 'start', '-b', bundle, '-a', ability]
         if ability == 'QAbility':
             start += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([url])]
@@ -149,7 +155,7 @@ def main():
                 proc.wait(timeout=35)
         if shell('pidof', bundle) != pid:
             raise RuntimeError('浏览器主进程已变化')
-        record_brightness('after')
+        record_conditions('after')
         tree = shell('hidumper', '-s', 'RenderService', '-a', 'RSTree')
         (dest / 'tree.txt').write_text(tree)
         names = bundle.rsplit('.', 1)[-1] + '0|' + ('Surface' if ability == 'QAbility' else 'RosenWeb')
