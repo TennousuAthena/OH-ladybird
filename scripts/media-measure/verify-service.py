@@ -1,6 +1,7 @@
 """在主机回放 HAD-W32 服务快照，禁止调用实际设备传输。"""
 import argparse
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -44,9 +45,42 @@ class StopAfterMute(Exception):
     pass
 
 
-def exercise(entry, initially_muted, directory, matrix=False):
+def exercise(entry, initially_muted, directory, matrix=False, guarded=True):
     level, muted = 11, initially_muted
     keys = []
+    guard_events = []
+    refresh = 70916094
+    load = runpy.run_path
+
+    def guard_request(action, *, device, **fields):
+        nonlocal refresh
+        assert guarded and device == 'fixture'
+        if action == 'restore-status':
+            assert guard_events[-1:] == ['checkpoint']
+            return {'aborted': False}
+        if action == 'begin':
+            assert not guard_events or guard_events[-1] == 'checkpoint'
+            assert fields['command'] == ['uitest', 'uiInput', 'keyEvent', '22']
+        elif action == 'end':
+            assert guard_events[-1] == 'dispatch' and fields['sampling'] and not fields['defer']
+            refresh += 100
+        elif action == 'settle':
+            assert guard_events[-1] == 'end'
+            refresh += 1000
+        elif action == 'checkpoint':
+            assert guard_events[-1] == 'settle'
+        else:
+            raise AssertionError(action)
+        guard_events.append(action)
+        if action == 'settle':
+            return {'pulses': [refresh-1000, refresh]}
+
+    def load_fixture(path, *args, **kwargs):
+        namespace = load(path, *args, **kwargs)
+        if Path(path).resolve() == HERE.parent / 'input_guard.py':
+            namespace['guarded_input'].__globals__['request'] = guard_request
+            namespace['request'] = guard_request
+        return namespace
 
     def transport(argv, **kwargs):
         nonlocal level, muted
@@ -74,8 +108,8 @@ def exercise(entry, initially_muted, directory, matrix=False):
                 data = 'HAD-W32'
             elif command == ['shell', 'date +%s%3N']:
                 data = '1795593840188'
-            elif command == ['shell', 'hidumper -s PowerManagerService -a -a']:
-                data = chr(10).join(('Current State: AWAKE', 'ScreenOffTime: Timeout=-1ms', 'Last Screen Off: 23440592', 'Last Refresh: 70916094'))
+            elif command in (['shell', 'hidumper -s PowerManagerService -a -a'], ['shell', 'hidumper -s PowerManagerService -a -s']):
+                data = chr(10).join(('Current State: AWAKE', 'ScreenOffTime: Timeout=-1ms', 'Last Screen Off: 23440592', f'Last Refresh: {refresh}'))
             elif command == ['shell', 'hidumper -s BatteryService -a -i']:
                 data = chr(10).join(('pluggedType: 1', 'temperature: 275'))
             elif command == ['shell', 'hidumper -s DisplayPowerManagerService -a -a']:
@@ -85,6 +119,8 @@ def exercise(entry, initially_muted, directory, matrix=False):
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -d']:
                 data = routes.replace(route_line, route_line[:-2]+str(level))
             elif command[0] == 'shell' and command[1].startswith('uitest uiInput keyEvent '):
+                assert guard_events[-1:] == ['begin']
+                guard_events.append('dispatch')
                 key = int(command[1].split()[-1])
                 keys.append(key)
                 if key == 22:
@@ -94,6 +130,7 @@ def exercise(entry, initially_muted, directory, matrix=False):
                     level += 1 if key == 16 else -1
                     muted = level == 0
             elif command[0] == 'rport':
+                assert guarded
                 assert level == 11 and muted and keys == ([] if initially_muted else [22])
                 if not matrix:
                     raise StopAfterMute
@@ -106,7 +143,11 @@ def exercise(entry, initially_muted, directory, matrix=False):
     argv = ['--volume-backend', 'service', '--device', 'fixture', '--output', str(directory)]
     script = HERE / entry
     try:
-        with patch('subprocess.run', transport), patch('time.sleep'), patch.object(sys, 'argv', [str(script), *argv, '--samples', str(args.samples)]):
+        with patch.dict(os.environ), patch('runpy.run_path', load_fixture), patch('subprocess.run', transport), patch('time.sleep'), patch.object(sys, 'argv', [str(script), *argv, '--samples', str(args.samples)]):
+            if guarded:
+                os.environ['OH_LADYBIRD_INPUT_GUARD'] = 'host-fixture'
+            else:
+                os.environ.pop('OH_LADYBIRD_INPUT_GUARD', None)
             if entry == 'suite.py':
                 status = runpy.run_path(str(script))['main']()
                 assert matrix and status == 1
@@ -114,7 +155,12 @@ def exercise(entry, initially_muted, directory, matrix=False):
                 main = runpy.run_path(str(script))['main']
                 with patch.dict(main.__globals__, preflight=lambda *args: None):
                     main(['run', *argv, '--ocr', sys.executable])
+    except InterruptedError as error:
+        assert not guarded and str(error) == 'HAD-W32 测量需要 run-input-guard.py'
+        assert not keys and not guard_events and not (directory/'volume/volume-session.json').exists()
+        return
     except StopAfterMute:
+        assert guarded
         pass
     else:
         assert matrix
@@ -127,6 +173,7 @@ def exercise(entry, initially_muted, directory, matrix=False):
     assert log['status'] == 'restored' and log['silentState']['muted']
     assert log['original'] == json.loads((directory/'volume/restored.json').read_text())
     assert keys == ([] if initially_muted else [22, 22])
+    assert guard_events == ['begin', 'dispatch', 'end', 'settle', 'checkpoint'] * len(keys)
 
 
 def verify_recovery_failures(directory):
@@ -211,6 +258,7 @@ with TemporaryDirectory() as workspace:
     verify_recovery_failures(workspace)
     exercise('suite.py', False, Path(workspace)/'matrix', matrix=True)
     for entry in ('suite.py', 'quiet-browserbench.py'):
+        exercise(entry, False, Path(workspace)/(entry+'-unguarded'), guarded=False)
         for muted in (False, True):
             exercise(entry, muted, Path(workspace) / (entry + str(muted)))
-print('服务回放通过。两入口均回读 MUSIC 静音，结束后还原全部流及原静音位。')
+print('服务回放通过。两入口均在缺守卫时拒绝；带守卫时核对按键登记、MUSIC 静音与恢复，九项调度符合预期。')
