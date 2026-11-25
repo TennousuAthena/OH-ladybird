@@ -207,3 +207,5 @@ Speedometer 沿用持机者的严格静音流程。先在同一签名安装回�
 ### Go 规范：最终 GPU 版与 0047
 
 20:11 首次尝试的有效加载配对为 **0/5**，同轮 PSS 配对也为 **0/5**。第 1 对的 GPU 臂在启动网页前读取字号参数 `persist.sys.font_scale_for_user0`，设备返回错误 1002。该臂未生成网页 runId，0047 臂未执行。这次尝试没有加载时间、PSS 或配对差值可报告。归档见 `build/acceptance-24-holder/resume30/gpu-go-0047/queue.log` 和 `archive/final-performance.json`（同目录）。
+
+20:14 第二次尝试生成 GPU 臂 runId `3aac458ef1ed4c0890008af4157b2336`，输入守卫随后报「无法归属的日志丢失或限流」，采集退出码为 1。汇总器拒绝第 1 对，加载与 PSS 仍各为 **0/5**。持机者在下一批交接回执中确认取消此次 GPU 补采、成功配对数为 0。第 30 批未落盘 Lua 或 Python 的测量臂，三页均无五对中位数或范围。第二次归档见 `build/acceptance-24-holder/resume30/gpu-go-0047-v2/archive/final-performance.json`；交接见 `build/acceptance-24-holder/resume31/handover.json`。
