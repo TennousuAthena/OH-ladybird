@@ -27,8 +27,70 @@ FAKE = '/offline-only/missing-hdc'
 guard_run = runpy.run_path(str(HERE/'run-input-guard.py'))['run']
 MISSING = '[Fail][E001005]The device is not connected\n'
 IDENTIFIER = 'offline-fixture-unit-69'
-KEY = 'test.offline.hardware_id'
+KEY = 'ohos.boot.sn'
 FIRST = 1800000000
+ARCHIVE = HERE.parent/'build'
+ARCHIVE_HASHES = {
+    'accept-closeout-11/fixed-brightness/settings-entry.json': 'ca290e28630d1e3b1902e7f83ec3d88f2a40a45943850e0affeb6318177bf255',
+    'maintenance-20261117/hdc-targets.txt': '06882c1507cdf5a5837ee60b134e8e7f0df65f1b12da5e17e13971b054b5bc71',
+    'pc-20261117-0206/identity.json': 'a8bdb5306b02ccc4a0ad91233f9385ddea56b25713351fba8fba88d84b2db16b',
+}
+
+
+def attributes(node):
+    yield node['attributes']
+    for child in node.get('children', []):
+        yield from attributes(child)
+
+
+class ProductionIdentityTests(unittest.TestCase):
+    def test_frozen_source_and_physical_usb_identity(self):
+        files = []
+        for name, expected in ARCHIVE_HASHES.items():
+            content = (ARCHIVE/name).read_bytes()
+            self.assertEqual(hashlib.sha256(content).hexdigest(), expected, name)
+            files.append(content)
+        tree, targets, identity = files
+        nodes = list(attributes(json.loads(tree)))
+
+        def field(key):
+            node, = [item for item in nodes if item.get('id') == 'AboutDevice.version_info_group.'+key]
+            self.assertTrue(bool(node['text']) and node['originalText'] == node['text'], key)
+            return node['text']
+
+        self.assertEqual(field('product_model.result'), 'HAD-W32')
+        self.assertEqual(field('serial_number.title'), '序列号')
+        serial = field('serial_number.result')
+        usb, = [row.split()[0] for row in targets.decode().splitlines() if row.split()[1:3]==['USB','Connected']]
+        receipt = json.loads(identity)
+        self.assertEqual(receipt['transport'],'USB')
+        model, = [row for row in receipt['reads'] if row['key']=='const.product.model']
+        self.assertEqual((model['exit'],model['stdout'].strip(),model['stderr']), (0,'HAD-W32',''))
+        self.assertTrue(serial == usb == receipt['target'], '设置树、USB 键和型号回执必须来自同一单机')
+        digest = hashlib.sha256(serial.encode()).hexdigest()
+        self.assertEqual(gate.TRUSTED_ID, (KEY,digest))
+
+        with tempfile.TemporaryDirectory() as directory:
+            for index,(model_value,serial_value,status,expected) in enumerate([
+                    ('HAD-W32',serial,0,True),('HAD-W32',serial+'-other',0,False),
+                    ('HAD-W32','',0,False),('HAD-W32',serial,1,False),('PCEMU-FD00',serial,0,False)]):
+                with self.subTest(case=index):
+                    folder = Path(directory)/str(index)
+                    folder.mkdir()
+                    def read(argv, **kwargs):
+                        self.assertEqual(argv[:-1],[FAKE,'-t',MOVED,'shell','param','get'])
+                        if argv[-1] == 'const.product.model':
+                            return subprocess.CompletedProcess(argv,0,model_value+'\n','')
+                        self.assertEqual(argv[-1],KEY)
+                        return subprocess.CompletedProcess(argv,status,serial_value+'\n','')
+                    with patch.object(subprocess,'run',side_effect=read) as command:
+                        if expected:
+                            gate.identity(FAKE,MOVED,folder)
+                            self.assertEqual((folder/'stableIdSha256.txt').read_text().strip(),digest)
+                        else:
+                            with self.assertRaises(ValueError):
+                                gate.identity(FAKE,MOVED,folder)
+                    self.assertEqual(command.call_count,2 if model_value == 'HAD-W32' else 1)
 
 
 class PollTests(unittest.TestCase):
@@ -60,7 +122,7 @@ class PollTests(unittest.TestCase):
             self.assertEqual(argv[1], '-t')
             self.assertEqual(argv[3], 'shell')
             if argv[4:6] == ['param','get']:
-                output = {'const.product.model':self.model, KEY:self.serial,'ohos.boot.sn':self.serial}[argv[6]]+'\n'
+                output = {'const.product.model':self.model, KEY:self.serial}[argv[6]]+'\n'
             else:
                 self.assertIn('__holder_battery__', argv[4])
                 self.assertIn(argv[2], (OLD,NEW,MOVED,USB))
@@ -84,21 +146,20 @@ class PollTests(unittest.TestCase):
         self.assertEqual(len(self.contact),2)
 
     def test_only_one_target_and_matching_historical_identity(self):
-        for index,(listing,model,serial,identity) in enumerate([
-                ('','HAD-W32',IDENTIFIER,True),('[Empty]','HAD-W32',IDENTIFIER,True),
-                (NEW+'\n'+OLD,'HAD-W32',IDENTIFIER,True),(OLD,'HAD-W32',IDENTIFIER,True),
-                ('127.0.0.1:15285','PCEMU-FD00',IDENTIFIER,True),
-                (NEW,'HAD-W32','another-unit',True),(NEW,'HAD-W32',IDENTIFIER,False)]):
-            with self.subTest(listing=listing,model=model,identity=identity):
+        for index,(listing,model,serial) in enumerate([
+                ('','HAD-W32',IDENTIFIER),('[Empty]','HAD-W32',IDENTIFIER),
+                (NEW+'\n'+OLD,'HAD-W32',IDENTIFIER),(OLD,'HAD-W32',IDENTIFIER),
+                ('127.0.0.1:15285','PCEMU-FD00',IDENTIFIER),
+                (NEW,'HAD-W32','another-unit'),(NEW,'HAD-W32','')]):
+            with self.subTest(listing=listing,model=model):
                 self.stdout,self.model,self.serial = listing,model,serial
                 self.contact.clear()
-                with patch.object(gate,'TRUSTED_ID',(KEY,self.digest) if identity else None):
-                    row = self.poll(index*gate.PERIOD)
+                row = self.poll(index*gate.PERIOD)
                 self.assertFalse(row['ready'])
                 self.assertIsNone(row['observation'])
                 self.assertEqual(self.contact[1], ('list','targets'))
                 self.assertFalse(any('__holder_' in call[-1] for call in self.contact[2:]))
-                if listing in ('','[Empty]',OLD) or '\n' in listing or not identity:
+                if listing in ('','[Empty]',OLD) or '\n' in listing:
                     self.assertEqual(len(self.contact),2)
 
     def test_address_change_cannot_reuse_old_sample_or_short_interval(self):
@@ -119,26 +180,19 @@ class PollTests(unittest.TestCase):
             gate.verified_target(folder,NEW)
 
     def test_physical_identity_follows_wireless_or_usb_requires_fresh_pair(self):
-        with patch.object(gate,'TRUSTED_ID',None):
-            gate.record_user_target(NEW,IDENTIFIER)
-            seal = (self.state/'user-target.json').read_text()
-            self.assertNotIn(IDENTIFIER,seal)
-            self.assertEqual(json.loads(seal)['serialSha256'],self.digest)
-            self.assertFalse(self.contact)
-            self.assertFalse((self.state/'status.json').exists())
-            prior = self.poll()['observation']
-            for index, device in enumerate((MOVED,USB),1):
-                self.stdout = device
-                self.contact.clear()
-                changed = self.poll(index*gate.PERIOD,prior)
-                self.assertEqual(self.contact[0][:3],('-t',OLD,'shell'))
-                self.assertEqual(self.contact.count(('list','targets')),1)
-                self.assertEqual((changed['observation']['device'],changed['ready']), (device,False))
-                same = self.poll(index*gate.PERIOD+600,changed['observation'])
-                self.assertTrue(same['ready'])
-                prior = same['sample']
-            self.serial = 'different-offline-unit'
-            self.assertIsNone(self.poll(3*gate.PERIOD,prior)['observation'])
+        prior = self.poll()['observation']
+        for index, device in enumerate((MOVED,USB),1):
+            self.stdout = device
+            self.contact.clear()
+            changed = self.poll(index*gate.PERIOD,prior)
+            self.assertEqual(self.contact[0][:3],('-t',OLD,'shell'))
+            self.assertEqual(self.contact.count(('list','targets')),1)
+            self.assertEqual((changed['observation']['device'],changed['ready']), (device,False))
+            same = self.poll(index*gate.PERIOD+600,changed['observation'])
+            self.assertTrue(same['ready'])
+            prior = same['sample']
+        self.serial = 'different-offline-unit'
+        self.assertIsNone(self.poll(3*gate.PERIOD,prior)['observation'])
 
     def test_replayed_address_requires_originals_and_is_not_admission(self):
         first = self.poll()
@@ -150,16 +204,12 @@ class PollTests(unittest.TestCase):
         self.assertEqual(gate.last_verified_target(),OLD)
         self.assertEqual(self.contact,[])
 
-    def test_same_address_cannot_pair_two_different_verified_units(self):
-        with patch.object(gate,'TRUSTED_ID',None):
-            gate.record_user_target(NEW,IDENTIFIER)
-            first = self.poll()['observation']
-            self.serial = 'second-offline-unit'
-            gate.record_user_target(NEW,self.serial)
-            later = self.poll(gate.PERIOD,first)
-            self.assertEqual(later['phaseCode'],'NOT_ADMITTED')
-            self.assertFalse(later['ready'])
-            self.assertNotEqual(first['stableIdSha256'],later['observation']['stableIdSha256'])
+    def test_same_address_cannot_admit_replaced_device(self):
+        first = self.poll()['observation']
+        self.serial = 'second-offline-unit'
+        later = self.poll(gate.PERIOD,first)
+        self.assertIsNone(later['observation'])
+        self.assertFalse(later['ready'])
 
     def test_changed_address_keeps_all_admission_checks(self):
         first = self.poll()['observation']
