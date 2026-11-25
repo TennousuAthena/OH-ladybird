@@ -56,10 +56,12 @@ python3 "$kit/host-playback.py" --samples "$samples" --output "$(mktemp -d)/host
 设备需安装集成 含出帧日志的 0046 及单次硬解覆盖的调试包。主代理传入其独占的设备序列号。套件自行编译只读 ARM64 探针，选择空闲回环端口，建立唯一的远端探针路径与本轮端口映射，结束后回收。页面服务支持 HTTP Range，以同样的源文件供两个浏览器读取。
 
 ```
-python3 "$kit/suite.py" --device "$DEVICE" --samples "$samples" --output "$RUN/new-media-suite"
+python3 "$kit/suite.py" --device "$DEVICE" --hap "$HAP" --volume-backend service --rounds 2 --samples "$samples" --output "$RUN/new-media-suite"
 ```
 
 每个编码依次运行 Ladybird 关闭硬解、Ladybird 开启硬解、系统浏览器对照。启动参数使用 --performance-hardware-video=off/on，脚本以 run ID、UI PID、Requested、Active 和专用覆盖字段核对。完整 loader 报告保留 Saved 字段；本工具只使用单次覆盖。若系统服务名称无法唯一识别，可传 --codec-service 服务名或编号。默认使用 AudioPolicyService 的 -v、-d 只读输出；可用 --policy-arg=参数、--routes-arg=参数适配设备版本。快照必须同时包含当前 MUSIC、设备路由、各流状态和铃声模式才能放行。
+
+正式对照时，持机者为每个已安装的最终签名包分别指定 HAP 文件和新的输出目录，核对安装回执与 preflight.json 的 SHA-256。上例每包跑两轮九例，第二轮反序。主机演练可在同一命令添加 --plan 并使用 --device HOST-ONLY，只生成包与样本预检、网页和矩阵。results-summary.json 每行记录实测解码器、稳态总帧与掉帧、进程树 CPU 占整机的百分比、可归属的音频写回调数和首帧毫秒数。只使用 status 为 0 且 missing 为空的轮次作完整对照；缺项须保留。真机恢复时核对 volume/volume-session.json 的 restored 状态。主机 Chromium 实播与设备共用仓库当前网页，可用 host-playback.py 独立检验 seek 和回到前台后的回执。
 
 ## 单独静音、恢复与断线重试
 

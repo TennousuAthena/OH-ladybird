@@ -25,23 +25,27 @@ def one(pattern, contents):
     return matches[0]
 
 
-def snapshot(policy, routes):
-    level = int(one(r'^ - MUSIC: (\d+)\s*$', policy))
+def route_snapshot(routes):
     route = one(r'^Highest priority output device: (\w+)\s*$', routes)
     one(r'^- (1) output Devices \(s\) available$', routes.split('Input distributed Devices:')[0])
     routed = int(one(r'^ - DeviceType: ' + re.escape(route) + r'\s+AudioStreamType: MUSIC\s+VolumeValue: (\d+)\s*$', routes))
-    if routed != level:
-        raise ValueError('路由音量与流音量不一致')
     output = routes.split('Output local Devices:', 1)[1].split('Input distributed Devices:', 1)[0]
     device_id = int(one(r'^  - device id:(\d+)\s*$', output))
     device_name = one(r'^  - device name:(\S+)\s*$', output)
     if device_name != route:
         raise ValueError('输出设备身份不匹配')
-    return dict(route=route, deviceId=device_id, level=level)
+    return dict(route=route, deviceId=device_id, level=routed)
+
+
+def snapshot(policy, routes):
+    value = route_snapshot(routes)
+    if int(one(r'^ - MUSIC: (\d+)\s*$', policy)) != value['level']:
+        raise ValueError('路由音量与流音量不一致')
+    return value
 
 
 def service_snapshot(policy, routes):
-    value = snapshot(policy, routes)
+    value = route_snapshot(routes)
 
     def section(contents, title):
         return one(r'^' + re.escape(title) + r'\n((?:[ \t][^\n]*(?:\n|$))+)', contents)
@@ -84,8 +88,10 @@ def service_snapshot(policy, routes):
         if not required_routes.issubset(streams) or streams.count('UNKNOWN') < 2:
             raise ValueError('HAD-W32 设备流表不完整 ' + device)
     routed = [row[2] for row in devices if row[:2] == [value['route'], 'MUSIC']]
+    named_mute = one(r'^ MUSIC: mute = ([01])\s+minLevel', policy)
     if (numeric.keys() != mutes.keys() or '1' not in numeric or int(numeric['1']) != value['level']
-            or levels.get('MUSIC') != numeric['1'] or routed != [numeric['1']]):
+            or named_mute != mutes['1'] or routed != [numeric['1']]
+            or (levels['MUSIC'] != numeric['1'] and (named_mute != '1' or levels['MUSIC'] != '0'))):
         raise ValueError('MUSIC 命名音量、数值流、静音位或输出路由读数不一致')
     value.update(muted=mutes['1'] == '1', streamLevels=levels, numericLevels=numeric, streamMutes=mutes,
                  deviceLevels=devices, ringerMode=one(r'^  - ringerMode: (\d+)\s*$', safe))
@@ -211,6 +217,7 @@ def run(args):
     if args.action == 'mute':
         return 0
     missing = []
+    measurements = {}
 
     def silent(label):
         value = state(label)
@@ -455,6 +462,9 @@ def run(args):
                 if 'error' in frame:
                     missing.append(bundle + ': ' + frame['error'])
                 counts = result if 'total' in result else seek
+                measurements[bundle] = dict(decoderPath=observed, producing=evidence, totalFrames=counts.get('total'),
+                                            droppedFrames=counts.get('dropped'), cpuPercentOfDevice=cpu.get('browserCpuPercentOfDevice'),
+                                            audioCallbacks=len(callbacks), firstFrameMs=frame.get('ms'))
                 if not (type(counts.get('total')) is int and type(counts.get('dropped')) is int and 0 <= counts['dropped'] <= counts['total'] and counts['total'] > 0):
                     missing.append(bundle + ': 视频帧计数不可用')
                 silent(bundle + '-end')
@@ -464,7 +474,7 @@ def run(args):
                 shell('aa', 'force-stop', bundle)
     finally:
         session.restore()
-    save(directory / 'summary.json', dict(complete=not missing, missing=missing))
+    save(directory / 'summary.json', dict(complete=not missing, missing=missing, measurements=measurements))
     return int(bool(missing))
 
 

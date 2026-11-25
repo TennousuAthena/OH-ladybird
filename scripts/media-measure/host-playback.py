@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from websockets.sync.client import connect
-from serve import server
+from serve import prepare_pages, server
 from volume import write_record
 
 
@@ -29,7 +29,10 @@ def playback(args, url, codec, results, profile):
     keys = {key: uuid.uuid4().hex for key in ('run','ready','seek','start')}
     page = url + '/media.html?' + urlencode(dict(**keys, src=url+'/'+codec+'.mp4'))
     def record(key):
-        return json.loads(wait_for(results / (keys[key]+'.json'), results / (keys['run']+'.json'), 20))
+        value = json.loads(wait_for(results / (keys[key]+'.json'), results / (keys['run']+'.json'), 20))
+        if value.get('runId') != keys[key] or value.get('url') != page:
+            raise ValueError('播放回执与本轮页面不符')
+        return value
     proc = subprocess.Popen([args.chromium, '--headless', '--mute-audio', '--no-first-run', '--disable-extensions',
                              '--user-data-dir='+str(profile), '--remote-debugging-port=0', 'about:blank'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -60,6 +63,8 @@ def playback(args, url, codec, results, profile):
             time.sleep(1)
             call('Target.activateTarget', targetId=tab['id'])
             data = record('run')
+            if (seek['total'], seek['dropped']) != (data['total'], data['dropped']) or data['source'] != url+'/'+codec+'.mp4' or data['muted'] or data['volume'] <= 0:
+                raise ValueError('稳态帧数、媒体来源或音轨音量回执不符')
             if abs(seek['landed']-16) > .5 or data['end'] <= data['resumedAt'] or data['total'] <= 0 or not 0 <= data['dropped'] <= data['total'] or [item['state'] for item in data['visibility']][-2:] != ['hidden','visible']:
                 raise ValueError(data)
             return data
@@ -77,7 +82,7 @@ if __name__ == '__main__':
     args.output.mkdir(parents=True, exist_ok=False)
     results = args.output / 'results'
     summary = {}
-    with server(args.samples.resolve(), results) as http:
+    with server(prepare_pages(args.output, args.samples), results) as http:
         threading.Thread(target=http.serve_forever, daemon=True).start()
         try:
             for codec in ('h264','hevc','av1'):

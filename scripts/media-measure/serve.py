@@ -34,6 +34,15 @@ class MediaHandler(Base):
             self.wfile.write(stream.read(end - start + 1))
 
 
+def prepare_pages(output, samples):
+    pages = output / 'pages'
+    pages.mkdir()
+    (pages / 'media.html').write_bytes(Path(__file__).with_name('media.html').read_bytes())
+    for codec in ('h264', 'hevc', 'av1'):
+        (pages / (codec + '.mp4')).symlink_to(samples.resolve() / (codec + '.mp4'))
+    return pages
+
+
 def server(pages, results):
     results.mkdir()
     return ThreadingHTTPServer(('127.0.0.1', 0), partial(MediaHandler, directory=pages, results_dir=results))

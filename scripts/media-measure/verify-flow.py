@@ -13,11 +13,11 @@ from urllib.parse import parse_qs, urlsplit
 from measure import run
 
 
-def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', decoder='h264_ohcodec'):
-    folder = workspace / (browser + str(callbacks) + str(fault) + codec + decoder)
+def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', decoder='h264_ohcodec', mode='on'):
+    folder = workspace / (browser + str(callbacks) + str(fault) + codec + decoder + mode)
     args = SimpleNamespace(output=folder, results=workspace, device='fixture', reader='/reader', policy_arg='-v', routes_arg='-d',
-                           action='measure', page='http://localhost/media.html', source='http://localhost/h264.mp4', hdc='offline',
-                           hardware='on' if browser == 'ladybird' else None, browser=browser, codec=codec, codec_service=None, volume_method='toggle')
+                           action='measure', page='http://localhost/media.html', source=f'http://localhost/{codec}.mp4', hdc='offline',
+                           hardware=mode if browser == 'ladybird' else None, browser=browser, codec=codec, codec_service=None, volume_method='toggle')
     bundle = 'moe.kiwi.ladybird' if browser == 'ladybird' else 'com.huawei.hmos.browser'
     root = bundle.split('.')[-1] + '0'
     previous = evidence / 'scroll-ladybird-trace'
@@ -37,8 +37,9 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
         if 'recv' in argv:
             path = Path(argv[-1])
             if path.suffix == '.json':
-                path.write_text(json.dumps(dict(pid=pid, diagnosticRunId=parse_qs(urlsplit(url).query)['run'][0], hardwareVideoDecodeCommandLineOverride=True,
-                                                performanceOptionsRequested={'hardwareVideoDecode':True}, performanceOptionsActive={'hardwareVideoDecode':True})))
+                enabled = mode == 'on'
+                path.write_text(json.dumps(dict(pid=pid, diagnosticRunId=parse_qs(urlsplit(url).query)['run'][0], hardwareVideoDecodeCommandLineOverride=enabled,
+                                                performanceOptionsRequested={'hardwareVideoDecode':enabled}, performanceOptionsActive={'hardwareVideoDecode':enabled})))
             else:
                 path.write_text('OHLadybird.NativeReady ' + json.dumps(dict(role='MediaServer', parentPid=pid, pid=child, uid=812, startupTokenVerified=True)))
             return subprocess.CompletedProcess(argv, 0, '', '')
@@ -60,6 +61,8 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
             data = ''
         elif cmd.startswith('date +%s%3N && aa start'):
             assert muted
+            if browser == 'ladybird':
+                assert '--performance-hardware-video=' + mode in json.loads(words[-1])
             url = json.loads(words[-1])[-1] if browser == 'ladybird' else words[-1]
             post('ready', dict(ready=True))
             data = '1795553488975\nstart ability successfully.'
@@ -72,7 +75,7 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
             data = ''
         elif cmd == 'hidumper -s AVCodecService':
             dumps += 1
-            data = f'Client PID: {child}\nInstance ID: 8\nCodec Name: OH.Video.Decoder.H264\nOutput Frames: {dumps*100}'
+            data = f'Client PID: {child}\nInstance ID: 8\nCodec Name: OH.Video.Decoder.{codec.upper()}\nOutput Frames: {dumps*100}'
         elif cmd.startswith('aa start'):
             post('run', dict(start=0, steadyEnd=9.9, visibility=[{'state':'hidden'},{'state':'visible'}], end=18, resumedAt=17, source=source, width=640, muted=False, volume=1, total=300, dropped=2))
             data = ''
@@ -107,11 +110,16 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
         assert len(json.loads((folder/'summary.json').read_text())['missing']) >= 2
     assert json.loads((folder / bundle / 'media.json').read_text())['browserCpuPercentOfDevice'] == 2
     observed = json.loads((folder / bundle / 'decoder.json').read_text())
+    sample = json.loads((folder / 'summary.json').read_text())['measurements'][bundle]
+    assert sample['decoderPath'] == observed['path'] and sample['cpuPercentOfDevice'] == 2
+    assert bool(sample['audioCallbacks']) == callbacks
+    if not fault:
+        assert (sample['totalFrames'], sample['droppedFrames']) == (300, 2)
     if decoder == '<private>':
         assert not observed['producing'] and observed['diagnostics']['queries'][0]['status'] == 'redacted'
     else:
         assert observed['producing']
-    if codec == 'av1':
+    if codec == 'av1' and browser == 'ladybird':
         assert observed['path'] == 'software-output' and not observed['ohcodecOutputObserved']
     assert json.loads((folder / 'volume-session.json').read_text())['status'] == 'restored'
 
@@ -121,10 +129,13 @@ if __name__ == '__main__':
     parser.add_argument('evidence', type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as workspace:
-        for browser, callbacks in [('ladybird', True), ('system', True), ('ladybird', False)]:
-            replay(args.evidence, browser, callbacks, Path(workspace))
+        for codec in ('h264', 'hevc', 'av1'):
+            software = 'libdav1d' if codec == 'av1' else codec
+            replay(args.evidence, 'ladybird', True, Path(workspace), codec=codec, decoder=software, mode='off')
+            replay(args.evidence, 'ladybird', True, Path(workspace), codec=codec, decoder=software if codec == 'av1' else codec+'_ohcodec')
+            replay(args.evidence, 'system', True, Path(workspace), codec=codec)
+        replay(args.evidence, 'ladybird', False, Path(workspace))
         replay(args.evidence, 'ladybird', True, Path(workspace), 'frame-and-background')
-        replay(args.evidence, 'ladybird', True, Path(workspace), codec='av1', decoder='libdav1d')
         replay(args.evidence, 'ladybird', True, Path(workspace), 'fallback', decoder='h264')
         replay(args.evidence, 'ladybird', True, Path(workspace), 'private', decoder='<private>')
     print('主机回放通过：两浏览器、私密占位、解码回退、首帧及前后台失败、独立采样与恢复。')

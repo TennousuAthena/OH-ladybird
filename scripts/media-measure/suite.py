@@ -10,7 +10,7 @@ import threading
 import uuid
 from pathlib import Path
 from conditions import read_conditions
-from serve import server
+from serve import prepare_pages, server
 from volume import write_record
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +23,7 @@ def main():
     parser.add_argument('--samples', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--sdk', type=Path, default=SDK)
+    parser.add_argument('--hap', type=Path, help='持机者已核对安装来源的签名包，保存主机包和音视频样本预检结果')
     parser.add_argument('--policy-arg', default='-v')
     parser.add_argument('--routes-arg', default='-d')
     parser.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
@@ -38,11 +39,11 @@ def main():
     for codec in ('h264', 'hevc', 'av1'):
         if hashlib.sha256((samples / (codec + '.mp4')).read_bytes()).hexdigest() != clips[codec]['sha256']:
             raise ValueError('样本校验失败 ' + codec)
-    pages = out / 'pages'
-    pages.mkdir()
-    (pages / 'media.html').write_bytes((HERE / 'media.html').read_bytes())
-    for codec in ('h264', 'hevc', 'av1'):
-        (pages / (codec + '.mp4')).symlink_to(samples / (codec + '.mp4'))
+    if args.hap:
+        with (out / 'preflight.json').open('w') as report:
+            subprocess.run([sys.executable, HERE / 'preflight.py', '--hap', args.hap.resolve(), '--samples', samples],
+                           stdout=report, check=True)
+    pages = prepare_pages(out, samples)
     matrix = [dict(browser=browser, hardware=mode, codec=codec) for codec in ('h264','hevc','av1')
              for browser, mode in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
     cases = [dict(**case, round=number) for number in range(1, args.rounds + 1)
@@ -114,8 +115,9 @@ def main():
                     hold_reader = False
                     read_conditions(shell, out / (folder.name + '-conditions-after.txt'), initial)
                     summary = folder / 'summary.json'
-                    missing = json.loads(summary.read_text())['missing'] if summary.exists() else ['见 ' + folder.name + '.log']
-                    rows.append(dict(**case, status=status, directory=folder.name, missing=missing))
+                    report = json.loads(summary.read_text()) if summary.exists() else dict(missing=['见 ' + folder.name + '.log'])
+                    rows.append(dict(**case, status=status, directory=folder.name, missing=report['missing'],
+                                     measurements=report.get('measurements', {})))
                     write_record(out / 'results-summary.json', rows)
                     if not journal.exists():
                         raise RuntimeError('音频预检失败，见本轮日志')

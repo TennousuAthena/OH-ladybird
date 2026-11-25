@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
 parser.add_argument('volume', type=Path)
 parser.add_argument('samples', type=Path)
+parser.add_argument('--speed-volume', type=Path, help='19-before/speed-volume/volume 原始回执目录')
 args = parser.parse_args()
 policy = (args.volume / 'original-policy.txt').read_text()
 routes = (args.volume / 'original-routes.txt').read_text()
@@ -78,7 +79,7 @@ def exercise(entry, initially_muted, directory, matrix=False):
             elif command == ['shell', 'hidumper -s DisplayPowerManagerService -a -a']:
                 data = 'DeviceBrightness=68\nAuto Adjust Brightness: OFF'
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -v']:
-                data = policy.replace(' - MUSIC: 11', f' - MUSIC: {level}').replace(level_line, level_line[:-2]+str(level)).replace(mute_line, mute_line[:-1]+str(int(muted)))
+                data = policy.replace(' - MUSIC: 11', f' - MUSIC: {0 if muted else level}').replace(level_line, level_line[:-2]+str(level)).replace(mute_line, mute_line[:-1]+str(int(muted))).replace(' MUSIC: mute = 0', f' MUSIC: mute = {int(muted)}')
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -d']:
                 data = routes.replace(route_line, route_line[:-2]+str(level))
             elif command[0] == 'shell' and command[1].startswith('uitest uiInput keyEvent '):
@@ -159,7 +160,52 @@ def verify_recovery_failures(directory):
         assert keys == ['17', '16']
 
 
+def replay_speed_volume(source, temp):
+    def read(label):
+        return service_snapshot((source / (label + '-policy.txt')).read_text(), (source / (label + '-routes.txt')).read_text())
+
+    baseline = read('original')
+    silent = read('manual-before')
+    assert baseline == read('manual-restored') == read('manual-confirmed')
+    assert baseline['route'] == silent['route'] == 'SPEAKER' and baseline['deviceId'] == silent['deviceId'] == 1
+    assert baseline['level'] == silent['level'] == 11 and not baseline['muted'] and silent['muted']
+    assert baseline['streamLevels']['MUSIC'] == '11' and silent['streamLevels']['MUSIC'] == '0'
+    for label in ('volume-227601ccd2b446de9b4e927b02fe7cab', 'volume-8bc5b7b461e9446b81d2ccbd2f4c0086', 'volume-f3f8ebb84d0941c0a27a509c1995e7a6'):
+        assert read(label) == silent
+
+    policy = (source / 'manual-before-policy.txt').read_text()
+    routes = (source / 'manual-before-routes.txt').read_text()
+    for bad_policy, bad_routes in ((policy.replace(' MUSIC: mute = 1', ' MUSIC: mute = 0'), routes),
+                                   (policy.replace('1   streamMuteStatus: 1', '1   streamMuteStatus: 0'), routes),
+                                   (policy.replace(' - MUSIC: 0', ' - MUSIC: 3'), routes),
+                                   (policy.replace(' MUSIC: mute = 1', ' MUSIC: mute = 0').replace('1   streamMuteStatus: 1', '1   streamMuteStatus: 0'), routes),
+                                   (policy, routes.replace(route_line, route_line[:-2]+'10'))):
+        try:
+            service_snapshot(bad_policy, bad_routes)
+        except ValueError:
+            continue
+        raise AssertionError('接受了矛盾的静音读数')
+
+    keys = []
+    def toggle(key):
+        assert key == '22'
+        keys.append(key)
+
+    actual = json.loads((source / 'volume-session.json').read_text())
+    assert actual['original'] == baseline and actual['keys'][0]['code'] == 22
+    session = VolumeSession(temp, actual['device'], lambda label: baseline if keys else silent, toggle)
+    session.record = dict(actual, keys=[dict(code=22, before=baseline)])
+    session.store('key-pending')
+    with patch('time.sleep'):
+        session.restore()
+        session.restore()
+    assert keys == ['22'] and session.record['status'] == 'restored'
+
+
 with TemporaryDirectory() as workspace:
+    if args.speed_volume:
+        with TemporaryDirectory() as journal:
+            replay_speed_volume(args.speed_volume, journal)
     verify_recovery_failures(workspace)
     exercise('suite.py', False, Path(workspace)/'matrix', matrix=True)
     for entry in ('suite.py', 'quiet-browserbench.py'):
