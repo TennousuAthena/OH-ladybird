@@ -263,16 +263,18 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
         descriptors[2] = stdout_pipe[0];
         descriptors[3] = stdout_pipe[1];
         passed.append({ "stdout", descriptors[3] });
-    }
-    bool collect_stderr = capture_output;
-#ifdef OH_LADYBIRD_SERVICE_HILOG
-    collect_stderr = true;
-#endif
-    if (collect_stderr) {
         auto stderr_pipe = TRY(Core::System::pipe2(O_CLOEXEC));
         descriptors[4] = stderr_pipe[0];
         descriptors[5] = stderr_pipe[1];
         passed.append({ "stderr", descriptors[5] });
+#ifdef OH_LADYBIRD_SERVICE_HILOG
+    } else {
+        int log_socket[2];
+        TRY(Core::System::socketpair(AF_LOCAL, SOCK_STREAM | SOCK_CLOEXEC, 0, log_socket));
+        descriptors[4] = log_socket[0];
+        descriptors[5] = log_socket[1];
+        passed.append({ "stderr", descriptors[5] });
+#endif
     }
     auto isolation = type == ProcessType::RequestServer || type == ProcessType::MediaServer
         ? Isolation::Shared : Isolation::IndependentUid;

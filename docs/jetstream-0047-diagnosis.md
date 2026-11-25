@@ -2,6 +2,8 @@
 
 ## 监督 #14 服务输出
 
+2026-11-25 在独占 API 26 平板 JS14TabletDiag 实测，最初的诊断包两次在创建首个 RequestServer 时返回 16010003，AppMgr 记录 StartChildProcess 29201。冻结原包在同一实例取得 NativeReady。诊断专用 stderr 描述符改用 AF_LOCAL 流式 socketpair 后，父进程成功接收 RequestServer、Compositor 和 WebContent 的 bootstrap、入口及故障前末条日志。显式输出捕获仍走原管道。固定标签为 LBService，必须按正文的 childPid 配对故障事件。
+
 OHOS 诊断构建可启用 CMake 选项 `OH_LADYBIRD_SERVICE_HILOG=ON`。普通浏览器启动服务时由父进程持有 stderr 管道读端，从服务 bootstrap 到退出均使用固定标签 `LBService`。HiLog 行头属于父进程的转发线程，正文中的 `role` 和 `childPid` 来自启动回执。核对故障线程时使用系统故障事件的 PID/TID。服务正文以 public 文本写入，所以该选项默认关闭。显式请求测试框架捕获输出的调用方继续独占 stdout/stderr 管道。
 
 冻结源码的 `dbgln` 在 OHOS 分支用 `write(STDERR_FILENO, ...)`，`warnln` 经 `outln(stderr, ...)` 输出。主机模拟子进程通过这两类写入接口输出两行，再写入无换行尾段并中止。父端在子进程退出后读到全部三段。本项检查使用替代 HiLog 接收端，系统投递仍需在独占模拟器核验。
