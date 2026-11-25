@@ -61,7 +61,9 @@ Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。�
 
 **0051 内存告警。** 空闲页面上未观察到释放。告警前后八个进程合计 PSS，普通包从 602250 升至 602348 KiB，GPU 包从 618522 升至 618624 KiB。每版各一次。日志确认清理请求已分派，现有实测尚未证明该操作能降低内存占用。逐进程原件见两版 `memory/summary.json`。
 
-**手工与专项。** 两包各留四项手工验收，包括专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板。视频硬软解和 OHAudio 由自动静音专项验收。首轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，原扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。
+**手工与专项。** 两包各留四项手工验收，包括专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板。首轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，当时扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。
+
+**#36 视频与 OHAudio 待用户在场接管音频输出后验收。** 系统报告三个本地可用输出：优先扬声器（MUSIC 11）及同一副 FreeClip 2 的 A2DP（id 8）、SCO（id 6），两条蓝牙路由的 MUSIC 各为 5。现有回执没有逐设备独立静音凭证，预检未发音量键。本环境未播放视频或 OHAudio，未修改蓝牙。最终普通版和系统浏览器均无本轮实机媒体数字。主机已核对带 AAC 音轨的三种视频样本及普通包日志格式。[性能表与原件](ohos-performance-comparison.md#36-视频与-ohaudio)
 
 后续持机复核的 `build/acceptance-24-holder/resume27/progress.json` 仍记录相同功能计数。定向启动 GPU 版后，系统面板 648 继续持有焦点，Ladybird 窗口 645 未获焦；六个系统浏览器窗口无法逐窗确认测试 URL，持机者保留了这些窗口，媒体有效对数为 0。
 

@@ -142,6 +142,19 @@ MMI 的 SendMsg 行提供目标 PID、动作与序号，缺少坐标及与注入
 
 **独立冷启动绝对值：旧原件 0/10 次可计时。** 最终普通版的十次新进程均到达欢迎页。逐轮核对 `build/acceptance-24-holder/live/functional/normal/startup/attempt-*`，每轮只有启动成功回执、启动日志和加载器报告，缺少 HiTrace 时钟同步、主 PID 表面的首个 AcquireBuffer 和对应 PresentFence 等待结束记录。窗口就绪上界不能换算为首帧毫秒数。**对系统仍为 0/5 对**：系统项目窗与原有六窗同属一个进程，保留六窗时无法按正式入口执行进程冷启动。
 
+## #36 视频与 OHAudio
+
+第 33 批交还和第 35 批进入时，系统均列出三个本地可用输出。最高优先级为 SPEAKER（id 1），进入时命名 MUSIC 为 11、mute 为 0。同一副 FreeClip 2 以 A2DP（id 8）和 SCO（id 6）两条路由出现，服务记录的 MUSIC 各为 5。路由可用性和音量表均无法证明每个设备已独立静音。单输出预检返回 `ready=false`，音量键计数为 0。
+
+| 验收项目 | 最终普通版 | 系统浏览器 |
+| --- | --- | --- |
+| H.264、HEVC、AV1 视频的实际解码器、CPU、总帧与掉帧 | 未播放，无实机数字 | 未播放，无实机数字 |
+| OHAudio 播放的音频流、回调与采样帧数 | 未播放，无实机数字 | 未播放，无实机数字 |
+
+本轮未修改蓝牙。上述实机项目需用户在场接管音频输出后完成。主机预检仅核对最终普通 HAP 的 SHA-256 与 0046b 事件格式，以及三份视频的文件哈希和 AAC 音轨（48 kHz，各检查 48,000 个采样，RMS 均非零）。实际解码器和音频回调仍须由设备播放回执确认。
+
+原件位于 `build/acceptance-24-holder/`：两份路由快照为 `resume33/batch-end-33/returned-routes.txt` 和 `resume35/entry-routes.txt`，音量与单输出预检见 `resume35/entry-volume.txt`、`resume35/speedometer-preflight.json`，主机媒体验证见 `resume33/normal-media-preflight.json`。
+
 ## 三个真实站点的本地镜像（0047，旧夹具）
 
 同一 0047 HAP、设备及外窗条件下，两端均用 Navigation Timing Level 2 回传 loadEventEnd。下列数值为五轮中位数（最小–最大），单位 ms。镜像使用锁定的文档正文与本地静态资源，结果适用于这三份页面。
