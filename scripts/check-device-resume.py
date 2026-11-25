@@ -55,7 +55,7 @@ def main():
                  and previous['state'] == 'AWAKE' and previous['timeout'] == sample['timeout'] == 'Timeout=-1ms'
                  and sample['refresh'] == previous['refresh'] and sample['lastOff'] == previous['lastOff']
                  and sample['time'] - previous['time'] >= 300)
-    sample.update(ready=ready, keepAwakeVerified=ready, idleForProject=ready)
+    sample.update(ready=ready, keepAwakeVerified=ready, idleForProject=ready, lastScreenOff=sample['lastOff'])
     if previous:
         sample['previousTime'] = previous['time']
     (folder / 'result.json').write_text(json.dumps(sample, indent=2) + chr(10))

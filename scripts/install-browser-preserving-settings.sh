@@ -19,11 +19,12 @@ import json, sys
 from pathlib import Path
 device, conditions, output = sys.argv[1:]
 conditions = json.loads(Path(conditions).read_bytes())
+last_off = conditions.get('lastScreenOff', conditions.get('lastOff'))
 power = (Path(output) / 'power.txt').read_text()
 battery = (Path(output) / 'battery.txt').read_text()
 if not (conditions['device'] == device and conditions['keepAwakeVerified'] is True and conditions['idleForProject'] is True
         and 'Current State: AWAKE' in power and 'ScreenOffTime: Timeout=-1ms' in power
-        and 'Last Screen Off: ' + str(int(conditions['lastScreenOff'])) in [line.strip() for line in power.splitlines()]
+        and type(last_off) is int and 'Last Screen Off: ' + str(last_off) in [line.strip() for line in power.splitlines()]
         and 'pluggedType: 1' in [line.strip() for line in battery.splitlines()]):
     sys.exit('供电或保活条件已变化')
 PY
