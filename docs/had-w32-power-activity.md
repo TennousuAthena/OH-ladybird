@@ -11,4 +11,18 @@
 
 原始系统日志位于工作区 `build/had21-power.Rd4Qg1gj/decoded/`，文件序号分别为 565、569、559。对应采集器的前后读数在 `build/had-fixed16.qkvvEaA5/` 的普通与 GPU 两个 22 批目录内。系统日志含其他应用的信息，复核时可按时间、标签和进程筛选。
 
+15:53 的独立静音批次也有对应记录。序号 563 中，uitest PID 3666 在 15:53:47.968 注入键 22，48.069 抬起；PowerSvc 在 47.968、48.968 发出活动广播。网页套件当时尚未开始。15:56 的 ClipClap 日志记录窗口可用区域随最大化改变，两个滚动窗口的日志均未找到 ClipClap 请求刷新活动或浏览器激活亮屏锁的记录。
+
+## 单因素真机复验
+
+同一设备按动作分别采集，原始命令、时间和电源读数保存在 `build/had21-power.Rd4Qg1gj/commands.jsonl` 和同目录的 `factors.jsonl`。静置、截图、布局导出、只读查询、测试页面静置和程序导航各做三次，每次动作后连读五次。这十八组的 Last Refresh 均保持 77720194。一次已登记的 uitest 点击则在三次试验中都产生两级变化。
+
+| 试次 | 首个按后读数 | 下个读数 | 差值 | 再读三次 |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 77887698 | 77888698 | 1000 ms | 相同 |
+| 2 | 77892817 | 77893809 | 992 ms | 相同 |
+| 3 | 77897881 | 77898882 | 1001 ms | 相同 |
+
+现场与单因素证据支持将这两次滚动中止归入项目点击后的延迟活动。已中止的样本没有完整滚动区间，仍排除。未来采集只在登记的动作边界核对回执，额外的触摸、按键或稳定后的前进仍应中止。三次负对照只说明本次条件下的结果。
+
 公开 OpenHarmony 电源管理源码的比对版本为 `8702c4da9658d16d005afd38c5f431a2de1b0bbf`。该版本的 `services/native/src/power_state_machine.cpp` 第 802–810、2615 行只保存和导出最近一次活动的时刻。限流常量在 `interfaces/inner_api/native/include/power_state_machine_info.h` 第 45 行，为 100 毫秒。公开接口在 `services/native/src/power_mgr_service.cpp` 第 1451–1476 行记录调用方并进入内部方法；指针输入、轴输入和亮屏锁也可直接调用内部方法。可对照 `services/native/src/wakeup/wakeup_controller.cpp` 第 832、882 行与 `services/native/src/runninglock/running_lock_mgr.cpp` 第 112 行。上述源码用于辨认可能的入口；本机系统镜像的构建提交尚未核实。
