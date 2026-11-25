@@ -23,7 +23,8 @@ def check(args):
         report['deviceTypes'] = module['deviceTypes']
         ability = next(item for item in module['abilities'] if item['name'] == 'QAbility')
         report['orientation'] = ability['orientation']
-        if not {'2in1', 'phone', 'tablet'}.issubset(module['deviceTypes']) or ability['orientation'] != 'auto_rotation_restricted':
+        expected_devices = {'2in1', 'tablet'} if os.getenv('OH_LADYBIRD_JIT_SIGNING_PROFILE') else {'2in1', 'phone', 'tablet'}
+        if set(module['deviceTypes']) != expected_devices or ability['orientation'] != 'auto_rotation_restricted':
             raise ValueError('签名包的设备声明或旋转支持与预期不符')
         work = Path(temporary)
         for name, prefix in libraries.items():

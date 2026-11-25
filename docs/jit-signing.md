@@ -1,10 +1,12 @@
 # JIT 签名变体
 
-普通版和 GPU 版共用同一签名变体选择方式。常规构建不设置 `OH_LADYBIRD_JIT_SIGNING_PROFILE`，清单省略 `ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY`。性能设置中的 JIT 开关只表达用户意愿，不能授予系统权限。
+普通版和 GPU 版共用同一签名变体选择方式。常规构建不设置 `OH_LADYBIRD_JIT_SIGNING_PROFILE`，支持 2in1、平板和手机，清单省略 JIT 受限权限。性能设置里的开关保存用户意愿，实际状态由本次 WebContent 回报。
 
 ## 申请前核实适用范围
 
-华为《JSVM-API 申请 JIT 权限指导》面向 JSVM。Ladybird 使用自带的 LibJS。应用持有人应先向 AGC 核实该引擎及隔离 WebContent 进程的内存分配方式是否在可授权范围内。申请材料应写明应用标识、使用自有引擎的具体场景、为何需要该权限、默认关闭和用户确认流程、坚盾守护下的解释器回退，并为审核准备场景演示视频。正式材料以 AGC 对此应用的要求为准。
+华为《受限开放权限列表》（本机文档 `restricted-permissions.md` 第 455–490 行）把应用自带 JavaScript 引擎列为 `ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY` 的适用场景，设备范围为 PC/2in1 和平板。授权变体因此只面向 2in1 和平板。应用已有手机分发时需拆分包体，并在权限申请中注明。第 492–510 行描述系统 JS 引擎的 FORT 权限，第 742 行起描述更新 FORT 内存的另一项权限。本项目授权变体只申请自带引擎所需的一项。早期候选 9c1009cd 验证的是未授权时的用户界面和解释器回退。
+
+应用持有人可在 AGC 申请时提供包名、自带 LibJS 的业务场景、默认关闭与用户确认流程、支持设备，以及坚盾守护模式下的回退说明。获批后下载与应用及设备分发范围匹配的 profile。尚未在有权限的签名下验证。用户可在实际生效后自行评估鸿蒙设备上的性能。[华为受限开放权限列表](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/restricted-permissions)
 
 ## 使用获批的签名配置
 

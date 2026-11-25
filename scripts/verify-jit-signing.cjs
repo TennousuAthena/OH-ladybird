@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const permission = 'ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY';
+const permission = 'ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY';
 const bundle = 'moe.kiwi.ladybird';
 const studio = '/Applications/DevEco-Studio.app/Contents';
 
@@ -51,7 +51,13 @@ function main() {
     let declared = null;
     if (mode === 'package') {
         const manifest = JSON.parse(execFileSync('unzip', ['-p', hap, 'module.json'], { encoding: 'utf8' }));
-        declared = (manifest.module.requestPermissions || []).some(entry => entry.name === permission);
+        const permissions = (manifest.module.requestPermissions || []).map(entry => entry.name);
+        if (permissions.includes('ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY') || permissions.includes('ohos.permission.kernel.ALLOW_USE_JITFORT_INTERFACE'))
+            throw new Error('LibJS 变体清单含无关的 JitFort 权限');
+        declared = permissions.includes(permission);
+        const devices = new Set(manifest.module.deviceTypes);
+        if (variant && (devices.size !== 2 || !devices.has('2in1') || !devices.has('tablet')))
+            throw new Error('LibJS 授权包只支持 2in1 和平板');
         if (manifest.app.bundleName !== bundle || declared !== variant)
             throw new Error('签名包的包名或权限声明与选定变体不符');
     }

@@ -98,7 +98,7 @@ def replay(out):
             and any(w.get('class') == 'Ladybird::BrowserWindow' for w in menu['windows']), '菜单预检报告不匹配')
     require_menu(menu)
     signing = read(out/'signing.json')
-    require(signing == dict(bundle=BUNDLE, variant=False, granted=False, declared=False), '需要当前无 FORT ACL 的普通签名')
+    require(signing == dict(bundle=BUNDLE, variant=False, granted=False, declared=False), '需要当前无 LibJS JIT ACL 的普通签名')
     require('verify-app success' in (out/'signature.log').read_text() and
             'install bundle successfully' in (out/'install.log').read_text().lower(), '缺少验签或安装回执')
     results = {stage: stage_result(out/stage, stage == 'on') for stage in ('off', 'on')}
@@ -273,7 +273,7 @@ def verify_package(hap, out):
     env.pop('OH_LADYBIRD_JIT_SIGNING_PROFILE', None)
     signing = json.loads(subprocess.check_output(['node', SCRIPTS/'verify-jit-signing.cjs', 'package', out/'profile.p7b', hap], env=env))
     write(out/'signing.json', signing)
-    require(signing == dict(bundle=BUNDLE, granted=False, declared=False, variant=False), '请选择无 FORT ACL 的普通签名包')
+    require(signing == dict(bundle=BUNDLE, granted=False, declared=False, variant=False), '请选择无 LibJS JIT ACL 的普通签名包')
 
 
 def run(args):
