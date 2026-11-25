@@ -144,19 +144,42 @@ B 的系统弹窗显示 “ladybird-3d67dbc8f915” already exists. / Replace it
 
 **原件与复算。** 每个阶段的 HTTP 记录见 attachment-responses.jsonl。主机逐字节比较阶段 expected.bin 与 after 快照引用的公共文件，再将 SHA-256 与 HTTP 记录和设备采集值核对。两目录分别执行 python3 build/emulator-functional-55/duplicate.py --replay <原件目录> 均通过；每包三个阶段的启动标识和 URL 各自不同。B/C 入场字节分别等于上一阶段 A/B。确认层见 b-confirm.jpeg、b-confirm-tree.json，文件行见 select-existing.jpeg、select-existing-tree.json，动作见 summary.json。
 
-**清理范围。** 两包每阶段完成时，公共 Download 的同 token 条目都只有表中一个 24 字节文件，未见同 token 的另名、.download 或空文件。duplicate-restored.json 另记录两份 C 目标按表中 SHA 核对后移除。公共快照仅登记含 token 的名字，不能据此排除目录内全部无关或无 token 的条目。普通 retry61 三阶段各有 before-private.json 和 after-private.json，应用 temp 与 files 的六次采样均 RC=0、匹配集为空（筛选 token 或 Ladybird-Recovery-），覆盖成功路径的备份与同 token 暂存清理。GPU 本次 duplicate 缺同阶段的私有目录采样，app files/Ladybird-Recovery-* 与私有暂存清理**待补**。独立 save 用例的不同 token 仅作该用例证据。
+**清理范围。** 两包每阶段完成时，公共 Download 的同 token 条目都只有表中一个 24 字节文件，未见同 token 的另名、.download 或空文件。duplicate-restored.json 另记录两份 C 目标按表中 SHA 核对后移除。公共快照仅登记含 token 的名字，不能据此排除目录内全部无关或无 token 的条目。普通 retry61 三阶段各有 before-private.json 和 after-private.json，应用 temp 与 files 的六次采样均 RC=0、匹配集为空（筛选 token 或 Ladybird-Recovery-），覆盖成功路径的备份与同 token 暂存清理。GPU 本次 duplicate 缺同阶段的私有目录采样，app files/Ladybird-Recovery-* 与私有暂存清理在该轮未采；同包独立重跑结果见下节。独立 save 用例的不同 token 仅作该用例证据。
 
 **错误界面。** 六次成功保存没有触发中文下载错误面板。最终两包缺少失败正文截图，中文原因、恢复失败时的备份位置仅有源码及主机离线故障用例支持。
 
 ### #63 离线证据包
 
-[最终双包公共保存原件](evidence/emulator-public-save-63.tar.gz) 共 1,355,282 字节，含 109 份原件、逐文件校验清单及复算脚本。归档保留普通 retry61 和 GPU 各自的安装身份、三阶段期望及读回字节、HTTP 响应记录、picker 回调，以及 B 确认、C 选取与确认的原图、窗口和控件树。另含公共测试文件移除回执及普通包六次私有目录采样。GPU 同阶段私有目录补采仍待归档。
+[最终双包公共保存原件](evidence/emulator-public-save-63.tar.gz) 共 1,355,282 字节，含 109 份原件、逐文件校验清单及复算脚本。归档保留普通 retry61 和 GPU 各自的安装身份、三阶段期望及读回字节、HTTP 响应记录、picker 回调，以及 B 确认、C 选取与确认的原图、窗口和控件树。另含公共测试文件移除回执及普通包六次私有目录采样。GPU 独立补采与交还见下一节。
 
 在仓库根目录执行以下命令。归档 SHA-256、解包文件逐项校验均通过后，脚本会输出六行包型、载荷编号、实际 URI、inode、字节数及公共文件 SHA-256，并复核点击坐标、公共文件移除回执和普通包私有目录记录。全部断言通过时退出码为 0。
 
 ```sh
 archive=docs/evidence/emulator-public-save-63.tar.gz
 printf '%s  %s\n' bdf95793cde60c3f714e80439c6a9cc7ddbeef9675867350ba35662fc13dc954 "$archive" | shasum -a 256 -c - &&
+d=$(mktemp -d) && tar -xzf "$archive" -C "$d" &&
+(cd "$d" && shasum -a 256 -c SHA256SUMS >/dev/null && python3 verify.py)
+```
+
+### #63 GPU 清理补采与交还
+
+最终 GPU 签名包沿用上表 SHA-256。补采 token 为 `9e76acefe527`，三阶段均回调 `file://docs/storage/Users/currentUser/Download/ladybird-9e76acefe527`。每次公共回读均为 inode 2305843009214109409 的 24 字节文件，且与各阶段 HTTP 载荷逐字节或按摘要核对相符。
+
+| 完成阶段 | 公共文件 SHA-256 | 相对入场时的公共目录变化 |
+| --- | --- | --- |
+| A | `3fc0acacc74931240af0617fcc11f63f22e3b8c7957bb94686166b74c044f234` | 仅新增本轮目标 |
+| B | `f787865ba26bae6c3873d9b63565dd5fe905fdab649130eac7cc460c96d94ed6` | 同一目标更新为 B 载荷 |
+| C | `258da9dde9518bfd896dcc0211222761b77dd8b8f810a173b940f148de6a5313` | 同一目标更新为 C 载荷 |
+
+三份 after-scan 均保留入场时公共空文件 `ladybird-feda0e1b4283`（0 字节，inode 2305843009214109469）和私有 temp 中的旧 `ladybird-feda0e1b4283.1.773138c3-9150-4967-90a2-226e6b969aaa.download`（1 字节，inode 416341）。二者的名称、类型、大小及 inode 均与入场一致；扫描未读取旧暂存内容。A/B/C 的 pending-scan 各见一个当轮 .download，完成后三次 temp 清单均恢复到入场状态。公共目录只多出表中目标，无新增空文件、另名或 .download。应用 files 顶层三次均无 Ladybird-Recovery-*；目录项集合保持一致，browser-loader-report.json 的元数据有更新。
+
+cleanup.json 记录按 C 的 SHA-256 核对并移除本轮目标，随后回读为 absent。批次交还回执时间为 2026-11-26 04:53:36，补采交还回执为同日 04:59:00（香港时间）；补采时的八个实例全部停止，平板、手机及 2in1 监听和启动器清单均为空，转发清单为空。本项成功保存及清理验证已结案，错误面板的证据范围仍见前节。
+
+[GPU 补采原件与复算脚本](evidence/emulator-public-save-63-gpu-supplement.tar.gz) 共 715,948 字节，与前一归档合计 2,071,230 字节。在仓库根执行：
+
+```sh
+archive=docs/evidence/emulator-public-save-63-gpu-supplement.tar.gz
+printf '%s  %s\n' e714b7ec443345f10304eb4d5b2cd19ff448c1a5f98327895390ac8e2ca86986 "$archive" | shasum -a 256 -c - &&
 d=$(mktemp -d) && tar -xzf "$archive" -C "$d" &&
 (cd "$d" && shasum -a 256 -c SHA256SUMS >/dev/null && python3 verify.py)
 ```
