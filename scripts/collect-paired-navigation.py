@@ -294,8 +294,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 if args.warm_project and args.suite == 'Speedometer3.1':
                     warm = runpy.run_path(str(Path(__file__).with_name('warm_speedometer.py')))
                     try:
-                        warm['collect'](args, browser, bundle, ability, rid, url, row, directory, shell,
-                            capture, read_conditions, initial_conditions)
+                        if before_start:
+                            before_start(bundle, directory)
+                        try:
+                            warm['collect'](args, browser, bundle, ability, rid, url, row, directory, shell,
+                                capture, read_conditions, initial_conditions)
+                        finally:
+                            if after_result:
+                                after_result(bundle, directory)
                     except BaseException as error:
                         row.update(valid=False, error=str(error) or type(error).__name__)
                         finish_row(aborted=True)

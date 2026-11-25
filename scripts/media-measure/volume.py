@@ -37,6 +37,8 @@ class VolumeSession:
         for key in ('route', 'deviceId'):
             if value[key] != self.record['original'][key]:
                 raise RuntimeError('输出路由变化，暂停按键，保留恢复记录')
+        if value.get('availableOutputs') != self.record['original'].get('availableOutputs'):
+            raise RuntimeError('可用输出集合变化，暂停按键，保留恢复记录')
         return value
 
     def key(self, code, old):

@@ -19,6 +19,16 @@ python3 "$kit/quiet-browserbench.py" restore --output "$RUN/bench"
 
 主机回放使用原始文件和模拟传输，同时覆盖原静音位为 0 和 1 的情形。
 
+#36 的多输出回执仅用于归档。服务后端保存策略、路由和所有设备音量行，包括重复项。多输出还保存渲染流与第二次路由回读。只有唯一媒体渲染流的设备类型唯一对应最高优先输出，两次路由身份、集合及音量表一致时，才接受该快照。历史交还原件是分次读取的，能识别所分配的输出，不能证明期间持续发声或始终没有切换。
+
+测量要求单一 SPEAKER。播放前和每个播放样本必须同时读到 MUSIC 已静音、数值流 1 已静音、命名 MUSIC 生效音量为零。保存的扬声器级数可非零。出现蓝牙时停止，不向蓝牙发音量键。静音条件或全表变化时中止该轮；安全恢复需要原路由、原可用集合和会话记录，缺证时保留恢复日志。暖进程 Speedometer 每一臂独立保存测量前后原表。播放采样之间的瞬时变化超出轮询观测范围。
+
+仅主机复算 #33 的交还差异和 #36 拒绝路径（含播放期间模拟切换）：
+
+~~~sh
+python3 scripts/media-measure/verify-returned-routes.py build/acceptance-24-holder
+~~~
+
 ~~~sh
 python3 "$kit/verify-service.py" build/device-batch-media-normal-1/volume build/media-measure-0046-host-samples
 ~~~

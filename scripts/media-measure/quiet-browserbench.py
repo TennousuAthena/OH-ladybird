@@ -116,9 +116,15 @@ class Session:
 
     def volume(self, action, output=None):
         folder = self.out / 'volume'
-        measure.run(SimpleNamespace(**{key:self.record[key] for key in ('device','hdc','reader','policy_arg','routes_arg','volume_method')},
+        args = SimpleNamespace(**{key:self.record[key] for key in ('device','hdc','reader','policy_arg','routes_arg','volume_method')},
                                     volume_backend=self.record.get('volume_backend', 'sdk'), action=action, output=output or folder,
-                                    volume_parent=folder / 'volume-session.json' if action == 'check' else None))
+                                    volume_parent=folder / 'volume-session.json' if action == 'check' else None)
+        try:
+            measure.run(args)
+        except Exception as error:
+            if action == 'check':
+                raise measure.PlaybackBlocked('测量前后音量核验失败') from error
+            raise
 
     def before(self, bundle, directory):
         self.volume('check', directory / 'mute-before')
@@ -230,7 +236,7 @@ def collect(args, out):
                         report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)
                     except Exception as error:
                         report[suite] = dict(complete=False, error=str(error))
-                        if isinstance(error, InterruptedError):
+                        if isinstance(error, (InterruptedError, measure.PlaybackBlocked)):
                             raise
                         session.stop()
                     finally:

@@ -27,27 +27,47 @@ def one(pattern, contents):
     return matches[0]
 
 
-def route_snapshot(routes):
+def local_outputs(routes):
+    output = one(r'^Output local Devices:\n((?s:.*?))^Input distributed Devices:', routes)
+    count = int(one(r'^- (\d+) output Devices \(s\) available$', output))
+    pattern = (r'^  - device name:(\w+)\n  - device type:(\d+)\n'
+               r'  - device id:(\d+)\n  - device role:2$')
+    devices = sorted((name, int(kind), int(identity)) for name, kind, identity in re.findall(pattern, output, re.M))
+    if not count or len(devices) != count or len({device[2] for device in devices}) != count:
+        raise ValueError('本地输出设备清单不完整或身份重复')
+    one(r'^Output distributed Devices:\n- (0) output Devices \(s\) available$', routes)
+    return devices
+
+
+def route_snapshot(routes, streams=None):
     route = one(r'^Highest priority output device: (\w+)\s*$', routes)
-    one(r'^- (1) output Devices \(s\) available$', routes.split('Input distributed Devices:')[0])
     routed = int(one(r'^ - DeviceType: ' + re.escape(route) + r'\s+AudioStreamType: MUSIC\s+VolumeValue: (\d+)\s*$', routes))
-    output = routes.split('Output local Devices:', 1)[1].split('Input distributed Devices:', 1)[0]
-    device_id = int(one(r'^  - device id:(\d+)\s*$', output))
-    device_name = one(r'^  - device name:(\S+)\s*$', output)
-    if device_name != route:
-        raise ValueError('输出设备身份不匹配')
-    return dict(route=route, deviceId=device_id, level=routed)
+    devices = local_outputs(routes)
+    selected = [device for device in devices if device[0] == route]
+    if len(selected) != 1:
+        raise ValueError('优先输出身份不唯一')
+    _, kind, identity = selected[0]
+    value = dict(route=route, deviceId=identity, level=routed)
+    if len(devices) > 1:
+        renderer = one(r'^AudioRenderer stream:\n((?s:.*?))^AudioCapturer stream:', streams or '')
+        one(r'^ - audiorenderer stream size : (1)$', renderer)
+        one(r'^ - streamUsage : (1)$', renderer)
+        if int(one(r'^ - deviceType : (\d+)$', renderer)) != kind or sum(d[1] == kind for d in devices) != 1:
+            raise ValueError('媒体渲染流不能确认唯一优先输出')
+        value['availableOutputs'] = [dict(name=name, type=kind, id=identity) for name, kind, identity in devices]
+    return value
 
 
 def snapshot(policy, routes):
     value = route_snapshot(routes)
-    if int(one(r'^ - MUSIC: (\d+)\s*$', policy)) != value['level']:
+    effective = int(one(r'^ - MUSIC: (\d+)\s*$', policy))
+    if effective != value['level'] and (effective or one(r'^ MUSIC: mute = ([01])\s+minLevel', policy) != '1'):
         raise ValueError('路由音量与流音量不一致')
     return value
 
 
-def service_snapshot(policy, routes):
-    value = route_snapshot(routes)
+def service_snapshot(policy, routes, streams=None):
+    value = route_snapshot(routes, streams)
 
     def section(contents, title):
         return one(r'^' + re.escape(title) + r'\n((?:[ \t][^\n]*(?:\n|$))+)', contents)
@@ -85,7 +105,8 @@ def service_snapshot(policy, routes):
     if not required_names.issubset(levels) or not required_types.issubset(numeric):
         raise ValueError('HAD-W32 流快照不完整')
     inputs = one(r'^Highest priority input device: (\w+)\s*$', routes)
-    for device in {inputs, value['route']} | {row[0] for row in devices}:
+    available = {device['name'] for device in value.get('availableOutputs', [])}
+    for device in {inputs, value['route']} | available | {row[0] for row in devices}:
         streams = [row[1] for row in devices if row[0] == device]
         if not required_routes.issubset(streams) or streams.count('UNKNOWN') < 2:
             raise ValueError('HAD-W32 设备流表不完整 ' + device)
@@ -102,6 +123,22 @@ def service_snapshot(policy, routes):
 
 def save(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+
+
+class PlaybackBlocked(Exception):
+    pass
+
+
+def require_speaker(value):
+    if value['route'] != 'SPEAKER' or value.get('availableOutputs'):
+        raise PlaybackBlocked('仅允许单一 SPEAKER 进入测量，多输出快照仅归档，禁止发键或播放')
+
+
+def require_quiet_playback(value):
+    require_speaker(value)
+    if (value['muted'] is not True or value['streamMutes'].get('1') != '1'
+            or value['streamLevels'].get('MUSIC') != '0'):
+        raise PlaybackBlocked('单一 SPEAKER 的 MUSIC 静音位和有效音量零未同时证实')
 
 
 def first_frame(trace, nodes, epoch_ms):
@@ -151,15 +188,29 @@ def run(args):
         (directory / (label + '-policy.txt')).write_text(policy)
         (directory / (label + '-routes.txt')).write_text(routes)
         if service_volume:
-            value = service_snapshot(policy, routes)
+            streams = None
+            if len(local_outputs(routes)) > 1:
+                streams = shell('hidumper', '-s', 'AudioPolicyService', '-a', '-s')
+                (directory / (label + '-streams.txt')).write_text(streams)
+            value = service_snapshot(policy, routes, streams)
+            if streams is not None:
+                confirm = shell('hidumper', '-s', 'AudioPolicyService', '-a', args.routes_arg)
+                (directory / (label + '-routes-confirm.txt')).write_text(confirm)
+                if value != service_snapshot(policy, confirm, streams):
+                    raise ValueError('渲染流采样前后输出或音量表发生变化')
             save(directory / (label + '.json'), value)
+            require_speaker(value)
             return value
+        if 'Output local Devices:' in routes and len(local_outputs(routes)) != 1:
+            raise PlaybackBlocked('SDK 测量拒绝多输出，请用服务快照归档')
         try:
             value = snapshot(policy, routes)
         except (ValueError, IndexError):
             policy = shell('hidumper', '-s', 'AudioPolicyService')
             (directory / (label + '-full.txt')).write_text(policy)
             value = snapshot(policy, policy)
+            if 'Output local Devices:' in routes and local_outputs(routes) != local_outputs(policy):
+                raise PlaybackBlocked('SDK 两次输出读取之间发生切换')
         native = json.loads(shell(args.reader))
         if native['level'] != value['level'] or type(native['muted']) is not bool:
             raise ValueError('SDK 回读与服务不一致')
@@ -170,6 +221,7 @@ def run(args):
             raise ValueError('服务流快照不完整或有歧义')
         value.update(streamLevels=dict(levels), streamMutes=dict(mutes), ringerMode=one(r'^\s*- ringerMode: (\d+)', policy))
         save(directory / (label + '.json'), value)
+        require_speaker(value)
         return value
 
     @contextmanager
@@ -184,6 +236,9 @@ def run(args):
             try:
                 time.sleep(1)
                 yield
+            except PlaybackBlocked:
+                proc.kill()
+                raise
             finally:
                 try:
                     if proc.wait(timeout=duration + 15):
@@ -221,25 +276,39 @@ def run(args):
     if args.action == 'check':
         if not args.volume_parent:
             raise ValueError('静音核验需要原会话日志')
-        if parent['silentState']['level'] and not parent['silentState']['muted']:
-            raise RuntimeError('MUSIC 尚未静音')
+        require_quiet_playback(parent['silentState'])
         return 0
-    baseline = session.begin('toggle')
+    session.begin('toggle')
     if args.action == 'mute':
+        try:
+            require_quiet_playback(session.record['silentState'])
+        except PlaybackBlocked:
+            session.restore()
+            raise
         return 0
     missing = []
     measurements = {}
 
     def silent(label):
-        value = state(label)
-        if (value['route'], value['deviceId']) != (baseline['route'], baseline['deviceId']) or (value['level'] and not value['muted']):
-            raise ValueError('未证实同路由媒体静音')
+        try:
+            value = state(label)
+            require_quiet_playback(value)
+            if value != session.record['silentState']:
+                raise PlaybackBlocked('播放期间输出身份或音量表变化')
+        except (ValueError, IndexError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+            raise PlaybackBlocked('播放期间无法确认静音状态') from error
 
-    def receipt(key, url, wait):
+    def receipt(key, url, wait, playing=False):
         path = args.results / (key + '.json')
         deadline = time.monotonic() + wait
+        next_check = 0
         while not path.exists() and time.monotonic() < deadline:
+            if playing and time.monotonic() >= next_check:
+                silent('playback-' + uuid.uuid4().hex)
+                next_check = time.monotonic() + 1
             time.sleep(.15)
+        if playing:
+            silent('playback-' + key)
         value = json.loads(path.read_text())
         if value['runId'] != key or value['url'] != url:
             raise ValueError('回传与本次 URL 不符')
@@ -341,7 +410,7 @@ def run(args):
                     play = ('uitest', 'uiInput', 'click', str(left + width // 2), str(top + height // 2))
                     guard['guarded_input'](lambda: shell(*play), args.device, play, target=pid,
                                            power=lambda: shell('hidumper','-s','PowerManagerService','-a','-s'))
-                    receipt(start_id, url, 16)
+                    receipt(start_id, url, 16, playing=True)
                     def family(label):
                         table = shell('ps', '-A', '-o', 'PID,PPID,UID,NAME')
                         (dest / (label + '.txt')).write_text(table)
@@ -365,13 +434,16 @@ def run(args):
                         return counts, sum(map(int, cpu.split()[1:9]))
                     cpu = {}
                     def sample_cpu(label):
+                        silent(bundle + '-' + label)
                         try:
                             return counters(label)
                         except (ValueError, IndexError, OSError, RuntimeError, subprocess.SubprocessError) as error:
                             cpu['error'] = label + ': ' + str(error)
                             return None
                     before = sample_cpu('cpu-start')
-                    time.sleep(4)
+                    for sample in range(4):
+                        time.sleep(1)
+                        silent(bundle + '-playing-' + str(sample))
                     after = sample_cpu('cpu-end')
                     audio_end = int(shell('date', '+%s%3N'))
                     last_dump = codec_dump('codec-after')
@@ -393,16 +465,17 @@ def run(args):
                     result = {}
                     seek = {}
                     try:
-                        seek = receipt(seek_id, url, 20)
+                        seek = receipt(seek_id, url, 20, playing=True)
                         save(dest / 'seek.json', seek)
                         if abs(seek['landed'] - 16) > .5 or seek['steadyEnd'] < 5:
                             raise ValueError('播放进度或 seek 落点不匹配')
                         home = ('uitest', 'uiInput', 'keyEvent', '1')
                         guard['guarded_input'](lambda: shell(*home), args.device, home)
                         time.sleep(2)
+                        silent(bundle + '-background')
                         (dest / 'background-windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
                         shell('aa', 'start', '-b', bundle, '-a', ability)
-                        result = receipt(run_id, url, 24)
+                        result = receipt(run_id, url, 24, playing=True)
                         if result.get('error'):
                             raise ValueError(result['error'])
                         states = [item['state'] for item in result['visibility']]
@@ -486,7 +559,10 @@ def run(args):
                 if result.get('source') != args.source or result.get('end', 0) <= result.get('start', 0) or not result.get('width') or result.get('muted') or result.get('volume', 0) <= 0:
                     missing.append(bundle + ': 视频或有声音轨的播放条件未满足')
             finally:
-                shell('aa', 'force-stop', bundle)
+                try:
+                    shell('aa', 'force-stop', bundle)
+                finally:
+                    silent(bundle + '-after-stop')
     finally:
         session.restore()
     save(directory / 'summary.json', dict(complete=not missing, missing=missing, measurements=measurements))

@@ -124,8 +124,8 @@ def main():
                     rows.append(dict(**case, status=status, directory=folder.name, missing=report['missing'],
                                      measurements=report.get('measurements', {})))
                     write_record(out / 'results-summary.json', rows)
-                    if not journal.exists():
-                        raise RuntimeError('音频预检失败，见本轮日志')
+                    if not journal.exists() or (status and not summary.exists()):
+                        raise RuntimeError('音频采集被中止，停止后续播放，见本轮日志')
             finally:
                 http.shutdown()
                 device('fport','rm',address,address)
