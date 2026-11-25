@@ -28,6 +28,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
     parser.add_argument('--ocr', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
+    parser.add_argument('--browser', choices=('ladybird', 'system'), help='仅采集指定浏览器的独立样本')
     parser.add_argument('--first-pair', type=int, default=1, choices=range(1, 11), help='从指定轮次补采，保留原有交替顺序')
     parser.add_argument('--scroll', action='store_true', help='在回传与内存采样后，滚动同一份长页面并记录应用绘制表面')
     parser.add_argument('--painting', choices=('cpu','immediate','gpu','shared'), help='仅本次启动覆盖窗口提交或页面绘制；从应用报告核实生效值')
@@ -90,7 +91,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
             mirror_port = target_port
         for pair in range(args.first_pair - 1, args.first_pair - 1 + args.pairs):
             order = list(browsers) if pair % 2 == 0 else list(reversed(browsers))
-            for browser in order:
+            for browser in ([args.browser] if args.browser else order):
                 bundle, ability = browsers[browser]
                 rid = uuid.uuid4().hex
                 mirror_result = args.results / f'{args.mirror}-{pair+1}-{browser}.json'

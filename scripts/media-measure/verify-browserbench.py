@@ -114,10 +114,12 @@ class Fixture:
             raise AssertionError(words)
         return ''
 
-    def exercise(self, output, pairs):
+    def exercise(self, output, pairs, browser=None):
         self.real_run = subprocess.run
         with patch('subprocess.run', self.transport), patch('time.sleep', lambda _: None):
             run = ['run','--device','host-fixture','--output',str(output),'--pairs',str(pairs)]
+            if browser:
+                run.extend(['--browser', browser])
             if self.fault == 'interrupt':
                 try:
                     main(run)
@@ -140,7 +142,12 @@ class Fixture:
             assert main(['restore','--output',str(output)]) == 0
         assert self.keys == [22,22] and not self.muted and self.active is None and self.address is None and self.reader is None
         assert json.loads((output/'recovery.json').read_text())['finished']
-        if pairs >= 5:
+        if browser:
+            for suite in entry['TREES']:
+                rows = json.loads((output/suite/'summary.json').read_text())
+                assert [(row['browser'], row['pair']) for row in rows] == [(browser, index + 1) for index in range(pairs)]
+                assert not (output/suite/'paired.json').exists()
+        elif pairs >= 5:
             for suite in entry['TREES']:
                 assert json.loads((output/suite/'paired.json').read_text())['pairs'] == pairs
 
@@ -152,4 +159,5 @@ if __name__ == '__main__':
     with TemporaryDirectory() as workspace:
         for fault in (None, 'invalid', 'interrupt', 'restore'):
             Fixture(args.evidence, fault).exercise(Path(workspace) / str(fault), 5 if fault is None else 1)
+        Fixture(args.evidence).exercise(Path(workspace) / 'system-only', 5, 'system')
     print('双套件五对、错误回传、中断清理、断线重试与重复恢复均通过。')

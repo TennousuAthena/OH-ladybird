@@ -35,10 +35,10 @@ def preflight(source, suites):
         raise ValueError('基准资源有未提交的更改')
 
 
-def validate(directory, results, suite, pairs):
+def validate(directory, results, suite, pairs, browser_filter=None):
     rows = json.loads((directory / 'summary.json').read_text())
     expected = [(pair, browser) for pair in range(1, pairs + 1) for browser in
-                (('ladybird','system') if pair % 2 else ('system','ladybird'))]
+                (('ladybird','system') if pair % 2 else ('system','ladybird')) if browser_filter in (None, browser)]
     if [(row['pair'], row['browser']) for row in rows] != expected or len({r['runId'] for r in rows}) != len(rows):
         raise ValueError('配对顺序、数量或样本标识不匹配')
     for row in rows:
@@ -56,7 +56,7 @@ def validate(directory, results, suite, pairs):
                 raise ValueError('缺少 JetStream 子项成绩')
         elif not isinstance(details, list) or len(details) != 3 or not all(isinstance(s, str) and s.strip() for s in details):
             raise ValueError('缺少 MotionMark 分项表')
-    if pairs >= 5:
+    if pairs >= 5 and browser_filter is None:
         summarize = runpy.run_path(str(HERE.parent / 'summarize-paired-benchmark.py'))['summarize']
         write_record(directory / 'paired.json', summarize(rows))
     return len(rows)
@@ -139,7 +139,8 @@ def collect(args, out):
     suites = (args.suite,) if args.suite else tuple(TREES)
     source = args.source.resolve()
     preflight(source, suites)
-    write_record(out / 'plan.json', dict(device=args.device, pairs=args.pairs, source=str(source), trees={suite:TREES[suite] for suite in suites}))
+    write_record(out / 'plan.json', dict(device=args.device, browsers=[args.browser] if args.browser else ['ladybird', 'system'],
+                                        rounds=args.pairs, pairs=0 if args.browser else args.pairs, source=str(source), trees={suite:TREES[suite] for suite in suites}))
     pages = out / 'pages'
     pages.mkdir()
     shutil.copyfile(ROOT / 'probes/browser/benchmark-launcher.html', pages / 'benchmark-launcher.html')
@@ -179,11 +180,12 @@ def collect(args, out):
                     target = out / suite
                     try:
                         status = paired(['--device',args.device,'--port',port,'--results',str(results),'--ocr',str(ocr),'--output-dir',str(target),
-                                         '--pairs',str(args.pairs),'--suite',suite,'--pages',str(pages),'--benchmark-source',str(source),'--hdc',session.record['hdc']],
+                                         '--pairs',str(args.pairs),'--suite',suite,'--pages',str(pages),'--benchmark-source',str(source),'--hdc',session.record['hdc'],
+                                         *(['--browser', args.browser] if args.browser else [])],
                                         before_start=session.before, after_result=session.after, manage_port=False)
                         if status:
                             raise RuntimeError('采集器未取得完整成绩，见该套件目录')
-                        report[suite] = dict(samples=validate(target, results, suite, args.pairs), complete=True)
+                        report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)
                     except Exception as error:
                         report[suite] = dict(complete=False, error=str(error))
                         session.stop()
@@ -208,6 +210,7 @@ def main(argv=None):
     run.add_argument('--ocr', type=Path, default=ROOT/'build/read-device-screenshot')
     run.add_argument('--suite', choices=TREES)
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
+    run.add_argument('--browser', choices=('ladybird', 'system'), help='每轮只测指定浏览器，结果作为独立样本')
     run.add_argument('--volume-method', choices=('levels','toggle'), default='toggle')
     run.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
     run.add_argument('--policy-arg', default='-v')
