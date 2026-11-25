@@ -93,16 +93,25 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
                     trip = False
                     def transport(argv, **kwargs):
                         assert argv[:4] == ['fixture-hdc','-t','host','shell']
-                        raw = files[argv[-1]].read_bytes()
-                        if trip and argv[-1] == renderer.ROUTES:
-                            raw = (music/'policy-routes.txt').read_bytes()
+                        if argv[-1] == renderer.TIMED_RENDERERS:
+                            sample = archived/'resume40/ordered-preflight/before/sample.bin'
+                            _, playback, policy, status, cmdline, _ = sample.read_bytes().split(renderer.MARKER)
+                            if trip:
+                                playback = playback.replace(b'STOPPED/PAUSED',b'RUNNING')
+                            def stamp():
+                                seconds, nanos = divmod(time.time_ns(), 1_000_000_000)
+                                return f'{seconds}.{nanos:09d}'.encode()
+                            raw = renderer.MARKER.join([stamp(),playback,policy,status,cmdline,stamp()])
+                        else:
+                            raw = files[argv[-1]].read_bytes()
                         return SimpleNamespace(stdout=raw)
                     try:
                         with ExitStack() as arm:
                             running = None
                             if audited:
                                 arm.enter_context(patch.object(renderer.subprocess,'run',side_effect=transport))
-                                monitor = arm.enter_context(renderer.renderer_guard(device='host',hdc='fixture-hdc',directory=dest/'renderer-guard'))
+                                monitor = arm.enter_context(renderer.renderer_guard(device='host',hdc='fixture-hdc',directory=dest/'renderer-guard',
+                                    mode='audited-zero-hit',workload=suite,audit=root/'source-audit.json'))
                                 def checkpoint():
                                     global trip
                                     if reject_input and (pages/rid/'start-state.json').is_file():
@@ -120,6 +129,8 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
                     assert json.loads((pages/rid/'start-state.json').read_text())['ready'] is (audited or not reject_input)
                     assert (args.results/(rid+'.json')).exists() is (not reject_input)
                     if not reject_input:
+                        if audited:
+                            final['verify_speedometer_guard'](dest/'renderer-guard',root/'source-audit.json','host')
                         write(dest/'summary.json',[row])
                         assert final['quiet']['validate'](dest,args.results,suite,1,browser)==1
                     print(browser, 'rejected and returned' if reject_input else 'full suite and returned', flush=True)

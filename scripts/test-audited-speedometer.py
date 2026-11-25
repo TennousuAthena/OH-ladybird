@@ -17,6 +17,29 @@ from project_handback import handback
 
 
 class Gates(unittest.TestCase):
+    def test_zero_hit_replay(self):
+        verify = runpy.run_path(str(HERE/'final-performance.py'))['verify_speedometer_guard']
+        source = HERE.parent/'build/acceptance-24-holder/resume40/ordered-preflight'
+        with tempfile.TemporaryDirectory() as temp:
+            guard = Path(temp)/'guard'
+            shutil.copytree(source, guard)
+            summary = json.loads((guard/'summary.json').read_text())
+            device = summary['device']
+            routes = guard/'after/routes.txt'
+            routes.write_bytes(routes.read_bytes().replace(b'Highest priority output device: SPEAKER',b'Highest priority output device: BLUETOOTH_A2DP'))
+            full = guard/'after/full-receipt.json'
+            full.write_text(json.dumps(dict(json.loads(full.read_bytes()),priorityOutput='BLUETOOTH_A2DP')))
+            summary['routes.txt'] = False
+            (guard/'summary.json').write_text(json.dumps(summary))
+            audit = guard/'source-audit.json'
+            self.assertEqual(verify(guard,audit,device),dict(host=890513417,device=803683282))
+            phase = guard/'during-00003/receipt.json'
+            sample = json.loads(phase.read_text())
+            sample['hostEndNs'] += 1_000_000_000
+            phase.write_text(json.dumps(sample))
+            with self.assertRaisesRegex(ValueError,'超限'):
+                verify(guard,audit,device)
+
     def test_hit(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

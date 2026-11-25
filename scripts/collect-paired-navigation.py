@@ -305,7 +305,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                             finally:
                                 after_result(bundle, directory)
                         if audio_guard:
-                            row['audioProtocol'] = 'audited-no-audio-v1'
+                            row['audioProtocol'] = 'audited-zero-hit-v2'
                     except BaseException as error:
                         row.update(valid=False, completed=False, error=str(error) or type(error).__name__)
                         finish_row(aborted=True)

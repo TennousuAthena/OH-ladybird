@@ -220,9 +220,13 @@ def derive(archive, arm):
         batch = archive/'audio-batches'/begin['audioBatch']
         receipt = read(batch/'six-windows.json')
         require(len(receipt['windows']) == 6 and receipt['focus'] in receipt['windows'], '缺少六窗归还凭证')
-        require(row.get('projectReturned') is True and row.get('audioProtocol') == 'audited-no-audio-v1'
+        protocol = begin.get('audioProtocol', 'audited-no-audio-v1')
+        require(case == 'Speedometer3.1' and protocol in ('audited-no-audio-v1','audited-zero-hit-v2')
+                and row.get('projectReturned') is True and row.get('audioProtocol') == protocol
                 and digest(batch/'source-audit.json') == begin['sourceAuditSha256'], '资源审计或停载回执不符')
-        require(audio_evidence(source, row) == end['audioEvidence'], '本轮音频守卫或暂存资源回执有变化')
+        if protocol == 'audited-zero-hit-v2':
+            verify_speedometer_guard(batch/'admission', batch/'source-audit.json', begin['device'])
+        require(audio_evidence(source, row, batch/'source-audit.json', begin['device']) == end['audioEvidence'], '本轮音频守卫或暂存资源回执有变化')
         conditions['audioProtocol'] = row['audioProtocol']
     entry = dict(**base, source=str(source.relative_to(archive)), sourceSha256=end['sourceSha256'], runId=rid, conditions=conditions,
                  capture=str(arm.relative_to(archive)))
@@ -253,18 +257,77 @@ def publish(root, comparator, case, entry):
             write_record(path, rows+[entry])
 
 
-def audio_evidence(source, row):
+def verify_speedometer_guard(guard, audit, device):
+    from renderer_guard import EXPRESSIONS, MARKER, epoch_ns, fast_renderer, identity, pinned_music, proc_identity, renderer, volume_tables
+    from audited_speedometer import TREE
+    audited = read(audit)
+    summary = read(guard/'summary.json')
+    require(audited.get('tree') == TREE and audited.get('hits') == [] and audited.get('files')
+            and sorted(audited['expressions']) == sorted(EXPRESSIONS)
+            and summary.get('ok') is True and summary.get('device') == device and summary.get('mode') == 'audited-zero-hit'
+            and summary.get('workload') == 'Speedometer3.1' and summary['auditSha256'] == digest(audit) == digest(guard/'source-audit.json'),
+            'Speedometer 审计或守卫身份不符')
+    middle = sorted(guard.glob('during-*'))
+    require(len(middle) >= 2 and all(path.name == f'during-{index:05d}' for index,path in enumerate(middle,1)), '轮内渲染采样不连续')
+    previous = {}
+    maximum = dict(host=0, device=0)
+    for phase in [guard/'before', *middle, guard/'after']:
+        sample = read(phase/'receipt.json')
+        require(sample['ok'] is True and sample['phase'] == phase.name, '渲染采样回执无效')
+        first, playback, policy, status, cmdline, last = (phase/'sample.bin').read_bytes().split(MARKER)
+        require((epoch_ns(first),epoch_ns(last)) == (sample['deviceStartNs'], sample['deviceEndNs']), '设备原始时间戳不符')
+        count, music = fast_renderer(playback.decode(), policy.decode())
+        require((count,music) == (sample['playbackCount'],sample['renderer']), '原始流与采样清单不符')
+        if music:
+            proc_identity(str(music['pid']),str(music['uid']),status.decode(),cmdline)
+        for clock in maximum:
+            start, end = sample[clock+'StartNs'], sample[clock+'EndNs']
+            prior_start, prior_end = previous.get(clock,(start,start))
+            interval = end-prior_start
+            require(prior_end <= start < end and interval == sample[clock+'IntervalNs'] and 0 < interval <= 1_000_000_000, '渲染采样超限或时间戳不符')
+            maximum[clock] = max(maximum[clock],interval)
+            previous[clock] = start,end
+    require(max(maximum.values()) == summary['maxIntervalNs'] and
+            read(middle[0]/'receipt.json')['hostEndNs'] <= summary['bodyStartNs'] < summary['bodyEndNs'] <= previous['host'][0], '守卫最大间隔或覆盖范围不符')
+    baseline = None
+    for name in ('before','after'):
+        phase = guard/name
+        full = read(phase/'full-receipt.json')
+        routes = (phase/'routes.txt').read_text()
+        volume_tables((phase/'volume.txt').read_text(),routes)
+        require([line.split(':',1)[1].strip() for line in routes.splitlines() if line.startswith('Highest priority output device:')] == [full['priorityOutput']], '路由归档值与原件不符')
+        music = renderer((phase/'AudioDistributed-full.txt').read_text(),(phase/'full-policy-streams.txt').read_text())
+        require(full['ok'] is True and full['renderer'] == music, '前后全量流核验不符')
+        if music:
+            pinned_music(music)
+            identity(music,(phase/'processes.txt').read_text(),(phase/'full-status.txt').read_text(),(phase/'full-cmdline.bin').read_bytes())
+        if name == 'before':
+            baseline = music
+        else:
+            require(music is None or baseline is None or baseline == music, '暂停流前后状态或位置不同')
+    for name in ('routes.txt','volume.txt'):
+        equal = (guard/'before'/name).read_bytes() == (guard/'after'/name).read_bytes()
+        require(summary[name] is equal, '原表与变化记录不符')
+    return maximum
+
+
+def audio_evidence(source, row, audit, device):
     directory = source.parent/(str(row['pair'])+'-'+row['browser'])
     guard = directory/'renderer-guard'
     summary = read(guard/'summary.json')
-    require(all(summary.get(key) is True for key in ('ok','routes.txt','volume.txt')), '守卫未确认前中后回执及原表')
-    for phase in ('before','during-00001','after'):
-        require(read(guard/phase/'receipt.json').get('ok') is True, '渲染流阶段缺少成功回执 '+phase)
+    details = {}
+    if row.get('audioProtocol') == 'audited-zero-hit-v2':
+        details['maxIntervalsNs'] = verify_speedometer_guard(guard, audit, device)
+        require(read(directory/'staged-audit.json')['hits'] == [], '本轮启动资源有音频命中')
+    else:
+        require(all(summary.get(key) is True for key in ('ok','routes.txt','volume.txt')), '守卫未确认前中后回执及原表')
+        for phase in ('before','during-00001','after'):
+            require(read(guard/phase/'receipt.json').get('ok') is True, '渲染流阶段缺少成功回执 '+phase)
     manifest = hashlib.sha256()
     for path in sorted(guard.rglob('*')):
         if path.is_file():
             manifest.update(str(path.relative_to(guard)).encode()+b'\0'+digest(path).encode()+b'\n')
-    return dict(stagedSha256=digest(directory/'staged-audit.json'), rendererFilesSha256=manifest.hexdigest())
+    return dict(stagedSha256=digest(directory/'staged-audit.json'), rendererFilesSha256=manifest.hexdigest(), **details)
 
 
 def replay(root):
@@ -374,7 +437,7 @@ def acquire(args, root):
                         begin = dict(device=args.device, case=case, against=comparator, side=side, pair=pair, inputGuardProtocol=22,
                                      workloadSha256=workloads[case], attemptId=uuid.uuid4().hex, startNs=time.time_ns())
                         if getattr(args, 'audited_no_audio', False):
-                            begin.update(audioBatch=args.audio_batch.name, sourceAuditSha256=digest(args.audio_batch/'source-audit.json'))
+                            begin.update(audioBatch=args.audio_batch.name, audioProtocol='audited-zero-hit-v2', sourceAuditSha256=digest(args.audio_batch/'source-audit.json'))
                         write_record(arm/'begin.json', begin)
                         try:
                             bundle = stats['SYSTEM'] if side == 'system' else stats['LADY']
@@ -395,7 +458,7 @@ def acquire(args, root):
                                 end['readySha256'] = benchmark_ready(arm, case, source)
                             if begin.get('audioBatch'):
                                 row, = read(source)
-                                end['audioEvidence'] = audio_evidence(source, row)
+                                end['audioEvidence'] = audio_evidence(source, row, args.audio_batch/'source-audit.json', args.device)
                             write_record(arm/'end.json', end)
                             if begin.get('audioBatch'):
                                 continue
@@ -442,6 +505,11 @@ def guarded_acquire(args, root):
                                      power=lambda: shell('hidumper','-s','PowerManagerService','-a','-s'))
 
     try:
+        audit = args.audio_batch/'source-audit.json'
+        admission = args.audio_batch/'admission'
+        with renderer_guard(args.device, control.record['hdc'], admission, mode='audited-zero-hit', workload='Speedometer3.1', audit=audit) as guard:
+            guard.checkpoint()
+        verify_speedometer_guard(admission, audit, args.device)
         acquire(args, root)
     finally:
         restored = handback(project, args.audio_batch, shell, guarded_click)

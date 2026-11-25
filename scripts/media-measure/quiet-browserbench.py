@@ -136,7 +136,8 @@ class Session:
             raise
 
     def before(self, bundle, directory):
-        self.volume('check', directory / 'mute-before')
+        if not self.record.get('noAudio'):
+            self.volume('check', directory / 'mute-before')
         self.update(active=bundle)
 
     def stop(self):
@@ -155,7 +156,8 @@ class Session:
 
     def after(self, bundle, directory):
         try:
-            self.volume('check', directory / 'mute-after')
+            if not self.record.get('noAudio'):
+                self.volume('check', directory / 'mute-after')
         finally:
             self.stop()
 
@@ -275,7 +277,8 @@ def collect_no_audio(args, out, frozen):
 
     @contextmanager
     def arm(directory):
-        with renderer_guard(device=args.device, hdc=hdc, directory=directory/'renderer-guard') as guard:
+        with renderer_guard(device=args.device, hdc=hdc, directory=directory/'renderer-guard',
+                            mode='audited-zero-hit', workload=args.suite, audit=frozen.parent/'source-audit.json') as guard:
             guard.checkpoint()
             yield GuardedResources(frozen, guard.checkpoint)
             guard.checkpoint()
@@ -284,13 +287,13 @@ def collect_no_audio(args, out, frozen):
         collect(args, out, arm, frozen)
         target = out/args.suite
         rows = json.loads((target/'summary.json').read_bytes())
-        if not rows or any(row.get('audioProtocol') != 'audited-no-audio-v1' or row.get('projectReturned') is not True for row in rows):
+        if not rows or any(row.get('audioProtocol') != 'audited-zero-hit-v2' or row.get('projectReturned') is not True for row in rows):
             raise RuntimeError('缺少逐臂守卫或项目工作负载退出凭证')
         count = validate(target, out/'results', args.suite, args.pairs, args.browser)
     except BaseException as error:
         write_record(out/'summary.json', {args.suite:dict(complete=False, error=str(error) or type(error).__name__)})
         raise
-    write_record(out/'summary.json', {args.suite:dict(complete=True, samples=count, audioProtocol='audited-no-audio-v1')})
+    write_record(out/'summary.json', {args.suite:dict(complete=True, samples=count, audioProtocol='audited-zero-hit-v2')})
     return 0
 
 
