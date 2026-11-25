@@ -128,6 +128,10 @@ def replay(out):
     require(set(session['original']) == {EXPERIMENT, PERF}, '设置备份不完整')
     for name, original in session['original'].items():
         if original is None:
+            if name == EXPERIMENT:
+                for phase in ('before', 'installed', 'restored'):
+                    require(missing_file((out/(phase+'-experimental-absent.txt')).read_text(), name), '缺少实验设置不存在的回执')
+                continue
             report = read(out/'restored/report.json')
             require(name == PERF and report.get('performanceOptionsFilePresent') is False and report.get('performanceOptionsTestResetPerformed') is True,
                     '缺少恢复不存在的证明')
@@ -148,6 +152,10 @@ def replay(out):
 
 def consent_visible(report):
     return any(w.get('title') == '开启 JavaScript 即时编译？' for w in report.get('windows', []))
+
+
+def missing_file(reply, name):
+    return 'error opening file: no such file or directory' in reply.lower() and reply.strip().endswith('/'+name)
 
 
 class Device:
@@ -178,6 +186,16 @@ class Device:
             time.sleep(.25)
         raise RuntimeError('浏览器没有停止')
 
+    def read_experiment(self, destination, phase):
+        try:
+            self.recv(EXPERIMENT, destination)
+        except ValueError as error:
+            if not missing_file(str(error), EXPERIMENT):
+                raise
+            (self.out/(phase+'-experimental-absent.txt')).write_text(str(error))
+            return False
+        return True
+
     def launch(self, run, *options):
         self.stop()
         self.shell('aa', 'start', '-a', 'QAbility', '-b', BUNDLE, '-m', 'entry', '--ps', 'io.qt.appArgsJson',
@@ -206,7 +224,10 @@ class Device:
         restored.mkdir(exist_ok=True)
         for name in (PERF, EXPERIMENT):
             value = data['original'][name]
-            require((name == PERF and value is None) or digest(before/name) == value, '原始备份缺失或损坏')
+            if value is None and name == EXPERIMENT:
+                require(missing_file((self.out/'before-experimental-absent.txt').read_text(), name), '原始缺失回执无效')
+            else:
+                require(value is None or digest(before/name) == value, '原始备份缺失或损坏')
         run = uuid.uuid4().hex
         self.launch(run)
         self.wait(run, lambda r: r.get('qtEventLoopObserved') is True)
@@ -224,6 +245,8 @@ class Device:
         report = self.wait(run, lambda r: r.get('qtEventLoopObserved') is True and r.get('performanceOptionsFilePresent') is present)
         write(restored/'report.json', report)
         for name, value in data['original'].items():
+            if name == EXPERIMENT and value is None:
+                require(not self.read_experiment(restored/name, 'restored'), '实验设置原先不存在，恢复后出现')
             if value is not None:
                 self.recv(name, restored/name)
                 require((restored/name).read_bytes() == (before/name).read_bytes(), name + ' 恢复校验失败')
@@ -387,11 +410,15 @@ def run(args):
         initial = device.wait(token, lambda r: type(r.get('performanceOptionsFilePresent')) is bool)
         before = out/'before'
         before.mkdir()
-        original = {PERF: None}
+        original = {PERF: None, EXPERIMENT: None}
         for name in (EXPERIMENT, PERF):
             if name == PERF and not initial['performanceOptionsFilePresent']:
                 continue
-            device.recv(name, before/name)
+            if name == EXPERIMENT:
+                if not device.read_experiment(before/name, 'before'):
+                    continue
+            else:
+                device.recv(name, before/name)
             original[name] = digest(before/name)
         menu_run = uuid.uuid4().hex
         automatic = bool(getattr(args, 'ui_ocr', None))
@@ -408,6 +435,8 @@ def run(args):
         stack.callback(device.restore)
         require(menu.get('performanceOptionsFilePresent') is (original[PERF] is not None), '覆盖安装后性能设置文件存在性改变')
         for name, value in original.items():
+            if name == EXPERIMENT and value is None:
+                require(not device.read_experiment(out/('installed-' + name), 'installed'), '覆盖安装生成了原先不存在的实验设置')
             if value is not None:
                 device.recv(name, out/('installed-' + name))
                 require(digest(out/('installed-' + name)) == value, '覆盖安装后原设置改变：' + name)
