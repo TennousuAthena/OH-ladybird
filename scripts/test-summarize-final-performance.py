@@ -3,6 +3,7 @@ import json
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -142,6 +143,27 @@ class PerformanceTest(unittest.TestCase):
         self.assertEqual(values('video-av1-on', video)['droppedPercent'], 0)
         with self.assertRaises(ValueError):
             values('video-h264-on', video)
+
+    def test_warm_mirror_viewports_by_side(self):
+        rows = self.fixtures('system')
+        sizes = {'final': [1193, 776], 'system': [1201, 769]}
+        for row in rows:
+            row['conditions'].update(mirrorProtocol='warm-project-v1', viewport=sizes[row['side']],
+                                     screenRect=[0 if row['side']=='final' else 675, 75, 2280, 1710])
+        summarize = api['summarize']
+        with patch.dict(summarize.__globals__, sample=lambda *args: dict(loadMs=1)):
+            result = summarize(self.root, 'mirror-go', 'system', rows, FINAL)
+            self.assertEqual(result['validPairs'], 5)
+            self.assertEqual(result['cssViewportBySide'], sizes)
+            for row in rows[-2:]:
+                for key, value, reason in [('viewport', [1193, 769], row['side']+' CSS 视口跨轮漂移'),
+                                           ('screenRect', [0, 75, 2200, 1710], '配对条件漂移'),
+                                           ('brightness', 3, '配对条件漂移')]:
+                    with self.subTest(side=row['side'], key=key), patch.dict(row['conditions'], {key: value}):
+                        result = summarize(self.root, 'mirror-go', 'system', rows, FINAL)
+                        self.assertEqual(result['validPairs'], 4)
+                        self.assertIn(reason, result['rejected'][0]['reason'])
+                        self.assertEqual(result['cssViewportBySide'], sizes)
 
     def test_rejections(self):
         rows = self.fixtures('system')

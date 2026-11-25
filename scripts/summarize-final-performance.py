@@ -209,6 +209,7 @@ def summarize(root, case, comparator, entries, final_sha):
     accepted, rejected = [], []
     previous_first = None
     conditions = None
+    viewports_by_side = {}
     version = None
     for pair, arms in pairs.items():
         try:
@@ -220,9 +221,17 @@ def summarize(root, case, comparator, entries, final_sha):
                     require(read(root/arm['capture']/'begin.json')['against'] == comparator, '采集对照方不符')
                 readings[arm['side']] = sample(root, case, arm, final_sha)
             paired = [dict(arm['conditions']) for arm in arms]
-            for observed in paired:
+            pair_viewports = {}
+            for arm, observed in zip(arms, paired):
                 if observed.get('mirrorProtocol') == 'warm-project-v1':
                     observed['screenRect'] = observed['screenRect'][2:]
+                    side = arm['side']
+                    viewport = observed.pop('viewport')
+                    require(isinstance(viewport, list) and len(viewport) == 2 and
+                            all(type(size) is int and size > 0 for size in viewport), f'{side} CSS 视口尺寸无效')
+                    require(side not in viewports_by_side or viewport == viewports_by_side[side],
+                            f'{side} CSS 视口跨轮漂移：{viewports_by_side.get(side)} → {viewport}')
+                    pair_viewports[side] = viewport
             require(paired[0] == paired[1] and conditions in (None, paired[0]), '配对条件漂移')
             require(arms[0]['side'] != previous_first, '有效对未交替先后')
             if comparator == 'system':
@@ -231,11 +240,14 @@ def summarize(root, case, comparator, entries, final_sha):
                 version = current
             previous_first = arms[0]['side']
             conditions = paired[0]
+            viewports_by_side.update(pair_viewports)
             accepted.append(dict(pair=pair, runs=arms, values=readings))
         except INVALID as error:
             rejected.append(dict(pair=pair, runs=arms, reason=str(error)))
     output = dict(validPairs=len(accepted), rejectedPairs=len(rejected), rejectedByReason=Counter(r['reason'] for r in rejected),
                   accepted=accepted, rejected=rejected)
+    if viewports_by_side:
+        output['cssViewportBySide'] = viewports_by_side
     if len(accepted) < 5:
         return dict(**output, complete=False, reason='有效对不足五对')
     metrics = {}
