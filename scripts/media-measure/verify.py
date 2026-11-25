@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
-from measure import first_frame, run, snapshot
+from measure import PlaybackBlocked, first_frame, run, snapshot
+from replay_audio_fixture import muted_music_policy
 from volume import VolumeSession
 from decoder import output_instances, read_decoder_log, service_instances
 
@@ -17,12 +18,12 @@ policy = (root / 'audio-before-readonly.txt').read_text()
 routes = (root / 'audio-routes-readonly.txt').read_text()
 original = snapshot(policy, routes)
 assert original == dict(route='SPEAKER', deviceId=1, level=11)
-muted_policy = policy.replace(' - MUSIC: 11\n', ' - MUSIC: 0\n')
-muted_routes = routes.replace('SPEAKER\tAudioStreamType: MUSIC\tVolumeValue: 11', 'SPEAKER\tAudioStreamType: MUSIC\tVolumeValue: 0')
-assert snapshot(muted_policy, muted_routes)['level'] == 0
-for invalid in [routes, muted_routes.replace('Highest priority output device: SPEAKER', 'Highest priority output device: MIC')]:
+muted_policy = muted_music_policy(policy)
+assert snapshot(muted_policy, routes) == original
+for invalid in [routes.replace('SPEAKER\tAudioStreamType: MUSIC\tVolumeValue: 11', 'SPEAKER\tAudioStreamType: MUSIC\tVolumeValue: 8'),
+                routes.replace('Highest priority output device: SPEAKER', 'Highest priority output device: MIC')]:
     try:
-        snapshot(muted_policy, invalid)
+        snapshot(policy, invalid)
     except ValueError:
         continue
     raise AssertionError('错误快照被接受')
@@ -37,11 +38,12 @@ except ValueError:
     pass
 else:
     raise AssertionError('错误起点被接受')
-with TemporaryDirectory() as temporary:
+def verify_playback(policy_after_key, permitted, temporary):
     output = Path(temporary) / 'run'
     args = SimpleNamespace(output=output, hdc='offline', device='fixture', reader='/reader', action='measure', browser='both', hardware='on', volume_method='toggle',
                            policy_arg='volume', routes_arg='routes', page='http://localhost/page', source='clip')
     changes = []
+    force_stops = []
 
     def transport(argv, **kwargs):
         if argv[-1] == 'uitest uiInput keyEvent 22':
@@ -49,22 +51,35 @@ with TemporaryDirectory() as temporary:
             return subprocess.CompletedProcess(argv, 0, '', '')
         muted = len(changes) == 1
         answers = {'param get const.product.model': 'HAD-W32',
-                   'hidumper -s AudioPolicyService -a volume': muted_policy if muted else policy,
-                   'hidumper -s AudioPolicyService -a routes': muted_routes if muted else routes,
-                   '/reader': json.dumps(dict(level=0 if muted else 11, muted=muted))}
+                   'hidumper -s AudioPolicyService -a volume': policy_after_key if muted else policy,
+                   'hidumper -s AudioPolicyService -a routes': routes,
+                   '/reader': json.dumps(dict(level=11, muted=muted))}
         if argv[-1].startswith('aa force-stop '):
+            force_stops.append(argv[-1])
             raise RuntimeError('模拟采集失败')
         return subprocess.CompletedProcess(argv, 0, answers[argv[-1]], '')
 
     with patch('measure.subprocess.run', transport), patch('volume.time.sleep'):
         try:
             run(args)
+        except PlaybackBlocked as error:
+            assert not permitted and '静音位和有效音量零' in str(error)
         except RuntimeError as error:
-            assert str(error) == '模拟采集失败'
+            assert permitted and str(error) == '模拟采集失败'
         else:
             raise AssertionError('未传播采集失败')
-    assert len(changes) == 2
+    assert len(force_stops) == int(permitted) and changes == [22, 22]
+    state = json.loads((output / 'volume-session.json').read_text())['silentState']
+    assert state['muted'] and state['level'] == 11
+    assert (state['streamMutes']['1'] == '1' and state['streamLevels']['MUSIC'] == '0') == permitted
     assert json.loads((output / 'restored.json').read_text()) == json.loads((output / 'original.json').read_text())
+
+
+for after_key, permitted in ((muted_policy, True),
+                             (muted_policy.replace('1   streamMuteStatus: 1', '1   streamMuteStatus: 0'), False),
+                             (muted_policy.replace(' - MUSIC: 0\n', ' - MUSIC: 11\n'), False)):
+    with TemporaryDirectory() as temporary:
+        verify_playback(after_key, permitted, temporary)
 with TemporaryDirectory() as temporary, patch('volume.time.sleep'):
     base = dict(original, muted=False)
     current = base.copy()

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 from measure import run
+from replay_audio_fixture import muted_music_policy
 
 
 def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', decoder='h264_ohcodec', mode='on'):
@@ -27,6 +28,8 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
     source = args.source
     url = ''
     muted = False
+    policy = (evidence/'audio-before-readonly.txt').read_text()
+    muted_policy = muted_music_policy(policy)
     ticks = 0
     dumps = 0
     def post(key, data):
@@ -45,7 +48,7 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
             return subprocess.CompletedProcess(argv, 0, '', '')
         cmd = argv[-1]
         words = shlex.split(cmd)
-        static = {'param get const.product.model':'HAD-W32', 'hidumper -s AudioPolicyService -a -v':(evidence/'audio-before-readonly.txt').read_text(),
+        static = {'param get const.product.model':'HAD-W32', 'hidumper -s AudioPolicyService -a -v':muted_policy if muted else policy,
                   'hidumper -s AudioPolicyService -a -d':(evidence/'audio-routes-readonly.txt').read_text(), '/reader':json.dumps(dict(level=11, muted=muted)),
                   'pidof '+bundle:str(pid), 'hidumper -s RenderService -a RSTree':f'SURFACE_NODE[{node}], hasRenderNode: 1, Name [{root}], hasConsumer: 1',
                   'hidumper -s WindowManagerService -a -a':f'Focus window: 7\n{root} 0 {pid} 7 [ 0 0 800 600 ]',
@@ -124,7 +127,11 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
         assert observed['producing']
     if codec == 'av1' and browser == 'ladybird':
         assert observed['path'] == 'software-output' and not observed['ohcodecOutputObserved']
-    assert json.loads((folder / 'volume-session.json').read_text())['status'] == 'restored'
+    volume = json.loads((folder / 'volume-session.json').read_text())
+    silent = volume['silentState']
+    assert silent['muted'] and silent['streamMutes']['1'] == '1' and silent['streamLevels']['MUSIC'] == '0'
+    assert silent['level'] == 11 and volume['status'] == 'restored'
+    assert json.loads((folder/'restored.json').read_text()) == volume['original']
 
 
 if __name__ == '__main__':
