@@ -12,7 +12,7 @@
 | 步骤 | 持机者完成什么 | 时间依据 |
 |---|---|---|
 | 1 | 用户交回前台，核包，在同一主机台账下操作 | 预留 5–10 分钟 |
-| 2 | 接电双读，取得普通包安装身份，建立两个项目页 | 接电恢复空闲至少 5 分钟，另留 4–10 分钟安装和建窗 |
+| 2 | 接电双读，取得普通包安装身份，建立两个项目页 | 首次接电及每次重连各留至少 10 分钟无人输入，另留 4–10 分钟安装和建窗 |
 | 3 | 普通包对系统浏览器，两项各收五对 | 滚动预留 10–25 分钟，Speedometer 预留 25–45 分钟 |
 | 4 | 切 GPU、重建会话，再做专项并交还 | GPU Speedometer 预留 25–45 分钟；JetStream 两臂等待上限合计 3 小时；MotionMark 本场跳过 |
 
@@ -72,17 +72,35 @@ raw shell 'hidumper -s WindowManagerService -a -a' >"$RUN/entry/after-project-cl
 
 ## 2. 准入、安装普通包、建立本次独立窗口
 
-持机者固定亮度，自动亮度 OFF，交流供电、AWAKE、接电保持唤醒（Timeout=-1ms）。接电恢复需两次读数相隔至少 300 秒且期间无人输入。首次返回 2 属预期；检查首次原件，再等第二读。连续会话由持机者确认交回后用当前读数，换包和每臂不重复等五分钟。再断电则停止，重新接电后在新恢复目录重做双读。无法用本次项目操作解释的 Last Refresh 变化须保留并中止，不能用旧回执补齐。
+持机者固定亮度并关闭自动亮度。首次接电及每次重连都执行下方的 `admit_ac`，在新目录保留两次交流供电、AWAKE、ScreenOffTime 为 Timeout=-1ms 的读数。两读之间保持无人输入，按回执时间核实至少 600 秒且 Last Refresh 同值，同时满足接电双读至少相隔 2 分钟。一般样本作废后的 5 分钟等待仅用于该样本。连续供电时，换包及逐臂用 `current` 核对当下条件；发现断电即停，即使两次采样之间已重新接上，也须重跑 `admit_ac`。无法由本次项目操作解释的 Last Refresh 变化须保留并中止。
 
 ~~~bash
-export IDLE="$RUN/ac-admission"
 read_power() { python3 scripts/check-device-resume.py --hdc "$HDC" --device "$DEVICE" --scroll --output-dir "$IDLE" "$@"; }
-read_power                     # 首读通常返回 2，检查电源及显示原件
-# 首读符合上述条件后执行；第二读必须返回 0 且 scrollReady=true
-sleep 302 && read_power && touch "$IDLE/reconnect-passed"
+admit_ac() {
+  unset IDLE CONDITIONS
+  IDLE=$(mktemp -d "$RUN/ac-admission.XXXXXXXX") || return 1
+  export IDLE
+  local first_status=0
+  read_power || first_status=$?
+  [[ "$first_status" == 2 ]] || return 1
+  sleep 602 && read_power || return 1
+  python3 - "$IDLE" <<'PY' || return 1
+import json, sys
+from pathlib import Path
+paths = sorted(Path(sys.argv[1]).glob('[0-9]*/result.json'), key=lambda p: int(p.parent.name))
+first, second = (json.loads(p.read_bytes()) for p in paths)
+if not (second['scrollReady'] and second['previousTime'] == first['time']
+        and second['time'] - first['time'] >= 600 and first['refresh'] == second['refresh']
+        and all(r['plugged'] == 1 and r['state'] == 'AWAKE' and r['timeout'] == 'Timeout=-1ms' for r in (first, second))):
+    raise SystemExit('本次接电双读未通过；保留两次原件，停止采分')
+PY
+  touch "$IDLE/reconnect-passed"
+}
+admit_ac || exit 1
 current() {
-  test -f "$IDLE/reconnect-passed" || return 1
-  read_power --current || return 1
+  unset CONDITIONS
+  test -n "$IDLE" && test -f "$IDLE/reconnect-passed" || return 1
+  read_power --current || { unset IDLE; return 1; }
   CONDITIONS=$(python3 - "$IDLE" <<'PY'
 import json,sys
 from pathlib import Path
