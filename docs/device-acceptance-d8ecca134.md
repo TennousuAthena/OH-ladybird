@@ -19,6 +19,8 @@ HAD-W32 通过无线 HDC 连接。系统报告 OpenHarmony 7.0.0.109，软件标
 
 ## 保活和静音
 
+2026 年 11 月 25 日 13:52，设备转为电池供电，系统将熄屏超时切至原有的 15 分钟。期间停止真机测试。约 14:08 设备按电池策略熄屏，约 14:15 插电唤醒，最近熄屏时间从 23440592 更新为 70470075。14:16:53、14:21:55 两次独立回读相隔 301 秒，均为交流供电、AWAKE、ScreenOffTime=-1ms，Last Refresh 均为 70916094。按新基线恢复测试；该段断电期排除出性能采样。接电、空闲、亮度及前台的原始回读位于 `build/accept-closeout-11/plug-resume/`。14:22 的设备亮度为 20，自动亮度开启；本机 power-shell 的命令清单没有 display 子命令。
+
 设置 → 系统 → 开发者选项从顶到底的重叠界面导出保存在 build/accept-9b0af880d-device/developer-{top,1,2,3,4,5}.json。该机型显示充电温度限制、USB 调试及无线调试等选项，未找到充电时保持唤醒开关。经确认，使用设置 → 电源和电池 → 屏幕与睡眠的交流供电项执行等价流程。
 
 接通电源时闲置熄屏与睡眠原值均为永不，电池供电时分别为 15 分钟和 30 分钟。界面节点见 power/settings-before.json。无线连接时读到 pluggedType=1、AWAKE、ScreenOffTime=-1ms、Last Screen Off=23440592。原值已经满足保活需求。静置观察以 power/before.time 和 after.time 为界，比较两次 PowerManagerService 与 BatteryService 快照。验收关闭时另行回读原设置并记录前台。
