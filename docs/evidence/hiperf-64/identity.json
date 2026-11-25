@@ -1,0 +1,594 @@
+{
+  "normal/libskia.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "6717f39839efa54855345764b8be24e6babae33fa6d212fa5a61a5047e1f75ad",
+    "buildId": "",
+    "executable": [
+      [
+        1944684,
+        1948780,
+        5896340
+      ]
+    ],
+    "execSHA256": [
+      "92e8f6564582f2b94715e9b3c73c71f97b40ea5afc09929448b92e9fc86a0f00"
+    ],
+    "source": ".local/build/skia-ohos/libskia.so"
+  },
+  "normal/libCompositor.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "5812f844c066e500aa80939571da2e126c961bcb36d57842e0eb09c8cb1dd3f2",
+    "buildId": "0579ab72643bfd2f44289af773d3b8a04a03cc80",
+    "executable": [
+      [
+        1674160,
+        1678256,
+        4531536
+      ]
+    ],
+    "execSHA256": [
+      "86ff68899e9f934dca5968c469844321cb9cba1232b3958abe7cb01f4cfc828d"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Services/Compositor/libCompositor.so"
+  },
+  "normal/liblagom-ak.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "1708a2ef22ce538ab235e314d371a3c3325feb57d2e2f2be8d07c89ad085f774",
+    "buildId": "ce163c5c11b61c8d5b7515c11de07005ef522d2b",
+    "executable": [
+      [
+        538244,
+        542340,
+        745932
+      ]
+    ],
+    "execSHA256": [
+      "dab4917da01bde8c8de0918621e585e77cfb3b0cdad014a5813a33515027b270"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/ak-foundation/AK/liblagom-ak.so"
+  },
+  "normal/liblagom-web.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "aadbe3d559200473baf778dbb9fd200ba6a081a2b5967f202593d40645c947ee",
+    "buildId": "3d157f943cfad920598c4d6873e3611e23cd6f62",
+    "executable": [
+      [
+        16257792,
+        16261888,
+        56688496
+      ]
+    ],
+    "execSHA256": [
+      "9e2040b30694b35317cda83e00911c8c23e4f1b5bdab39027bfb6fb5a3e919d7"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibWeb/liblagom-web.so"
+  },
+  "normal/liblagom-gc.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "ba0e8463cdf6031bde129a578260a4b97d1b1b3119c2c543666e92c5f5a50205",
+    "buildId": "6d9a8813644fb8491e206ad07c20ffac3bfdb7eb",
+    "executable": [
+      [
+        671780,
+        675876,
+        924620
+      ]
+    ],
+    "execSHA256": [
+      "b9a0e80f0013ae1a5a91f5bc61f0d6ef0e26b71bb8ddb37f3bbd1017e6009c14"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibGC/liblagom-gc.so"
+  },
+  "normal/liblagom-gfx.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "52d35b977676dc273f964003866a10e3a139fd91fe12470f4d3051e9605e8280",
+    "buildId": "760069dc195cb3aada3aebc620b2cddaeb510b86",
+    "executable": [
+      [
+        1557480,
+        1561576,
+        4415288
+      ]
+    ],
+    "execSHA256": [
+      "e61b71c14b24b91dfa2cdc804033a7a30dbacd27d19c8ba08748ec26f51ce358"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibGfx/liblagom-gfx.so"
+  },
+  "normal/liblagom-ipc.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "55332835096cd4a7f32184caccb3aa4c9f60acbeddf464d2786c5ff9c900f159",
+    "buildId": "065d976677a02df715f1d0e71fa5792071cf66eb",
+    "executable": [
+      [
+        65164,
+        69260,
+        79764
+      ]
+    ],
+    "execSHA256": [
+      "03cc907d0d5464fbaeebdfa45e259f363ceb59f7fe49da3eefd1d6b4666c41f8"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibIPC/liblagom-ipc.so"
+  },
+  "normal/libicuuc.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "f3b7536fb95f2f5a5b93f8fd9c61ed0a41e3f2911e050c3fd1613e7083334682",
+    "buildId": "",
+    "executable": [
+      [
+        1007516,
+        1011612,
+        1012052
+      ]
+    ],
+    "execSHA256": [
+      "65f9d034c28fbe23e222ea27fd7fdc536bd92876c05e93b11a9cd239b44d27c3"
+    ],
+    "source": "HAP member"
+  },
+  "normal/liblagom-compositing.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "7425b81a71b4ab336f00955fb6a6b36f0d98b55720ffa892fd4e38f841fd944f",
+    "buildId": "db97920b01fd0b8b049fed55c2ef924965cdaf96",
+    "executable": [
+      [
+        1154212,
+        1158308,
+        3538764
+      ]
+    ],
+    "execSHA256": [
+      "5be83ce522b8d96a49c63531b097fdf3f615734836ed76489151f76f5f27e25d"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibCompositing/liblagom-compositing.so"
+  },
+  "normal/libQt6Gui.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "4b81ce60d29368d14a4886c993e87b623aab4e3d428e5568223ffb8feb364b6f",
+    "buildId": "61b2523793eb9d566ab76e74c10c2829ddfdde2a",
+    "executable": [
+      [
+        2640508,
+        2644604,
+        6499300
+      ]
+    ],
+    "execSHA256": [
+      "b49a23fb0c99fc2b017704ff4b27d062cd4f31ba092e7c8884092aa1cf25b179"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/lib/libQt6Gui.so"
+  },
+  "normal/libqohos.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "f060d924333498d1b520fdc0972eb1cf54f832f80893fa9b2ef0eb57b07a7e74",
+    "buildId": "ced2fac51f4b99419a85be38055ce4dac5ff53ee",
+    "executable": [
+      [
+        1702748,
+        1706844,
+        2141348
+      ]
+    ],
+    "execSHA256": [
+      "82d11e3c46718a119894672d6a59a504ab6d435c168fc6403c5655abc6ac2a5b"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/plugins/platforms/libqohos.so"
+  },
+  "normal/libLadybird.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "2b3dea21ded770c0144d74ddca30ed6eaf589d3ab8f406bf253cb4230eedc5fe",
+    "buildId": "341a938d927e867f10880a9d6fbc4c13c10779e0",
+    "executable": [
+      [
+        3486164,
+        3490260,
+        3110940
+      ]
+    ],
+    "execSHA256": [
+      "09ce329269a5305cf7844d6842e7bba20e14f65fe1cd69bcc410fd52188ad3d8"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/UI/Qt/libLadybird.so"
+  },
+  "normal/libQt6Core.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "7e4d8a3ed6754b5d871b53ca6b04e72d382badbae0df42e3dde1ac2c2c65dd26",
+    "buildId": "23c214f900695ad23087fae45a419a45725dced9",
+    "executable": [
+      [
+        2867708,
+        2871804,
+        4270132
+      ]
+    ],
+    "execSHA256": [
+      "b490fe68975a7473188431b03084ab39edc2fb96836f1017edba9ceb4f164f7b"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/lib/libQt6Core.so"
+  },
+  "normal/libQt6Widgets.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "48c37dedc75039be4f7f968d4941d0a0e2b2f2e189e959ee9dc69329894f0c9a",
+    "buildId": "06e53fd6e8629c5cadc4368c2b7e4c817a3615ed",
+    "executable": [
+      [
+        2990572,
+        2994668,
+        4301940
+      ]
+    ],
+    "execSHA256": [
+      "e47cd02604884459656792ac15736654874d50085d980a5ff1b327f53432f2e9"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/lib/libQt6Widgets.so"
+  },
+  "gpu/libskia.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "cec0aa2aa30ea0cf6cba94d8424951fd947f5c9fa32abebda7853b79e8c2202e",
+    "buildId": "",
+    "executable": [
+      [
+        2031476,
+        2035572,
+        6189308
+      ]
+    ],
+    "execSHA256": [
+      "0ba32213e025c597fb4725996f2a3ff824a7f77ae8e66b52297f21a23bd6c4c4"
+    ],
+    "source": ".local/build/skia-ohos-gles/libskia.so"
+  },
+  "gpu/libCompositor.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "dfa9b76c818b515efebd2fe5cb3c4ff74c31f085ff887089c695e97939dc4729",
+    "buildId": "4a4091d2e150c2bce2a68ef53e96fb89a4d17f12",
+    "executable": [
+      [
+        1698504,
+        1702600,
+        4557304
+      ]
+    ],
+    "execSHA256": [
+      "b2be4067da6f01c015eac7b76944953743d27403f1d781c44c1caec488b5a05f"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Services/Compositor/libCompositor.so"
+  },
+  "gpu/liblagom-web.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "2d519d5868c26839b728db6153ec05521695d7ca652c79a9e87d234d191b2242",
+    "buildId": "b8509821a0bcc68c6d3cc648e2f2d467e397b08d",
+    "executable": [
+      [
+        16267872,
+        16271968,
+        56687312
+      ]
+    ],
+    "execSHA256": [
+      "8bdd4dedb24270a296b8c346c8e527778a201c4f8598506bf5453ed2db1060b3"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibWeb/liblagom-web.so"
+  },
+  "gpu/liblagom-gfx.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "43a65db5ccc50520bdb6846e1fbdd00a27cedc7e3b6394d63aa20d1a08b31b93",
+    "buildId": "ae1137616c637ab680021684dbc517c361294f4b",
+    "executable": [
+      [
+        1557480,
+        1561576,
+        4415288
+      ]
+    ],
+    "execSHA256": [
+      "e61b71c14b24b91dfa2cdc804033a7a30dbacd27d19c8ba08748ec26f51ce358"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibGfx/liblagom-gfx.so"
+  },
+  "gpu/liblagom-http.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "954a3752e4523be9c9d9ef6ce4f97690e2bdbb8b02408c935c4e39a65e0d6f3e",
+    "buildId": "485e700b894d2f6ada507a42f330aeb71279acea",
+    "executable": [
+      [
+        1862432,
+        1866528,
+        256656
+      ]
+    ],
+    "execSHA256": [
+      "742ee81b13d8a16a43ee35ef134c2c59e28aae8172ac03405e1ed2936008637d"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibHTTP/liblagom-http.so"
+  },
+  "gpu/liblagom-ak.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "dd3f0c6798e31e300290ec083add5d8bf0c4498f363400773d513326eaec7798",
+    "buildId": "21a05fdb4a3182008f7afca95e6e0ca3de9db465",
+    "executable": [
+      [
+        538244,
+        542340,
+        745932
+      ]
+    ],
+    "execSHA256": [
+      "c7d88bd530553775709a4d89fc3d4afcc951d0254c4f5f177b67b6fae08991b3"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/ak-foundation/AK/liblagom-ak.so"
+  },
+  "gpu/liblagom-url.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "e7d7af74f70e6915f303a6c94fe244605df065acba27ac3672974658efa85a91",
+    "buildId": "3d2a35db27342eb9047607a512b526f291c1cea2",
+    "executable": [
+      [
+        1156980,
+        1161076,
+        1819420
+      ]
+    ],
+    "execSHA256": [
+      "5c07b86e2860a60af945d831e9c2179ead5dcbc0b51a93219a5f63bffd10e9d1"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibURL/liblagom-url.so"
+  },
+  "gpu/libc++_shared.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "965803c3fe53e02452e4c0479ad13c88f166c04207d27e3c531161a7c75a6c17",
+    "buildId": "d76fe3bc5200321143c8584161653fcd7bef5881",
+    "executable": [
+      [
+        594640,
+        598736,
+        626992
+      ]
+    ],
+    "execSHA256": [
+      "202c15cfa7a3ee3cf6f7305a67935d44d6a3de90a36575fc1b04cc5051d6f4aa"
+    ],
+    "source": "HAP member"
+  },
+  "gpu/liblagom-gc.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "6f1be556d28113b0f87888495456934a0d91b9c89ff096e92ac7abb0d3cb4482",
+    "buildId": "008467f81f4750e477da6f1702fad3c903476f0c",
+    "executable": [
+      [
+        671780,
+        675876,
+        924620
+      ]
+    ],
+    "execSHA256": [
+      "b9a0e80f0013ae1a5a91f5bc61f0d6ef0e26b71bb8ddb37f3bbd1017e6009c14"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibGC/liblagom-gc.so"
+  },
+  "gpu/libQt6Widgets.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "48c37dedc75039be4f7f968d4941d0a0e2b2f2e189e959ee9dc69329894f0c9a",
+    "buildId": "06e53fd6e8629c5cadc4368c2b7e4c817a3615ed",
+    "executable": [
+      [
+        2990572,
+        2994668,
+        4301940
+      ]
+    ],
+    "execSHA256": [
+      "e47cd02604884459656792ac15736654874d50085d980a5ff1b327f53432f2e9"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/lib/libQt6Widgets.so"
+  },
+  "gpu/libQt6Gui.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "4b81ce60d29368d14a4886c993e87b623aab4e3d428e5568223ffb8feb364b6f",
+    "buildId": "61b2523793eb9d566ab76e74c10c2829ddfdde2a",
+    "executable": [
+      [
+        2640508,
+        2644604,
+        6499300
+      ]
+    ],
+    "execSHA256": [
+      "b49a23fb0c99fc2b017704ff4b27d062cd4f31ba092e7c8884092aa1cf25b179"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/lib/libQt6Gui.so"
+  },
+  "gpu/libQt6Core.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "7e4d8a3ed6754b5d871b53ca6b04e72d382badbae0df42e3dde1ac2c2c65dd26",
+    "buildId": "23c214f900695ad23087fae45a419a45725dced9",
+    "executable": [
+      [
+        2867708,
+        2871804,
+        4270132
+      ]
+    ],
+    "execSHA256": [
+      "b490fe68975a7473188431b03084ab39edc2fb96836f1017edba9ceb4f164f7b"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/lib/libQt6Core.so"
+  },
+  "gpu/liblagom-core.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "0569723ddb773dc9f1da49ba268960f820f46c4b096abf156b7ebf4ff7ed7c79",
+    "buildId": "93cdcfb440d54ea7303789e3a09bbf58edf18f42",
+    "executable": [
+      [
+        219476,
+        223572,
+        320924
+      ]
+    ],
+    "execSHA256": [
+      "35909776c8210c24d65b00bc8a6a52f8ea7bc8bb446294505c60613397923fd8"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibCore/liblagom-core.so"
+  },
+  "gpu/liblagom-webcommon.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "b0b0b03ee016f31548964d3be681bf6ecfdea275123ce0a6ab8f3b74f7a8a038",
+    "buildId": "2c63898ef197771373437c03654d4f4c7a25c78a",
+    "executable": [
+      [
+        3928836,
+        3932932,
+        3519900
+      ]
+    ],
+    "execSHA256": [
+      "16db1e19285dd0ad1126ac72417f22e0727fdb542820fbde0002c88089c1c7c1"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibWebCommon/liblagom-webcommon.so"
+  },
+  "normal/liblagom-webcommon.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "10bd84a48400cd3e6f2b88d059189ad3796e85bb939b9133161472bceb2e845c",
+    "buildId": "2f4d702c7fae42b0e274b678ba593f9d1fbf2073",
+    "executable": [
+      [
+        3926508,
+        3930604,
+        3520020
+      ]
+    ],
+    "execSHA256": [
+      "485432ec64fbd416a91ca21c5161e767377671062e6b67d75688fead358ce02e"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibWebCommon/liblagom-webcommon.so"
+  },
+  "normal/liblagom-core.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "f31efc082a0161c22fcac280e3eee0d854d73bc1b5977e3e1b5026166a831305",
+    "buildId": "3a480757f3f39c186fa117accf81396bc4c0b797",
+    "executable": [
+      [
+        219476,
+        223572,
+        320924
+      ]
+    ],
+    "execSHA256": [
+      "4fad3ea811225d7d447108e7a557f72615e62d7e995fe3da1f08cec9ded08dd3"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibCore/liblagom-core.so"
+  },
+  "normal/liblagom-unicode.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "b50fa39805250d0aa4aaff2bf8187cd80ea64c8e87b3f20c7f4f3327e01d4f4e",
+    "buildId": "62ae0715ba6a227e5727d7457b482558bbae16b8",
+    "executable": [
+      [
+        947480,
+        951576,
+        1460312
+      ]
+    ],
+    "execSHA256": [
+      "293bc1760fae0c8206e0c8f8ed223a276bd608c6d087ac7098bea6afc0584fb7"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Libraries/LibUnicode/liblagom-unicode.so"
+  },
+  "normal/libWebContent.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "a2cd371ff2e79e7f7f5951e9b448a55b1b1ffa4f2c19cd6ec5659024b04e0146",
+    "buildId": "bde2c5245b375348b7df9706e149815cf4d9f1a5",
+    "executable": [
+      [
+        930888,
+        934984,
+        942904
+      ]
+    ],
+    "execSHA256": [
+      "679bfde898f71630410c35a8714c55367303564f97d5581e8870f1c4eb1a897f"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser/native/Services/WebContent/libWebContent.so"
+  },
+  "normal/libc++_shared.so": {
+    "hap": "a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc",
+    "memberSHA256": "965803c3fe53e02452e4c0479ad13c88f166c04207d27e3c531161a7c75a6c17",
+    "buildId": "d76fe3bc5200321143c8584161653fcd7bef5881",
+    "executable": [
+      [
+        594640,
+        598736,
+        626992
+      ]
+    ],
+    "execSHA256": [
+      "202c15cfa7a3ee3cf6f7305a67935d44d6a3de90a36575fc1b04cc5051d6f4aa"
+    ],
+    "source": "HAP member"
+  },
+  "gpu/liblagom-ipc.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "5bf93202bb01c23d47b590cd71ce5af852598e254d6f3f116d2da9fe8bae31a4",
+    "buildId": "712874828c0308a084edd7a4e1ece3d09a39960f",
+    "executable": [
+      [
+        65164,
+        69260,
+        79764
+      ]
+    ],
+    "execSHA256": [
+      "03cc907d0d5464fbaeebdfa45e259f363ceb59f7fe49da3eefd1d6b4666c41f8"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Libraries/LibIPC/liblagom-ipc.so"
+  },
+  "gpu/libWebContent.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "67991eed9d3bf9bfb43e42e4d7d683f04aa21364ac6bef801b62e3dfa6ee4aac",
+    "buildId": "44c2976e04156083bfe304d92d2babf8a39ca040",
+    "executable": [
+      [
+        930888,
+        934984,
+        942904
+      ]
+    ],
+    "execSHA256": [
+      "679bfde898f71630410c35a8714c55367303564f97d5581e8870f1c4eb1a897f"
+    ],
+    "source": "build/release58.WJ3dbzYU/pair/ohos-browser-webgl-shared-gpu/native/Services/WebContent/libWebContent.so"
+  },
+  "gpu/libqohos.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "f060d924333498d1b520fdc0972eb1cf54f832f80893fa9b2ef0eb57b07a7e74",
+    "buildId": "ced2fac51f4b99419a85be38055ce4dac5ff53ee",
+    "executable": [
+      [
+        1702748,
+        1706844,
+        2141348
+      ]
+    ],
+    "execSHA256": [
+      "82d11e3c46718a119894672d6a59a504ab6d435c168fc6403c5655abc6ac2a5b"
+    ],
+    "source": "/Volumes/macdata/Workspace/DevEco/OH-Ladybird/build/final-release-24.GJOwYW/qt-kit/.local/build/qt-ohos/plugins/platforms/libqohos.so"
+  },
+  "gpu/libicui18n.so": {
+    "hap": "aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81",
+    "memberSHA256": "6c17d8a000fb9a884870b9f9487dcdb38b078ea6eb679f79f9c7d4cbd4816f42",
+    "buildId": "",
+    "executable": [
+      [
+        1632444,
+        1636540,
+        1756692
+      ]
+    ],
+    "execSHA256": [
+      "604c9e551ac317f401a12474079708ea9040f7d5e5cd874bc1834928f7de639b"
+    ],
+    "source": "HAP member"
+  }
+}
