@@ -22,9 +22,12 @@ static X509* make_certificate(char const* common_name)
     X509_gmtime_adj(X509_getm_notBefore(certificate), 0);
     X509_gmtime_adj(X509_getm_notAfter(certificate), 3600);
     X509_set_pubkey(certificate, key);
-    auto* name = X509_get_subject_name(certificate);
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<unsigned char const*>(common_name), -1, -1, 0);
-    X509_set_issuer_name(certificate, name);
+    auto* name = X509_NAME_new();
+    assert(name);
+    assert(X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<unsigned char const*>(common_name), -1, -1, 0) == 1);
+    assert(X509_set_subject_name(certificate, name) == 1);
+    assert(X509_set_issuer_name(certificate, name) == 1);
+    X509_NAME_free(name);
     assert(X509_sign(certificate, key, EVP_sha256()) > 0);
     EVP_PKEY_free(key);
     return certificate;
