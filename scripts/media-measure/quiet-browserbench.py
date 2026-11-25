@@ -17,6 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import measure
+from benchmark_setup import settled_after_mute
 from serve import server
 from volume import write_record
 
@@ -206,10 +207,13 @@ def collect(args, out):
                 for suite in suites:
                     target = out / suite
                     try:
+                        setup = settled_after_mute(session, lambda *args: session.hdc('shell', ' '.join(args)),
+                                                   out / (suite + '-setup-stable'), None)
                         status = paired(['--device',args.device,'--port',port,'--results',str(results),'--ocr',str(ocr),'--output-dir',str(target),
                                          '--pairs',str(args.pairs),'--suite',suite,'--pages',str(pages),'--benchmark-source',str(source),'--hdc',session.record['hdc'],
                                          *(['--browser', args.browser] if args.browser else [])],
-                                        before_start=session.before, after_result=session.after, manage_port=False)
+                                        before_start=session.before, after_result=session.after, manage_port=False,
+                                        setup_conditions=setup)
                         if status:
                             raise RuntimeError('采集器未取得完整成绩，见该套件目录')
                         report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)

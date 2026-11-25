@@ -73,7 +73,7 @@ def archive_renderer_exit(directory, shell, hdc):
                 print(error, file=stream)
 
 
-def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
+def main(argv=None, *, before_start=None, after_result=None, manage_port=True, setup_conditions=None):
     parser = argparse.ArgumentParser(description='在已启用的本地回传服务上交替采集两个浏览器的加载与 PSS')
     parser.add_argument('--device', required=True)
     parser.add_argument('--port', type=int, required=True)
@@ -159,8 +159,8 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
         return regions
 
     rows = []
-    initial_conditions = None
-    idle_after_exit = None
+    initial_conditions = setup_conditions
+    idle_after_exit = setup_conditions['lastRefresh'] if setup_conditions is not None else None
     refresh = None
 
     def finish_row(aborted=False):
