@@ -12,6 +12,12 @@ python3 scripts/final-performance.py run --device "$device" --conditions "$idle_
 
 默认每项五对，逐对反转实际执行顺序，两组对照分别采集。--against system 或 --against 0047 可分批；--case 可重复，镜像加载和同轮 PSS 一起保存。安装器沿用现有覆盖安装及设置核对。三个 BrowserBench 套件和视频走 service 静音与恢复。批次交还包可用 --return-hap 指定，默认交还最终包。原始资料写入 runs 和 installs，每次执行自动发布索引。失败保留日志并停止当前批次。补采在同一归档用 --first-pair 指定新的对次，已有对次受到保护。
 
+### 输入守卫与就绪回执
+
+普通和 GPU 的正式采集命令均为每个测量臂自动启动 #22 输入守卫，使用该次选择的 SDK 和设备。日志在该臂的 `input-guard/events.jsonl`。若持机者已用同一守卫包住整条命令，采集器沿用外层日志，并在子采集前后向守卫核对设备和状态。守卫失败时该臂记为失败，原有交还流程照常执行。
+
+三个 BrowserBench 套件的 `capture/pages/<runId>/start-state.json` 起初为等待状态，点击完成守卫核验后才放行。采集器核对就绪值、运行标识和套件，把文件的 SHA-256 写入 `end.json`，离线回放复核同一文件。视频前后台使用的 Home 键 1 尚未纳入 #22 的允许输入，执行到这里会中止，该项保留缺项。
+
 ### 主机回放
 
 整份归档可复制到另一目录。replay 从采集开始、结束、安装、包管理器及测量回执重建索引，输出 final-performance.json。持机者此前由 export19.py 产出的 19-report.json 可通过 --holder-report 指定；若在归档根目录，脚本自动识别。逐页核对包摘要、原始行摘要、runId 顺序、网页回传、PSS 进程与系统条件后，按真实包哈希保留在 holderSessions。missingObservations 列出原样本缺少的条件。满足完整条件且命中最终包摘要的数据可直接进入系统对照。最终包对 0047 需两包交替的原始配对。

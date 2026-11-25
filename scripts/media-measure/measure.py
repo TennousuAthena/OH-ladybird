@@ -338,7 +338,9 @@ def run(args):
                     left, top, width, height = map(int, rect)
                     save(dest / 'screen-rect.json', [left, top, width, height])
                     silent(bundle + '-play')
-                    shell('uitest', 'uiInput', 'click', str(left + width // 2), str(top + height // 2))
+                    play = ('uitest', 'uiInput', 'click', str(left + width // 2), str(top + height // 2))
+                    guard['guarded_input'](lambda: shell(*play), args.device, play, target=pid,
+                                           power=lambda: shell('hidumper','-s','PowerManagerService','-a','-s'))
                     receipt(start_id, url, 16)
                     def family(label):
                         table = shell('ps', '-A', '-o', 'PID,PPID,UID,NAME')
@@ -395,7 +397,8 @@ def run(args):
                         save(dest / 'seek.json', seek)
                         if abs(seek['landed'] - 16) > .5 or seek['steadyEnd'] < 5:
                             raise ValueError('播放进度或 seek 落点不匹配')
-                        shell('uitest', 'uiInput', 'keyEvent', '1')
+                        home = ('uitest', 'uiInput', 'keyEvent', '1')
+                        guard['guarded_input'](lambda: shell(*home), args.device, home)
                         time.sleep(2)
                         (dest / 'background-windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
                         shell('aa', 'start', '-b', bundle, '-a', ability)

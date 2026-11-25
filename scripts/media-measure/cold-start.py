@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import runpy
 import shlex
 import subprocess
 import threading
@@ -12,6 +13,8 @@ from pathlib import Path
 
 from conditions import read_conditions, stop_and_settle
 from measure import BROWSERS, first_frame, save
+
+guarded_input = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'input_guard.py'))['guarded_input']
 
 
 PAGE = b'''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -174,8 +177,12 @@ def main():
                                 save(out / 'summary.json', results)
                                 raise InterruptedError(result['error'])
                         point = [left+width//2, top+height//2]
-                        result['inputs'].append(dict(hostNs=time.monotonic_ns(), window=focus[1], point=point))
-                        shell('uitest', 'uiInput', 'click', *point)
+                        words = ('uitest', 'uiInput', 'click', *point)
+                        def click():
+                            result['inputs'].append(dict(hostNs=time.monotonic_ns(), window=focus[1], point=point))
+                            return shell(*words)
+                        guarded_input(click, args.device, words, target=pid,
+                                      power=lambda: shell('hidumper','-s','PowerManagerService','-a','-s'))
                     time.sleep(.15)
             finally:
                 proc.wait(timeout=35)

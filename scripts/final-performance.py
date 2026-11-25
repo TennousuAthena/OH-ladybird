@@ -27,6 +27,7 @@ from volume import write_record
 
 stats = runpy.run_path(str(SCRIPTS / 'summarize-final-performance.py'))
 quiet = runpy.run_path(str(MEDIA / 'quiet-browserbench.py'))
+input_guard = runpy.run_path(str(SCRIPTS / 'input_guard.py'))
 mirror = runpy.run_path(str(ROOT / 'benchmarks/offline-navigation/serve.py'))
 read, require = stats['read'], stats['require']
 CASES = [case for case in stats['CASES'] if not case.startswith('pss-')]
@@ -71,8 +72,17 @@ def serving(http):
 
 def collect(case, browser, arm, args, log):
     out = arm / 'capture'
-    def invoke(script, *flags):
-        subprocess.run([sys.executable, script, '--device', args.device, *map(str, flags)], stdout=log, stderr=subprocess.STDOUT, check=True)
+    def invoke(script, *flags, action=None):
+        command = [sys.executable, script, *([action] if action else []), '--device', args.device, *map(str, flags)]
+        inherited = bool(os.environ.get('OH_LADYBIRD_INPUT_GUARD'))
+        if inherited:
+            input_guard['request']('checkpoint', device=args.device)
+        else:
+            command = [sys.executable, SCRIPTS/'run-input-guard.py', '--device', args.device, '--hdc', args.hdc,
+                       '--output', arm/'input-guard', '--', *command]
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+        if inherited:
+            input_guard['request']('checkpoint', device=args.device)
     if case == 'cold':
         invoke(MEDIA/'cold-start.py', '--pairs', 1, '--browser', browser, '--output-dir', out, '--hdc', args.hdc)
         return out/'summary.json'
@@ -85,9 +95,8 @@ def collect(case, browser, arm, args, log):
         require(row['status'] == 0 and not row['missing'], '单项媒体采集失败')
         return out/row['directory']/'summary.json'
     if case in stats['BENCH']:
-        subprocess.run([sys.executable, MEDIA/'quiet-browserbench.py', 'run', '--device', args.device, '--suite', case,
-                        '--browser', browser, '--pairs', '1', '--sdk', args.sdk, '--source', args.source, '--ocr', args.ocr,
-                        '--volume-backend', 'service', '--output', out], stdout=log, stderr=subprocess.STDOUT, check=True)
+        invoke(MEDIA/'quiet-browserbench.py', '--suite', case, '--browser', browser, '--pairs', 1, '--sdk', args.sdk,
+               '--source', args.source, '--ocr', args.ocr, '--volume-backend', 'service', '--output', out, action='run')
         return out/case/'summary.json'
     pages, results = arm/'pages', arm/'results'
     pages.mkdir()
@@ -126,6 +135,18 @@ def snapshot(args, directory, bundle):
     return dict(versionName=info['versionName'], updateTime=info['updateTime'], fontScale=font, refreshHz=float(rates.pop()))
 
 
+def benchmark_ready(arm, case, source):
+    row, = read(source)
+    rid = row['runId']
+    require(isinstance(rid, str) and re.fullmatch('[0-9a-f]{32}', rid), '基准轮次标识无效')
+    path = arm/'capture/pages'/rid/'start-state.json'
+    raw = path.read_bytes()
+    state = json.loads(raw)
+    require(state.get('ready') is True and state.get('runId') == rid and state.get('suite') == case,
+            '基准就绪文件与本轮不符')
+    return hashlib.sha256(raw).hexdigest()
+
+
 def derive(archive, arm):
     begin, end = read(arm/'begin.json'), read(arm/'end.json')
     case, side = begin['case'], begin['side']
@@ -147,6 +168,8 @@ def derive(archive, arm):
     source = arm/end['source']
     require(digest(source) == end['sourceSha256'], '原始回执摘要改变')
     data = read(source)
+    if case in stats['BENCH'] and begin.get('inputGuardProtocol') == 22:
+        require(benchmark_ready(arm, case, source) == end.get('readySha256'), '基准就绪文件摘要改变')
     if case.startswith('video-'):
         folder = source.parent
         directory = folder/bundle
@@ -270,7 +293,7 @@ def acquire(args, root):
                     for side in (('final', comparator) if pair % 2 else (comparator, 'final')):
                         arm = root/'runs'/comparator/case/str(pair)/side
                         arm.mkdir(parents=True, exist_ok=False)
-                        begin = dict(device=args.device, case=case, against=comparator, side=side, pair=pair,
+                        begin = dict(device=args.device, case=case, against=comparator, side=side, pair=pair, inputGuardProtocol=22,
                                      workloadSha256=workloads[case], attemptId=uuid.uuid4().hex, startNs=time.time_ns())
                         write_record(arm/'begin.json', begin)
                         try:
@@ -288,6 +311,8 @@ def acquire(args, root):
                             require(workload(case, args) == begin['workloadSha256'], '采集期间负载发生改变')
                             end = dict(endNs=time.time_ns(), observed=snapshot(args, arm/'after', bundle),
                                        source=str(source.relative_to(arm)), sourceSha256=digest(source))
+                            if case in stats['BENCH']:
+                                end['readySha256'] = benchmark_ready(arm, case, source)
                             write_record(arm/'end.json', end)
                             entry = derive(root, arm)
                             publish(root, comparator, case, entry)
