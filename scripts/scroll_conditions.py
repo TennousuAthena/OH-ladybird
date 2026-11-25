@@ -28,14 +28,12 @@ def open_gate(root, device, proof):
         raise ValueError('需要同设备已确认空闲和保活的回执')
     path = root / ('scroll-conditions-' + hashlib.sha256(device.encode()).hexdigest() + '.json')
     state = json.loads(path.read_bytes()) if path.exists() else {}
-    disconnected = state.get('disconnectedAt')
-    if disconnected is not None:
-        if not (evidence.get('scrollReady') is True and evidence.get('previousTime', 0) >= disconnected
+    interruptions = [state[key] for key in ('disconnectedAt', 'unexplainedSince') if key in state]
+    if interruptions:
+        if not (evidence.get('scrollReady') is True and evidence.get('previousTime', 0) >= max(interruptions)
                 and evidence['time'] - evidence['previousTime'] >= 300):
-            raise InterruptedError('断电后须重新接电，并完成两次相隔至少五分钟的空闲回读')
-    handback = (state.get('unexplainedSince') is not None and evidence.get('scrollCurrent') is True
-                and evidence.get('time', 0) > state['unexplainedSince'])
-    if not state or disconnected is not None or handback:
+            raise InterruptedError('供电或空闲状态中断后须完成两次相隔至少五分钟的接电空闲回读')
+    if not state or interruptions:
         write_state(path, dict(device=device, lastRefresh=evidence.get('refresh'), lastScreenOff=last_off,
                                brightness=evidence.get('brightness'), blocked=False))
     return path
@@ -45,6 +43,8 @@ def checkpoint(path, destination, *, after_input=False, settled_exit=None, shell
     state = json.loads(path.read_bytes())
     if state.get('disconnectedAt') is not None:
         raise InterruptedError('等待接电恢复回执')
+    if state.get('unexplainedSince') is not None:
+        raise InterruptedError('等待五分钟空闲回执')
     if shell is None:
         def shell(*command):
             return subprocess.check_output([HDC, '-t', state['device'], 'shell', *command], text=True, timeout=30)

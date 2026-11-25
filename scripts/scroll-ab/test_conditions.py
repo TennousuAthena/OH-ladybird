@@ -100,11 +100,15 @@ class ConditionsReplay(unittest.TestCase):
         self.power = self.power.replace('94', '95')
         with patch('time.time', return_value=1310), self.assertRaisesRegex(InterruptedError, 'Last Refresh'):
             check('external-input')
-        gate['open_gate'](self.root, 'fixture', single)
         with self.assertRaises(InterruptedError):
-            check('old-proof')
+            gate['open_gate'](self.root, 'fixture', single)
+        with self.assertRaises(InterruptedError):
+            check('old-proof', after_input=True)
         self.assertEqual(self.observe(1311, current=True), 0)
-        gate['open_gate'](self.root, 'fixture', self.root / 'idle/1311000/result.json')
+        with self.assertRaises(InterruptedError):
+            gate['open_gate'](self.root, 'fixture', self.root / 'idle/1311000/result.json')
+        self.assertEqual(self.observe(1611), 0)
+        gate['open_gate'](self.root, 'fixture', self.root / 'idle/1611000/result.json')
         self.assertEqual(check('handed-back')['lastRefresh'], 95)
 
     def test_faults_during_idle_and_input(self):

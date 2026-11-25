@@ -24,7 +24,7 @@ Ladybird 锁定 d8ecca134，0054 留给 JetStream 修复，滚动帧关联使用
 python3 scripts/check-device-resume.py --scroll --current --device "$DEVICE" --output-dir "$IDLE_DIR"
 ~~~
 
-只有失去交流供电后恢复才需要两次观察。重新接电后去掉 --current，读取两次，相隔至少 300 秒，期间持续唤醒、自动亮度 OFF，亮度、最近熄屏时间、Last Refresh 均保持一致。安装、timeline、swipe、补采和恢复基础包沿用同一包目录和最新项目输入基线。示例使用此前已签名的冻结候选。restore 从 D 的同级 device-batch-release 读取基础包并核对 baseSha256。
+失去交流供电或发现无法归属的活动后，去掉 --current，从中断之后开始读取两次，相隔至少 300 秒。两次均需接电并持续唤醒，自动亮度 OFF，亮度、最近熄屏时间、Last Refresh 均保持一致。安装、timeline、swipe、补采和恢复基础包沿用同一包目录和最新项目输入基线。示例使用此前已签名的冻结候选。restore 从 D 的同级 device-batch-release 读取基础包并核对 baseSha256。
 
 ~~~sh
 : "${DEVICE:?指定设备}" "${CONDITIONS:?指定保活 JSON}"
@@ -40,7 +40,7 @@ python3 "$M" restore "$E" "$DEVICE" --package-dir "$D" --conditions "$CONDITIONS
 
 每个浏览器轮次、脚本点击前后、四次连续滑动前后都记录电源、电池和显示回读。四次滑动作为一个主动输入区间，计时内不插入探针；同时发生的外部触摸无法区分。区间外 Last Refresh 须保持不变。timeline 每轮前后、安装和恢复的入口、覆盖安装前及设置核对后也有检查。离散采样只能发现回读时可见的变化。
 
-条件失败即停，保留失败回执与未完成尝试。亮度回到原值、自动亮度关闭后即可重新核对。脚本点击或滑动后的 Last Refresh 按设备保存，跨普通包、GPU 包与还原操作复用；传回旧回执也不能倒退该值。若无项目输入却发现 Last Refresh 改变，当前尝试失效，主代理确认设备重新交回后可用中断后的 --current 回执重新开始。原会话要求相同亮度。恢复覆盖安装已校验的基础包并比对两个设置文件。离线 summary 和发布选取重查每个浏览器的原始回执。
+条件失败即停，保留失败回执与未完成尝试。脚本点击或滑动后的 Last Refresh 按设备保存，跨普通包、GPU 包与还原操作复用。无项目输入时发现 Last Refresh 改变，当前尝试失效，恢复时使用两次观察取得的空闲回执。原会话要求相同亮度。恢复覆盖安装已校验的基础包并比对两个设置文件。离线 summary 和发布选取重查每个浏览器的原始回执。
 
 第一组打开 app HiTrace 并校验跨进程链，第二组用于判定提前请求收益，第三组沿用 120 Hz 与复制的独立对照。每项六对，三对 OFF→ON、三对 ON→OFF。每对有自己的 OFF。补采时带相同的开关及 --session 会话目录 --pair 02-early。提前请求使用 --performance-early-vsync=on/off，窗口回读 earlyVsyncActive 与本轮 PID、run ID 和前后设置哈希一同验证。GPU 组启用页面 GPU，Qt 最终窗口与普通组同走软件 VSync 路径。立即提交和 GL 共享窗口不在此实验范围内。
 
