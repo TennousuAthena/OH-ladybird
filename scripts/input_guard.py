@@ -7,8 +7,8 @@ import time
 
 
 STREAM_TIMEOUT = 90
-CLICK_CAUSAL_MS = 15
-CLICK_ARRIVAL_NS = 500_000_000
+POINTER_CAUSAL_MS = 15
+POINTER_ARRIVAL_NS = 500_000_000
 
 
 def require(ok, message):
@@ -94,7 +94,7 @@ class Ledger:
         self.active = None
 
     def event(self, stamp, pid, tid, tag, msg):
-        self.check_click_arrivals()
+        self.check_pointer_arrivals()
         if 'usual.event.power.USER_ACTIVITY' in msg:
             require(tag=='C02902/powermgr/PowerSvc' and msg=='PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1', '未知活动发布')
             matches = []
@@ -106,8 +106,8 @@ class Ledger:
                     matches.append(row)
             require(len(matches)==1, '未登记、重复或归属有歧义的 USER_ACTIVITY')
             row = matches[0]
-            if not row['pulses'] and row['args'][0] == 'click':
-                row['clickEvidenceDeadlineNs'] = self.clock() + CLICK_ARRIVAL_NS
+            if not row['pulses'] and row['args'][0] in ('click', 'swipe'):
+                row['pointerEvidenceDeadlineNs'] = self.clock() + POINTER_ARRIVAL_NS
             row['pulses'].append([pid,tid,stamp])
             return
         injected = tag.endswith('/uitest/UiTestKit_Server') and ('Add touchItem' in msg or 'Inject keyEvent' in msg)
@@ -129,6 +129,8 @@ class Ledger:
                 if phase != 'move' or args[0]=='click':
                     expected = args[3:5] if args[0]=='swipe' and phase=='up' else args[1:3]
                     require(coords==expected,'触点坐标不匹配')
+                else:
+                    require(coords[0]==args[1] and int(args[4])<=int(coords[1])<=int(args[2]), '滑动轨迹超出登记坐标')
             row['inject'].append([phase,pid,stamp])
         elif key:
             match = re.search(r'\[K:([DU]):(\d+)\|',msg)
@@ -144,40 +146,42 @@ class Ledger:
         for row in self.pending:
             inject, delivery, pulses = (row[key] for key in ('inject','delivery','pulses'))
             for seq in (inject,delivery):
+                if row['args'][0]=='swipe':
+                    require(len(seq)>=3, '滑动缺少移动或抬起')
                 require(len(seq)>=2 and seq[0][0]=='down' and seq[-1][0]=='up' and all(v[0]=='move' and row['args'][0]=='swipe' for v in seq[1:-1]), '输入序列缺失或重复')
             require(len({v[1] for v in inject})==1 and all(b[1]==a[1]+1 for a,b in zip(delivery,delivery[1:])), '注入进程改变或投递序号不连续')
             require(all(abs(inject[i][2]-delivery[i][2])<=5 for i in (0,-1)), '投递时间不匹配')
-            if row['args'][0]=='click':
+            if row['args'][0] in ('click', 'swipe'):
                 require(len(pulses)==2, '缺少已匹配的迟发活动')
-                self.check_click_press(row, final=True)
+                self.check_pointer_press(row, final=True)
                 require(all(row['start'] <= stamp <= row['end'] for stamp in
-                            [pulses[0][2], *(event[2] for event in inject), *(event[2] for event in delivery)]), '点击证据超出命令区间')
+                            [pulses[0][2], *(event[2] for event in inject), *(event[2] for event in delivery)]), '指针证据超出命令区间')
             else:
                 require(len(pulses)==2 and abs(delivery[0][2]-pulses[0][2])<=5, '缺少已匹配的迟发活动')
             require(watermark>=max(row['end'],pulses[-1][2])+1500, '缺少已匹配的迟发活动或稳定期')
         rows,self.pending = self.pending,[]
         return rows
 
-    def check_click_press(self, row, final=False):
+    def check_pointer_press(self, row, final=False):
         first = row['pulses'][0][2]
         for source in ('inject','delivery'):
             seq = row[source]
             if seq:
                 phase, _, stamp = seq[0]
-                require(phase=='down' and 0 <= first-stamp <= CLICK_CAUSAL_MS,
-                        '点击首次广播没有因果窗口内的项目按下与目标投递')
+                require(phase=='down' and 0 <= first-stamp <= POINTER_CAUSAL_MS,
+                        '指针首次广播没有因果窗口内的项目按下与目标投递')
             else:
-                require(not final and self.clock() < row['clickEvidenceDeadlineNs'], '点击首次广播等待按下或目标投递超时')
+                require(not final and self.clock() < row['pointerEvidenceDeadlineNs'], '指针首次广播等待按下或目标投递超时')
 
-    def check_click_arrivals(self):
+    def check_pointer_arrivals(self):
         for row in self.pending:
-            if row['args'][0]=='click' and row['pulses']:
-                self.check_click_press(row)
+            if row['args'][0] in ('click', 'swipe') and row['pulses']:
+                self.check_pointer_press(row)
 
     def check_first_pulses(self, watermark):
-        self.check_click_arrivals()
+        self.check_pointer_arrivals()
         for row in self.pending:
-            if row['args'][0]!='click' and row['pulses'] and watermark > row['pulses'][0][2]+10:
+            if row['args'][0]=='keyEvent' and row['pulses'] and watermark > row['pulses'][0][2]+10:
                 for seq in (row['inject'], row['delivery']):
                     require(seq and seq[0][0]=='down' and abs(seq[0][2]-row['pulses'][0][2])<=5,
                             '首次广播没有对应的项目按下与系统投递')

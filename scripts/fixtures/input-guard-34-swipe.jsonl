@@ -1,0 +1,7 @@
+{"kind": "registered", "hostNs": 456921848750875, "deviceStartMs": 1795615784263, "target": 1255, "command": ["uitest", "uiInput", "swipe", "1600", "1640", "1600", "600", "900"]}
+{"kind": "system", "hostNs": 456922064801791, "line": "1795615784.484  7507  7507 I C03100/uitest/UiTestKit_Server: [system_ui_controller.cpp:(SetItemByType)] Add touchItem, finger:0, pressed:1, location:1600, 1640"}
+{"kind": "system", "hostNs": 456922072396875, "line": "1795615784.487   986  3427 I C02805/multimodalinput/InputKeyFlow: [P:D:104347|586]SendMsg:1255, pointerAc:2, PI:10000"}
+{"kind": "system", "hostNs": 456922077171000, "line": "1795615784.491  1842  5953 I C02902/powermgr/PowerSvc: PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1"}
+{"kind": "system", "hostNs": 456922077208250, "line": "1795615784.495  7507  7507 I C03100/uitest/UiTestKit_Server: [system_ui_controller.cpp:(SetItemByType)] Add touchItem, finger:0, pressed:1, location:1600, 1635"}
+{"kind": "system", "hostNs": 456922081978500, "line": "1795615784.501  7507  7507 I C03100/uitest/UiTestKit_Server: [system_ui_controller.cpp:(SetItemByType)] Add touchItem, finger:0, pressed:1, location:1600, 1630"}
+{"kind": "system", "hostNs": 456922087680166, "line": "1795615784.507  7507  7507 I C03100/uitest/UiTestKit_Server: [system_ui_controller.cpp:(SetItemByType)] Add touchItem, finger:0, pressed:1, location:1600, 1626"}

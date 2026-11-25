@@ -25,9 +25,12 @@ class InputGuardTests(unittest.TestCase):
     def setUp(self):
         self.host_ns = 0
         self.guard = Ledger(lambda: self.host_ns)
-        path = Path(__file__).with_name('fixtures')/'input-guard-34-click.jsonl'
+        self.load_prefix('click')
+
+    def load_prefix(self, gesture):
+        path = Path(__file__).with_name('fixtures')/f'input-guard-34-{gesture}.jsonl'
         begin, *lines = [json.loads(line) for line in path.read_text().splitlines()]
-        self.command = begin['packet']
+        self.command = begin.get('packet', begin)
         self.prefix = []
         for row in lines:
             timestamp, pid, tid, _, tag, message = row['line'].split(maxsplit=5)
@@ -61,7 +64,7 @@ class InputGuardTests(unittest.TestCase):
         self.feed(0,arrival=host+490_000_000)
         self.feed(1,arrival=host+499_999_999)
         self.host_ns = host+900_000_000
-        self.guard.check_click_arrivals()
+        self.guard.check_pointer_arrivals()
 
     def test_missing_press_or_delivery_cannot_arrive_after_deadline(self):
         for missing in (0,1):
@@ -96,6 +99,12 @@ class InputGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(InterruptedError,'目标不符'): self.feed(1)
 
     def test_home_and_volume_keys_match_only_the_registered_key(self):
+        ledger = Ledger()
+        ledger.begin(['uitest','uiInput','keyEvent','22'],None,90)
+        ledger.event(100,'123','123','C03100/uitest/UiTestKit_Server','Inject keyEvent down, keycode:22')
+        ledger.event(103,'986','2','C02805/multimodalinput/InputDeviceManager','[K:D:30|1]Find keyboard device')
+        pulse(ledger,107)
+        with self.assertRaisesRegex(InterruptedError,'项目按下'): ledger.check_first_pulses(118)
         for code, other in [('1','22'), ('22','1')]:
             ledger=Ledger()
             ledger.begin(['uitest','uiInput','keyEvent',code],None,90)
@@ -111,7 +120,52 @@ class InputGuardTests(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             Ledger().begin(['uitest','uiInput','keyEvent','2'],None,90)
 
-    def test_four_swipes_only_settle_after_last(self):
+    def test_real_swipe_prefix_then_synthetic_completion(self):
+        self.load_prefix('swipe')
+        self.guard.begin(self.command['command'],self.command['target'],self.command['deviceStartMs'])
+        for index in range(len(self.prefix)): self.feed(index)
+        self.assertEqual([item[0] for item in self.guard.active['inject']], ['down','move','move','move'])
+        self.assertEqual(len(self.guard.active['pulses']),1)
+        self.guard.event(self.first+20,'986','3427','C02805/multimodalinput/InputKeyFlow','[P:M:104348|586]SendMsg:1255, pointerAc:3, PI:10000')
+        self.guard.event(self.first+900,'7507','7507','C03100/uitest/UiTestKit_Server','Add touchItem, finger:0, pressed:0, location:1600, 600')
+        self.guard.event(self.first+902,'986','3427','C02805/multimodalinput/InputKeyFlow','[P:U:104349|586]SendMsg:1255, pointerAc:4, PI:10000')
+        self.guard.end(self.first+910)
+        pulse(self.guard,self.first+1000)
+        with self.assertRaisesRegex(InterruptedError,'稳定期'): self.guard.settle(self.first+2499)
+        self.assertEqual(self.guard.settle(self.first+2500)[0]['target'],'1255')
+
+    def test_swipe_ambiguous_delayed_pulse_and_missing_tail(self):
+        self.load_prefix('swipe')
+        self.guard.begin(self.command['command'],self.command['target'],self.command['deviceStartMs'])
+        for index in range(len(self.prefix)): self.feed(index)
+        self.guard.end(self.first+900)
+        with self.assertRaises(InterruptedError): self.guard.settle(self.first+3000)
+        self.guard.begin(self.command['command'],self.command['target'],self.first+970)
+        with self.assertRaisesRegex(InterruptedError,'歧义'): pulse(self.guard,self.first+1000)
+
+    def test_swipe_missing_late_or_displaced_evidence(self):
+        self.load_prefix('swipe')
+        with self.assertRaisesRegex(InterruptedError,'未登记'): self.feed(2)
+        self.guard.begin(self.command['command'],'1256',self.command['deviceStartMs'])
+        self.feed(0)
+        with self.assertRaisesRegex(InterruptedError,'目标不符'): self.feed(1)
+        self.guard = Ledger(lambda: self.host_ns)
+        self.guard.begin(self.command['command'],self.command['target'],self.command['deviceStartMs'])
+        self.feed(0,shift=-9); self.feed(1,shift=-9)
+        with self.assertRaisesRegex(InterruptedError,'因果窗口'): self.feed(2)
+        for arrival in (499_999_999,500_000_000):
+            self.guard = Ledger(lambda: self.host_ns)
+            self.guard.begin(self.command['command'],self.command['target'],self.command['deviceStartMs'])
+            self.feed(0); self.feed(2)
+            if arrival==500_000_000:
+                with self.assertRaisesRegex(InterruptedError,'超时'): self.feed(1,arrival=self.host_ns+arrival)
+            else:
+                self.feed(1,arrival=self.host_ns+arrival)
+                for pressed, y in [(1,1635),(0,600)]:
+                    with self.assertRaisesRegex(InterruptedError,'坐标'):
+                        self.guard.event(self.first+20,'7507','7507','C03100/uitest/UiTestKit_Server',f'Add touchItem, finger:0, pressed:{pressed}, location:1601, {y}')
+
+    def test_four_complete_swipes(self):
         ledger=Ledger()
         for index in range(4):
             start=2000*index

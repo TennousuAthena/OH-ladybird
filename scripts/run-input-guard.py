@@ -111,7 +111,7 @@ def run(args, idle_before=False):
     thread = threading.Thread(target=monitor,daemon=True); thread.start()
     def healthy():
         require(not failures, failures[0] if failures else '')
-        ledger.check_click_arrivals()
+        ledger.check_pointer_arrivals()
         if losses:
             raise LogLoss('关键来源日志丢失或限流')
         now = time.monotonic_ns()//1000000
