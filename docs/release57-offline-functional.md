@@ -10,13 +10,35 @@
 | 公共另存为 | loader 读取失败，未进入选择器 | 公共文件 22 字节正确，私有临时文件清理尚无完整回执 |
 | 中文输入 | 本轮未排 | 三次中文组合提交、退格和重新切焦通过 |
 
-## JIT 设置与执行路径
+## JIT 与内存重试对照
+
+同一对签名 HAP 在同一二合一模拟器上重试。首轮两包的 JIT 和 Home 内存场景均退出 1；extra 下两包的 JIT 和最小化内存场景均退出 0。下表按独立 run 的进程、页面和系统回执复核。
+
+| 重试项目 | 普通包 | GPU 包 |
+|---|---|---|
+| JIT 设置与重启 | WebContent PID 7623 默认关闭；确认并重启后 PID 8148 收到开启请求，回报 acl-denied，active=false | PID 17521 默认关闭；确认并重启后 PID 18014 同样回报 acl-denied，active=false |
+| 最小化与唤回 | 主 PID 5607、窗口 92；通知后及返回后 PSS 相对基线为 −8449、−5848 KiB | 主 PID 15074、窗口 129；对应 PSS 变化为 −8604、−6045 KiB |
+
+**JIT。** 首轮止于设置页 OCR；此次两包均有同轮风险确认、设置持久化及重启后新主进程和新 WebContent 的回执。分别核对 extra 下各包 jit 的 confirmed.json、on/browser-performance-options.json 及 off、on 两份 browser-loader-report.json。两包签名均未获相应权限；通过项是设置生效并按权限回退，两轮重启后的实际 JIT 均关闭。acceptance.json 的 restored 与 session.json 的 original 一致，两份设置文件均恢复为入场时的缺失状态。
+
+**内存。** 首轮 Home 转移焦点后仅见 visible。重试的 awayAction 为 minimize，两包均收到 level 0 并新增本 PID 的 trim 日志。按 ready 的 runId 和同一 documentId 串联生命周期原件，均见 visible → hidden → visible；唤回后 PID、窗口、文档、滚动位置 120 保持，前后像素标记均匹配。最小化场景通过；首轮 Home 仍缺隐藏事件。两组 PSS 均为单轮观测。
+
+[首轮与重试文本原件包](evidence/release57-jit-memory-text.tar.gz) 共 20,685 字节，含 84 份原件及逐文件 SHA-256 清单。包 SHA-256 为 `bd24581403bf770e4dc5ef55d56ae9771cc8d6f5feae4d711dc1ca774c988f2e`。包内目录保留原相对路径；根目录 codes.json 对应首轮，extra/codes.json 对应重试。在仓库根目录离线校验：
+
+~~~bash
+archive=docs/evidence/release57-jit-memory-text.tar.gz
+echo "bd24581403bf770e4dc5ef55d56ae9771cc8d6f5feae4d711dc1ca774c988f2e  $archive" | shasum -a 256 -c - &&
+  evidence=$(mktemp -d) && tar -xzf "$archive" -C "$evidence" &&
+  (cd "$evidence" && shasum -a 256 -c SHA256SUMS)
+~~~
+
+## 首轮 JIT 设置与执行路径
 
 两包 jit/off/browser-loader-report.json 的 WebContent PID 为 5448、13308，均为 requested=false、active=false、reason=disabled。签名回执的 declared、granted 均为 false。两包首轮都止于点击开关前，缺同意、重启及重启后执行状态回执。
 
 普通包窗口 82 的末屏读作「Jsvescipt明时编淨（um）」，旧控件正则要求 Ja 开头。GPU 窗口 112 的「•Javascript即时编译（UT）」已唯一命中，但同屏标题识别成「図性能优化实验性）」，缺少精确标题门要求的左括号。可离线分别回放各包 jit/settings-off-attempt-*.json 八次 OCR 与同名截图；最终候选见 settings-off-focus.json，实际点击见 off-clicks.json。只校正标题及控件文字识别，保留同窗、当前 WebContent PID、关闭状态、唯一命中和独立风险确认检查。
 
-## 内存通知与返回
+## 首轮内存通知与返回
 
 两包 memory/summary.json 均有系统接受 level 0、对应主 PID 新增的 dispatched cache trim 日志、返回原窗后的可信点击。前后为同一文档和矩形，滚动位置均为 120，两时点像素匹配。系统焦点确已转移，但网页的两份阶段回执均只有 visible；生命周期原件只有 document-start 和 pageshow。保留 Home 场景的 samePageRepaint=false。若需补齐可见性，可另做真实最小化、唤回原窗，单列窗口 Z 序、同文档 hidden → visible 与像素回执。
 
