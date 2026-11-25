@@ -1,22 +1,18 @@
 # 监督 14 · 主机 Release 浏览器基准
 
-目标提交为 d8ecca1344ade9afc29c14992333cc32b5cabc9d。每个套件使用同一份原生 Qt Ladybird 与 helper 跑五对。第 1、3、5 对先 ON，第 2、4 对先 OFF。各轮使用临时 profile，计分时唯一的 JIT 设置为 LIBJS_JIT=on 或 off。
+**已按 #16 决定取消 Mac JIT 对比。** 2026-11-25 14:38（香港时间）回读确认，计分及负载监测进程 PID 48343 和本轮 Qt 浏览器及 helper 均已退出，本轮回环端口 58666 已无监听。
+
+Speedometer 3.1 停在第四对之后，八次有效回执保存在 build/release14/frozen-02/matrix-sl1gihns/runs.json，第五对未执行。JetStream 2.2 对照未启动。原定两套各五对的正式矩阵已取消，没有生成 summary.json，也不从部分回执发布收益结论。JetStream 单项故障定位单独进行。
 
 监督 11 的三项剖析与监督 12 的三对数字保留作 Sanitizer 诊断，原收益判断已撤回。用 otool -L 检查旧包的 Ladybird、Hub、WebContent 和 liblagom-web.0.dylib，四者均链接 libclang_rt.asan_osx_dynamic.dylib。nm -u 在四者中均列出 ___asan_after_dynamic_init。
 
-## 复跑
+## 已保留的构建
 
-在仓库根目录、已登录图形会话的 Apple Silicon Mac 上运行。已有独立构建可直接复跑，脚本为每次执行新建 matrix-* 目录。
-
-    python3 scripts/release14-measure.py build/release14/frozen-02
-
-要从冻结源码重建，指定与本次一致的依赖来源和一个尚不存在的输出目录。
-
-    bash scripts/release14-build.sh /private/tmp/oh-screen-wake.ZCVzaX8e/src/Build/release build/release14/reproduction && python3 scripts/release14-measure.py build/release14/reproduction
+冻结提交为 d8ecca1344ade9afc29c14992333cc32b5cabc9d。build/release14/frozen-02 保留独立源树、Release 构建、依赖和日志。build.log 最后一项为 3109/3109，签名完成标记位于 native/UI/ladybird_bundle_signed.stamp。
 
 本机参考树 HEAD 为 847f2732825ca3a6332d850ecc07daa471846d3a，有未提交修改，CMake 配置为 RelWithDebInfo。重建脚本仅取其第三方 vcpkg 依赖、工具链与 HSTS 缓存，从冻结提交编译 Qt 前端、服务和 Ladybird 库。独立配置为 Release（-O3 -DNDEBUG），开启 JS JIT 编译，关闭 Address、Undefined、Memory 和 Thread Sanitizer。本次 vcpkg 的 Qt 为 6.11.3，监督 12 诊断用 Qt 为 6.12.0。
 
-## 核查与计分
+## 已归档的取证方法与原定验收口径
 
 - inputs.json 保存冻结版本、两套基准的 Git tree、应用与 helper 和 LibLagom 动态库的 SHA-256 及链接依赖。启动前检查构建缓存、编译命令、动态依赖和未定义的 Sanitizer 符号。
 - hot-loop/verified.json 保存独立探针的相同校验和及 ON/OFF 机器码证据。探针额外启用 help 与 dump-asm。正式计分另起进程。
