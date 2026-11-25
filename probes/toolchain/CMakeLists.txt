@@ -13,12 +13,17 @@ if(NOT EXISTS "${OH_LADYBIRD_SOURCE}/AK/Platform.h")
     message(FATAL_ERROR "Run scripts/bootstrap-ladybird-source.sh first.")
 endif()
 find_program(RUST_CARGO cargo REQUIRED)
-set(rust_library "${CMAKE_CURRENT_BINARY_DIR}/cargo/${RUST_TARGET_TRIPLE}/debug/libohos_rust_probe.so")
+set(rust_profile debug)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(rust_profile release)
+    set(rust_profile_flag --release)
+endif()
+set(rust_library "${CMAKE_CURRENT_BINARY_DIR}/cargo/${RUST_TARGET_TRIPLE}/${rust_profile}/libohos_rust_probe.so")
 add_custom_command(OUTPUT "${rust_library}"
     COMMAND "${CMAKE_COMMAND}" -E env
         "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER=${CMAKE_C_COMPILER}"
         "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_RUSTFLAGS=-C link-arg=--sysroot=${CMAKE_SYSROOT} -C link-arg=--target=${CMAKE_C_COMPILER_TARGET} -C link-arg=-Wl,-soname,libohos_rust_probe.so"
-        "${RUST_CARGO}" build --offline --locked
+        "${RUST_CARGO}" build --offline --locked ${rust_profile_flag}
         --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml"
         --target "${RUST_TARGET_TRIPLE}" --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo"
     DEPENDS rust/Cargo.toml rust/Cargo.lock rust/src/lib.rs "${probe_root}/rust-toolchain.toml"

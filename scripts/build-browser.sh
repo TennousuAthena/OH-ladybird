@@ -104,8 +104,10 @@ export JAVA_HOME="${JAVA_HOME:-/Applications/DevEco-Studio.app/Contents/jbr/Cont
 export DEVECO_SDK_HOME="${DEVECO_SDK_HOME:-/Applications/DevEco-Studio.app/Contents/sdk}"
 export QT_HARMONYOS_HVIGOR="${QT_HARMONYOS_HVIGOR:-/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw}"
 cd "$probe_root"
-bash "$probe_root/scripts/build-toolchain-probe.sh"
+toolchain_build="$native_build/toolchain-probe"
+bash "$probe_root/scripts/build-toolchain-probe.sh" "$toolchain_build" Release
 cmake --preset "$browser_preset" -B "$package_build" -DOH_LADYBIRD_CORE_BUILD="$native_build" \
+    -DOH_LADYBIRD_TOOLCHAIN_BUILD="$toolchain_build" -DOH_LADYBIRD_TOOLCHAIN_RUST_PROFILE=release \
     -DOH_LADYBIRD_ENABLE_PAGE_GPU="$page_gpu" -DOHOS_SKIA_PREFIX="$skia_prefix" \
     -DOH_LADYBIRD_COMPILE_API=26 -DOH_LADYBIRD_TARGET_API=26 -DOH_LADYBIRD_COMPATIBLE_API=26 \
     -DOH_LADYBIRD_ENABLE_WEBGL_CONSENT_SMOKE="$consent_smoke" \
