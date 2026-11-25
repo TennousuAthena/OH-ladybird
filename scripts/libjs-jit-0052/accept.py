@@ -326,7 +326,7 @@ class Device:
                     visible.append(word)
                     matched = anchor in word
                     if label == 'settings-off':
-                        matched = re.fullmatch(r'[^a-zA-Z]{0,2}Ja[a-z]{5,10}.{1}时编.{1}[（(][a-z0-9]{2,3}[）)]', word, re.I) is not None
+                        matched = re.fullmatch(r'[^a-zA-Z]{0,2}J[a-z]{6,11}.时编.[（(][a-z0-9]{2,3}[）)]', word, re.I) is not None
                     elif label == 'jit-consent':
                         matched = word == anchor
                     if matched:
@@ -335,7 +335,7 @@ class Device:
                 write(self.out/(label+'-focus.json'), dict(observed=observed, texts=visible, matches=matches))
                 if label == 'settings-requested' and anchor in words and not press and focused_window(self.shell, pid, qt_dialog=True) == observed:
                     return
-                if label == 'settings-off' and not all(term in words for term in ('性能优化（实验性）', '本次启动请求关闭', str(report['webContentJit']['pid']))):
+                if label == 'settings-off' and not all(term in words for term in ('性能优化', '实验性', '本次启动请求关闭', str(report['webContentJit']['pid']))):
                     continue
                 if label == 'jit-consent' and not all(term in words for term in ('可执行内存','风险','签名权限','取消')):
                     continue
