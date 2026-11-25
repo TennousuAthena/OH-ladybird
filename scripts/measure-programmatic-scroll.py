@@ -25,6 +25,7 @@ from audited_speedometer import EXPRESSIONS
 from serve import MediaHandler
 
 PAGE_SHA256 = '4c17ff19ca71d3d0bd8fac7b9e6bd2b1c533975e7ee117e6779840531ae56b80'
+ZERO_HIT = 'audited-zero-hit'
 conditions = runpy.run_path(str(HERE/'media-measure/conditions.py'))
 guard = runpy.run_path(str(HERE/'input_guard.py'))
 project_surface = runpy.run_path(str(HERE/'collect-browser-scroll.py'))['project_surface']
@@ -69,6 +70,7 @@ def scroll_server(pages, results):
     digest = hashlib.sha256(body).hexdigest()
     hits = [term for term in EXPRESSIONS if term.encode() in body]
     save(pages.parent/'static-audit.json', dict(page=fixture.name, sha256=digest, expressions=EXPRESSIONS, hits=hits,
+                                              workload='fps', files={fixture.name:digest},
                                               auditedRevision='52241efab697ab2f2faf12211cb9dde154248093'))
     require(not hits and digest == PAGE_SHA256, '滚动页面哈希或无音频静态审计不符')
     results.mkdir()
@@ -106,10 +108,47 @@ def scroll_server(pages, results):
     return http
 
 
+def verify_zero_hit_arm(directory, rid, audit_path):
+    audit = read(audit_path)
+    require(audit['workload']=='fps' and audit['hits']==[] and audit['expressions']==list(EXPRESSIONS)
+            and audit['files']=={fixture.name:PAGE_SHA256}, '程序化滚动静态审计不符')
+    served = read(directory/'served-page.json')
+    require(served['runId']==rid and served['sha256']==PAGE_SHA256,'本臂发布页面与审计不符')
+    guard_dir = directory/'renderer-guard'
+    summary = read(guard_dir/'summary.json')
+    interval = summary['maxIntervalNs']
+    require(summary['ok'] is True and summary['mode']==ZERO_HIT and summary['workload']=='fps'
+            and summary['auditSha256']==performance['digest'](audit_path)==performance['digest'](guard_dir/'source-audit.json')
+            and type(interval) is int and 0 < interval <= 1_000_000_000, '渲染流守卫模式、审计哈希或实际采样间隔不符')
+    middle = sorted(guard_dir.glob('during-*'))
+    require(len(middle)>=2 and all(path.name==f'during-{index:05d}' for index,path in enumerate(middle,1)),
+            '缺少轮内后台渲染流样本')
+    previous = {}
+    maximum = 0
+    for phase in [guard_dir/'before', *middle, guard_dir/'after']:
+        sample = read(phase/'receipt.json')
+        require(sample['phase']==phase.name and sample['ok'] is True,'渲染流采样回执无效')
+        for clock in ('host','device'):
+            start, end = sample[clock+'StartNs'], sample[clock+'EndNs']
+            prior_start, prior_end = previous.get(clock,(start,start))
+            require(type(start) is int and type(end) is int and prior_end<=start<=end
+                    and end-prior_start==sample[clock+'IntervalNs'],'渲染采样时间戳与间隔不符')
+            maximum = max(maximum,end-prior_start)
+            previous[clock] = (start,end)
+    require(maximum==interval,'逐样本复算的最大间隔与守卫汇总不符')
+    for name in ('routes.txt','volume.txt'):
+        same = (guard_dir/'before'/name).read_bytes()==(guard_dir/'after'/name).read_bytes()
+        require(summary[name] is same,'音频原表与变化记录不符')
+    return interval
+
+
 def capture(args, browser, directory, baseline, results, http):
     directory.mkdir()
     rid = uuid.uuid4().hex
-    with renderer_guard(device=args.device, hdc=args.hdc, directory=directory/'renderer-guard') as audio:
+    audit_path = directory.parent/'static-audit.json'
+    zero_hit = args.renderer_mode==ZERO_HIT
+    options = dict(mode=ZERO_HIT,workload='fps',audit=audit_path) if zero_hit else {}
+    with renderer_guard(device=args.device, hdc=args.hdc, directory=directory/'renderer-guard', **options) as audio:
         def checkpoint():
             audio.checkpoint()
             require(not (directory/'audio-abort.json').exists(),'音频守卫已中止页面')
@@ -120,6 +159,9 @@ def capture(args, browser, directory, baseline, results, http):
             checkpoint()
         finally:
             http.active = None
+    if zero_hit:
+        row['maxRendererIntervalNs'] = verify_zero_hit_arm(directory,rid,audit_path)
+    row['rendererMode'] = args.renderer_mode
     save(directory/'arm.json',row)
     return row
 
@@ -225,6 +267,8 @@ def main():
     for name in ('output','project','conditions','warm-identity','normal-hap','ocr'):
         parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--device',required=True)
+    parser.add_argument('--renderer-mode',choices=('strict',ZERO_HIT),default='strict',
+                        help='audited-zero-hit 仅用于锁定的零命中滚动页，路由只记录')
     parser.add_argument('--pairs',type=int,choices=range(1,11),default=5)
     parser.add_argument('--hdc',type=Path,default=Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc'))
     args = parser.parse_args()
@@ -255,7 +299,7 @@ def main():
     require(hdc('shell','param get const.product.model').strip()=='HAD-W32','设备型号不符')
     baseline = conditions['read_conditions'](lambda *cmd:hdc('shell',shlex.join(cmd)),root/'conditions.txt',None)
     summary = dict(protocol='programmatic-scroll-present-v1',normalHapSha256=digest,requestedPairs=args.pairs,complete=False,
-                   fixtureSha256=PAGE_SHA256,pairs=[])
+                   fixtureSha256=PAGE_SHA256,rendererMode=args.renderer_mode,pairs=[])
     reference = None
     save(root/'programmatic-summary.json',summary)
     with performance['serving'](http) as port:

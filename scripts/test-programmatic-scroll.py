@@ -53,9 +53,56 @@ class ProgrammaticScrollTest(unittest.TestCase):
             http = SimpleNamespace(server_port=1)
             with patch.dict(capture.__globals__,renderer_guard=failing_guard,measure_arm=Mock(return_value={})):
                 with self.assertRaisesRegex(ValueError,'post route changed'):
-                    capture(SimpleNamespace(device='host',hdc='unused'),'ladybird',root/'arm',{},root,http)
+                    capture(SimpleNamespace(device='host',hdc='unused',renderer_mode='strict'),'ladybird',root/'arm',{},root,http)
             self.assertIsNone(http.active)
             self.assertFalse((root/'arm/arm.json').exists())
+
+    def test_zero_hit_arm_acceptance(self):
+        capture = collector['capture']
+        config = SimpleNamespace(device='host',hdc='unused',renderer_mode='audited-zero-hit')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pages = root/'pages'
+            pages.mkdir()
+            shutil.copyfile(collector['fixture'],pages/collector['fixture'].name)
+            http = collector['scroll_server'](pages,root/'results')
+            self.addCleanup(http.server_close)
+            audit = root/'static-audit.json'
+            guard_dir = root/'arm/renderer-guard'
+            summary = {'ok':True,'mode':'audited-zero-hit','workload':'fps','maxIntervalNs':1_000_000_000,
+                       'auditSha256':collector['performance']['digest'](audit),'routes.txt':False,'volume.txt':True}
+            @contextmanager
+            def fake_guard(**kwargs):
+                self.assertEqual(kwargs,dict(device='host',hdc='unused',directory=guard_dir,mode='audited-zero-hit',workload='fps',audit=audit))
+                for index,phase in enumerate(('before','during-00001','during-00002','after')):
+                    target = guard_dir/phase
+                    target.mkdir(parents=True)
+                    start = index*900_000_000
+                    sample = dict(ok=True,phase=phase)
+                    for clock in ('host','device'):
+                        sample.update({clock+'StartNs':start,clock+'EndNs':start+100_000_000,
+                                       clock+'IntervalNs':1_000_000_000 if index else 100_000_000})
+                    (target/'receipt.json').write_text(json.dumps(sample))
+                    (target/'routes.txt').write_text('A2DP' if phase=='before' else 'SPEAKER')
+                    (target/'volume.txt').write_text('unchanged')
+                yield Mock()
+                (guard_dir/'source-audit.json').write_bytes(audit.read_bytes())
+                (guard_dir/'summary.json').write_text(json.dumps(summary))
+            def measure(args,browser,directory,baseline,results,port,rid,checkpoint):
+                checkpoint()
+                (directory/'served-page.json').write_text(json.dumps(dict(runId=rid,sha256=collector['PAGE_SHA256'])))
+                return dict(runId=rid)
+            with patch.dict(capture.__globals__,renderer_guard=fake_guard,measure_arm=measure):
+                row = capture(config,'system',root/'arm',{},root/'results',http)
+            self.assertEqual(row['maxRendererIntervalNs'],1_000_000_000)
+            verify = lambda: collector['verify_zero_hit_arm'](root/'arm',row['runId'],audit)
+            for changed in [dict(maxIntervalNs=1_000_000_001),dict(maxIntervalNs=500_000_000),dict(mode='strict'),dict(workload='JetStream2.2'),
+                            dict(auditSha256='0'*64),dict(ok=False),{'routes.txt':True}]:
+                (guard_dir/'summary.json').write_text(json.dumps(dict(summary,**changed)))
+                with self.subTest(changed=changed), self.assertRaises(ValueError): verify()
+            (guard_dir/'summary.json').write_text(json.dumps(summary))
+            (guard_dir/'during-00001/receipt.json').unlink()
+            with self.assertRaises(FileNotFoundError): verify()
 
     def test_presented_metric(self):
         with tempfile.TemporaryDirectory() as tmp:
