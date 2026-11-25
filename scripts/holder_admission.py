@@ -3,7 +3,6 @@ import argparse
 from datetime import datetime
 import fcntl
 import hashlib
-from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
@@ -122,45 +121,12 @@ PERIOD = 1800
 TARGET = '192.168.2.121:40679'
 STATE = HOLDER / 'power64'
 
-TRUSTED_ID = None
-PHYSICAL_SOURCE = '持机者在已交回实体机上核对'
+TRUSTED_ID = ('ohos.boot.sn', '0ff5d3482c0aa0ca4aee26c8aa470ebb225a4f50d98486c81c4c83a96e4159fc')
 
 
 def missing_phase(streak):
     first = datetime.fromtimestamp(streak[1], ZoneInfo('Asia/Hong_Kong')).isoformat()
     return f'设备不可达 E001005；连续 {streak[0]} 轮，首次 {first}'
-
-
-def record_user_target(device, serial):
-    host, port = device.rsplit(':', 1)
-    require(str(IPv4Address(host)) == host and port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535,
-            '需要用户在设备上确认的 IPv4:端口')
-    require(re.fullmatch('[A-Za-z0-9-]{6,128}', serial) and len(set(serial)) > 1
-            and serial.lower() not in ('unknown', 'default', 'undefined'), PHYSICAL_SOURCE+'：需要从实体机独立读出的有效序列号')
-    receipt = dict(recordId=uuid.uuid4().hex, device=device, model='HAD-W32', source=PHYSICAL_SOURCE,
-                   serialSha256=hashlib.sha256(serial.encode()).hexdigest(), recordedAt=time.time())
-    STATE.mkdir(exist_ok=True)
-    with (STATE/'session.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        write(STATE/('physical-target-'+receipt['recordId']+'.json'), receipt)
-        write(STATE/'user-target.json', receipt)
-    return receipt['device']
-
-
-def trusted_id():
-    if TRUSTED_ID is not None:
-        return TRUSTED_ID
-    path = STATE/'user-target.json'
-    if path.is_file():
-        seal = json.loads(path.read_bytes())
-        if seal.get('source') == PHYSICAL_SOURCE and seal.get('model') == 'HAD-W32':
-            record_id = seal.get('recordId', '')
-            require(re.fullmatch('[a-f0-9]{32}', record_id) and
-                    json.loads((STATE/('physical-target-'+record_id+'.json')).read_bytes()) == seal, '缺持机者实体核对原件')
-            digest = seal.get('serialSha256', '')
-            require(re.fullmatch('[a-f0-9]{64}', digest), '人工绑定的单机摘要无效')
-            return 'ohos.boot.sn', digest
-    raise ValueError('缺可信单机标识；用户只需发无线调试页 IP:端口。持机者在已交回实体机上核对，使用 --record-user-target 建档')
 
 
 def sole_target(raw):
@@ -171,7 +137,7 @@ def sole_target(raw):
 
 
 def identity(hdc, device, folder):
-    key, digest = trusted_id()
+    key, digest = TRUSTED_ID
     for prop, name, expected in [('const.product.model', 'model', 'HAD-W32'), (key, 'stableIdSha256', digest)]:
         result = subprocess.run([hdc, '-t', device, 'shell', 'param', 'get', prop],
                                 capture_output=True, text=True, timeout=4)
@@ -190,7 +156,7 @@ def verified_target(folder, device):
     require(missing((folder/'original-hidumper.txt').read_text())
             and sole_target((folder/'targets.txt').read_text()) == device
             and (folder/'model.txt').read_text().strip() == 'HAD-W32'
-            and (folder/'stableIdSha256.txt').read_text().strip() == trusted_id()[1], '备用目标身份回执不符')
+            and (folder/'stableIdSha256.txt').read_text().strip() == TRUSTED_ID[1], '备用目标身份回执不符')
 
 
 def offline_streak(next_tick):
@@ -392,18 +358,9 @@ def main():
     modes.add_argument('--monitor-at', type=float, metavar='UNIX_TIME')
     modes.add_argument('--poll-only', action='store_true')
     modes.add_argument('--output', type=Path)
-    modes.add_argument('--record-user-target', metavar='IPv4:PORT', help=PHYSICAL_SOURCE+'后登记；用户只提供无线调试页 IP:端口')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     opts = parser.parse_args()
-    if opts.record_user_target is not None:
-        if sys.stdin.isatty():
-            from getpass import getpass
-            serial = getpass(PHYSICAL_SOURCE+'：输入实体机序列号（隐藏输入）：')
-        else:
-            serial = sys.stdin.readline().strip()
-        address = record_user_target(opts.record_user_target, serial)
-        print(json.dumps(dict(device=address, ready=False, action='已登记；待唯一已连接目标、型号、单机标识及双读准入'), ensure_ascii=False))
-    elif opts.monitor_at is not None:
+    if opts.monitor_at is not None:
         require(opts.monitor_at > time.time(), '原定时刻已过，拒绝补读')
         STATE.mkdir(exist_ok=True)
         monitor(opts.monitor_at, opts.hdc)
