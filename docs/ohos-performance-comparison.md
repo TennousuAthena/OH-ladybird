@@ -59,6 +59,14 @@ HAD-W32 上的 0047 普通候选包 SHA256 为 3e612f90652811fd11f4e61c7031a7e99
 
     python3 scripts/summarize-paired-benchmark.py build/speedometer-ipc0047-five/summary.json
 
+## JetStream、MotionMark 与 JIT 的补测记录
+
+0047 普通包首次运行 JetStream 2.2 时，截图在本轮 URL 下显示 “This tab crashed”，网页没有回传成绩。页内初始化时序已修正，采集器增加同一 WebContent 的退出证据归档；原轮的故障信号与调用栈仍未知。原始截图位于 build/accept-closeout-11/0047-bench/JetStream2.2/1-ladybird/early-inspection.jpeg。详见 [JetStream 诊断](jetstream-0047-diagnosis.md)。
+
+0047 使用解释器。已复核上述 HAP 哈希、验签回执及签名 profile；该 debug profile 的 allowed-acls 为空，不含 ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY。该结果仅回答签名授权问题，进程内的系统安全模式及实际分配结果须另取真机回执。精简记录在 build/accept-closeout-11/0047-jit-signing.json。
+
+11 月 25 日白天的 MotionMark 1.2 原始回传保存于 build/accept-closeout-11/0047-motion/results。前两对亮度均为 68，第三对从 68 变为 36，系统报告自动亮度为 ON。应按每轮条件核对八项分数、网页总分、外窗几何与音量恢复；这批数据不参与固定亮度五对比较。
+
 ## 本地导航页滚动与内存（五对）
 
 同机交替改变两端先后顺序，十次外窗均为 3120×2080，亮度档位 2，电池温度 27°C。各格按 Ladybird / 系统浏览器排列。FPS 为手势计时区间内归属目标 surface 的帧数除以区间时长，P95 为该轮呈现帧间隔的第 95 百分位。PSS 为该次可归属进程的合计。
