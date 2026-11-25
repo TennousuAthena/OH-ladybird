@@ -125,6 +125,8 @@ class Session:
         self.update(active=bundle)
 
     def stop(self):
+        if self.record.get('warmProject'):
+            return
         bundle = self.record['active']
         if not bundle:
             return
@@ -189,11 +191,12 @@ def collect(args, out):
         subprocess.run(['xcrun','swiftc', HERE.parent/'read-device-screenshot.swift','-o',ocr], check=True)
     session = Session(out, dict(device=args.device, hdc=str(args.sdk.resolve()/'toolchains/hdc'), reader=remote, volume_backend=args.volume_backend,
                                 policy_arg=args.policy_arg, routes_arg=args.routes_arg, volume_method=args.volume_method,
-                                forward=None, reader_pending=False, volume_restored=False, active=None, finished=False))
+                                forward=None, reader_pending=False, volume_restored=False, active=None, finished=False,
+                                warmProject=bool(getattr(args, 'warm_project', None))))
     paired = runpy.run_path(str(HERE.parent / 'collect-paired-navigation.py'))['main']
     results = out / 'results'
     report = {}
-    with server(pages, results) as http:
+    with server(pages, results, benchmark=session.record['warmProject']) as http:
         port = str(http.server_port)
         address = 'tcp:' + port
         session.model()
@@ -216,11 +219,14 @@ def collect(args, out):
                                                    out / (suite + '-setup-stable'), None)
                         status = paired(['--device',args.device,'--port',port,'--results',str(results),'--ocr',str(ocr),'--output-dir',str(target),
                                          '--pairs',str(args.pairs),'--suite',suite,'--pages',str(pages),'--benchmark-source',str(source),'--hdc',session.record['hdc'],
-                                         *(['--browser', args.browser] if args.browser else [])],
+                                         *(['--browser', args.browser] if args.browser else []),
+                                         *(['--warm-project', str(args.warm_project)] if session.record['warmProject'] else [])],
                                         before_start=session.before, after_result=session.after, manage_port=False,
                                         setup_conditions=setup)
                         if status:
                             raise RuntimeError('采集器未取得完整成绩，见该套件目录')
+                        if session.record['warmProject']:
+                            session.volume('check', target/'mute-after')
                         report[suite] = dict(samples=validate(target, results, suite, args.pairs, args.browser), complete=True)
                     except Exception as error:
                         report[suite] = dict(complete=False, error=str(error))
@@ -249,6 +255,7 @@ def main(argv=None):
     run.add_argument('--suite', choices=SUPPORTED_TREES)
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
     run.add_argument('--browser', choices=('ladybird', 'system'), help='每轮只测指定浏览器，结果作为独立样本')
+    run.add_argument('--warm-project', type=Path)
     run.add_argument('--volume-method', choices=('toggle',), default='toggle')
     run.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
     run.add_argument('--policy-arg', default='-v')
@@ -257,6 +264,8 @@ def main(argv=None):
     for command in (run, restore):
         command.add_argument('--output', type=Path, required=True)
     args = parser.parse_args(argv)
+    if getattr(args, 'warm_project', None) and args.suite != 'Speedometer3.1':
+        parser.error('此暖进程入口仅适用于 Speedometer3.1')
     out = args.output.resolve()
     if args.action == 'run':
         out.mkdir(parents=True, exist_ok=False)

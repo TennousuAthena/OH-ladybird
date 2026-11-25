@@ -120,7 +120,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--frame-ids', action='store_true')
     args = parser.parse_args(argv)
-    if args.warm_project and (not (args.suite == 'mirror' or (args.suite == 'navigation' and args.scroll)) or args.painting or args.high_refresh_window or args.early_vsync or args.stride_copy):
+    if args.warm_project and (not (args.suite in ('mirror','Speedometer3.1') or (args.suite == 'navigation' and args.scroll)) or args.painting or args.high_refresh_window or args.early_vsync or args.stride_copy):
         parser.error('暖项目标签仅适用于不覆盖启动设置的镜像测量')
     if args.painting == 'high-refresh' and args.high_refresh_window is None:
         args.high_refresh_window = 'on'
@@ -291,6 +291,17 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     initial_conditions = conditions
                 row.update(conditions)
                 idle_after_exit = None
+                if args.warm_project and args.suite == 'Speedometer3.1':
+                    warm = runpy.run_path(str(Path(__file__).with_name('warm_speedometer.py')))
+                    try:
+                        warm['collect'](args, browser, bundle, ability, rid, url, row, directory, shell,
+                            capture, read_conditions, initial_conditions)
+                    except BaseException as error:
+                        row.update(valid=False, error=str(error) or type(error).__name__)
+                        finish_row(aborted=True)
+                        raise
+                    finish_row()
+                    continue
                 if args.warm_project and args.scroll:
                     project = runpy.run_path(str(Path(__file__).with_name('mirror_project.py')))
                     url = f'http://127.0.0.1:{args.port}/navigation-comparison.html?run={rid}&warm=1'

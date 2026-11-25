@@ -90,6 +90,30 @@ class HostReplay(unittest.TestCase):
                 self.assertEqual((arm/'ready').exists(), mode == 'ok')
                 self.assertEqual(api['read'](arm/'recovered')['aborted'], mode != 'ok')
 
+    def test_warm_speedometer_dispatch_and_recovery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            args = SimpleNamespace(device='fixture', sdk=root, hdc=root/'hdc', source=root, ocr=root/'ocr', warm_project=root/'project')
+            with patch.dict(os.environ, clear=True), patch('subprocess.run') as dispatch:
+                api['collect']('Speedometer3.1', 'system', root, args, None)
+            command, = dispatch.call_args.args
+            self.assertEqual(Path(command[1]).name, 'run-input-guard.py')
+            self.assertEqual(command[command.index('--warm-project')+1], str(args.warm_project))
+            self.assertEqual(command[command.index('--volume-backend')+1], 'service')
+            record = dict(warmProject=True, finished=False, reader_pending=False, volume_restored=False,
+                          forward=None, active=api['stats']['SYSTEM'])
+            session = api['quiet']['Session'](root, record)
+            (root/'volume').mkdir()
+            (root/'volume/volume-session.json').touch()
+            with patch.object(session, 'hdc', side_effect=AssertionError('unexpected device command')), patch.object(session, 'model'), patch.object(session, 'volume') as volume:
+                volume.side_effect = RuntimeError('fixture mute check failure')
+                with self.assertRaises(RuntimeError):
+                    session.after(record['active'], root)
+                volume.side_effect = None
+                session.restore()
+                volume.assert_called_with('restore')
+                self.assertTrue(api['read'](root/'recovery.json')['finished'])
+
     def test_outer_guard_and_abort(self):
         args = SimpleNamespace(device='fixture', hdc='fixture-hdc')
         calls = []

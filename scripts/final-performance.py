@@ -45,6 +45,8 @@ def workload(case, args):
         quiet['preflight'](source, [case])
         tree = quiet['SUPPORTED_TREES'][case]
         files = [SCRIPTS / 'browserbench-launcher.html', SCRIPTS / 'browserbench-result.js', SCRIPTS / 'prepare-browserbench-run.py']
+        if case == 'Speedometer3.1' and getattr(args, 'warm_project', None):
+            files.append(SCRIPTS/'warm_speedometer.py')
         return hashlib.sha256((tree + ''.join(map(digest, files))).encode()).hexdigest()
     if case.startswith('mirror-'):
         mirror['load_assets']()
@@ -95,8 +97,9 @@ def collect(case, browser, arm, args, log):
         require(row['status'] == 0 and not row['missing'], '单项媒体采集失败')
         return out/row['directory']/'summary.json'
     if case in stats['BENCH']:
+        warm_flags = ['--warm-project', args.warm_project] if getattr(args, 'warm_project', None) else []
         invoke(MEDIA/'quiet-browserbench.py', '--suite', case, '--browser', browser, '--pairs', 1, '--sdk', args.sdk,
-               '--source', args.source, '--ocr', args.ocr, '--volume-backend', 'service', '--output', out, action='run')
+               '--source', args.source, '--ocr', args.ocr, '--volume-backend', 'service', '--output', out, *warm_flags, action='run')
         return out/case/'summary.json'
     pages, results = arm/'pages', arm/'results'
     pages.mkdir()
@@ -199,7 +202,7 @@ def derive(archive, arm):
     observed = begin['observed']
     conditions = dict(device=begin['device'], power='AC', brightness=brightness, screenRect=rect,
                       refreshHz=observed['refreshHz'], fontScale=observed['fontScale'], workloadSha256=begin['workloadSha256'])
-    if (case.startswith('mirror-') or case == 'fps') and row.get('mirrorProtocol'):
+    if (case.startswith('mirror-') or case in ('fps','Speedometer3.1')) and row.get('mirrorProtocol'):
         conditions['mirrorProtocol'] = row['mirrorProtocol']
         conditions['viewport'] = row['viewport']
     entry = dict(**base, source=str(source.relative_to(archive)), sourceSha256=end['sourceSha256'], runId=rid, conditions=conditions,
@@ -272,6 +275,13 @@ def acquire(args, root):
         hashes['0047'] = digest(args.baseline_hap)
         require(hashes['0047'] == stats['BASELINE'], '0047 包不符')
     cases = list(dict.fromkeys(args.case or CASES))
+    if getattr(args, 'warm_project', None) and 'Speedometer3.1' in cases:
+        project = args.warm_project
+        require(read(project/'session.json')['device'] == args.device and (project/'before-system-windows.txt').is_file(),
+                '暖测项目会话或原系统窗口回执缺失')
+        lookup = runpy.run_path(str(SCRIPTS/'warm_speedometer.py'))['project_url']
+        for browser in ('ladybird','system'):
+            lookup(project, browser)
     workloads = {case: workload(case, args) for case in cases}
     proof = read(args.conditions)
     require(proof['device'] == args.device and proof['idleForProject'] is True and proof['keepAwakeVerified'] is True, '持机者的保活记录与目标不符')
@@ -281,7 +291,7 @@ def acquire(args, root):
     else:
         write_record(root/'package.json', config)
     require(subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'param get const.product.model'], text=True).strip() == 'HAD-W32', '设备型号不符')
-    if not getattr(args, 'warm_project', None) and 'system' in sides and any(case.startswith('mirror-') or case == 'fps' for case in cases):
+    if not getattr(args, 'warm_project', None) and 'system' in sides and any(case.startswith('mirror-') or case in ('fps','Speedometer3.1') for case in cases):
         pid = subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'pidof '+stats['SYSTEM']], text=True).strip()
         require(not pid, '系统浏览器已有进程，请使用双侧 --warm-project')
     if not args.ocr.is_file() and any(case == 'fps' or case.startswith('mirror-') for case in cases):
@@ -388,8 +398,8 @@ def main(argv=None):
     root = args.archive.resolve()
     if args.mode == 'run':
         if bool(args.warm_project) != bool(args.warm_identity) or (args.warm_project and
-                (args.against != 'system' or args.return_hap or not args.case or any(case != 'fps' and not case.startswith('mirror-') for case in args.case))):
-            parser.error('暖测需要项目页和安装身份，限定 system 对照的 fps 或镜像 case，使用当前安装包交还')
+                (args.against != 'system' or args.return_hap or not args.case or any(case not in ('fps','Speedometer3.1') and not case.startswith('mirror-') for case in args.case))):
+            parser.error('暖测需要项目页和安装身份，限定 system 对照的 Speedometer3.1、fps 或镜像')
         if args.first_pair < 1 or (any(case.startswith('video-') for case in args.case or CASES) and not args.samples):
             parser.error('轮次从 1 开始；媒体项目需要 --samples')
         root.mkdir(parents=True, exist_ok=True)

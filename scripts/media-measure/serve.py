@@ -54,6 +54,11 @@ def prepare_pages(output, samples):
     return pages
 
 
-def server(pages, results):
+class BenchmarkHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
+
+
+def server(pages, results, *, benchmark=False):
     results.mkdir()
-    return ThreadingHTTPServer(('127.0.0.1', 0), partial(MediaHandler, directory=pages, results_dir=results))
+    server_type = BenchmarkHTTPServer if benchmark else ThreadingHTTPServer
+    return server_type(('127.0.0.1', 0), partial(MediaHandler, directory=pages, results_dir=results))

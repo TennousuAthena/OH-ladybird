@@ -144,9 +144,10 @@ def main():
         if endpoint in hdc('fport','ls').split(): raise RuntimeError('端口已占用')
         hdc('rport',endpoint,endpoint)
         try:
-            write(args.session/'session.json',dict(device=args.device))
-            for browser in ('ladybird','system'):
-                print(browser, f'http://127.0.0.1:{server.server_port}/{server.token}/{browser}',flush=True)
+            pages = {browser: f'http://127.0.0.1:{server.server_port}/{server.token}/{browser}' for browser in ('ladybird','system')}
+            write(args.session/'session.json',dict(device=args.device, projectUrls=pages))
+            for browser, url in pages.items():
+                print(browser, url, flush=True)
             server.serve_forever()
         finally:
             hdc('fport','rm',endpoint,endpoint)

@@ -98,6 +98,10 @@ def extract(case, entry, source, data, bundle):
     if case in BENCH:
         require(row['suite'] == case and row['completed'] is True and row['valid'] is True and not (directory / 'crash.json').exists(), '基准崩溃或未完成')
         receipt = read(source.parent / entry['webReceipt'])
+        if row.get('mirrorProtocol') or entry['conditions'].get('mirrorProtocol'):
+            require(case == 'Speedometer3.1' and row.get('mirrorProtocol') == entry['conditions'].get('mirrorProtocol') == 'warm-project-v1'
+                    and row.get('projectReturned') is True and row['viewport'] == receipt['viewport'] == entry['conditions']['viewport']
+                    and ('Ladybird/' if browser == 'ladybird' else 'HuaweiBrowser/') in receipt['userAgent'], '暖基准项目页交还或身份不符')
         require((directory / 'run-id.txt').read_text().strip() == rid and receipt['valid'] is True and
                 (receipt['runId'], receipt['suite'], receipt['score']) == (rid, case, row['score']), '网页成绩不匹配')
         metrics = dict(score=number(row['score']))
