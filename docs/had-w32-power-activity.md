@@ -27,4 +27,8 @@
 
 现场与单因素证据支持将这两次滚动中止归入项目点击后的延迟活动。已中止的样本没有完整滚动区间，仍排除。未来采集只在登记的动作边界核对回执，额外的触摸、按键或稳定后的前进仍应中止。三次负对照只说明本次条件下的结果。
 
+## 16:26 窗口预检的并行查询
+
+监督方自报在 16:26:20–16:26:35 执行了三条只读 HDC 查询，读取显示电源服务的亮度和自动调节状态，以及电池服务的供电类型。16:26:35 写出的结果为亮度 73、自动调节 OFF、pluggedType 1。持机者同时在 22-geometry-mode 的窗口预检中切换浏览器，日志在 16:26:33 记录系统浏览器打开全屏测试页。该区间登记为已知并行观测，无正式性能分数；具体活动广播仍按项目输入和设备日志逐条核对。
+
 公开 OpenHarmony 电源管理源码的比对版本为 `8702c4da9658d16d005afd38c5f431a2de1b0bbf`。该版本的 `services/native/src/power_state_machine.cpp` 第 802–810、2615 行只保存和导出最近一次活动的时刻。限流常量在 `interfaces/inner_api/native/include/power_state_machine_info.h` 第 45 行，为 100 毫秒。公开接口在 `services/native/src/power_mgr_service.cpp` 第 1451–1476 行记录调用方并进入内部方法；指针输入、轴输入和亮屏锁也可直接调用内部方法。可对照 `services/native/src/wakeup/wakeup_controller.cpp` 第 832、882 行与 `services/native/src/runninglock/running_lock_mgr.cpp` 第 112 行。上述源码用于辨认可能的入口；本机系统镜像的构建提交尚未核实。
