@@ -14,6 +14,14 @@ HAD 单因素对照路径为 build/had21-power.Rd4Qg1gj。18 个阴性条件各�
 
 主机可运行 python3 scripts/test-input-guard.py 和 python3 scripts/test-input-guard-runner.py，后者使用模拟 HDC，不连接设备。
 
+## 三镜像单样本重试（#30）
+
+持机者沿用现有 `final-performance.py run` 的 `--case mirror-go`、`mirror-lua`、`mirror-python` 入口，由每个测量臂启动自己的守护。已有整批外层守护的会话遇到失败仍交还，由持机者处理。不要叠加守护。单样本路径要求固定一个站点、一个浏览器和一轮，原有配对顺序保持。
+
+2026-11-25 19:55:04.233 的归档记录将限流归属到 PID 12261 的 `com.huawei.hmsapp.hiai.vision/LOGLIMIT`。新守护在 `events.jsonl` 保存实时限流整行、标签分类与守护状态。只有完整来源标签和 `LOGS OVER PROC QUOTA` 丢行正文均匹配时才继续；该行不推进日志水位。历史 PID 不用于放行。裸 LOGLIMIT、未识别来源或配额范围、流中断、时钟异常、真人或未登记输入均中止交还。关键电源、输入和注入来源明确报告日志丢失时，作废当次样本。清理异常、暖项目标签缺少交还回执或同轮另有输入异常也交还。
+
+每次补采使用新守护、镜像端口及回执目录。重试开始前连续观察至少 300 秒，核对交流供电、常亮、固定亮度、最近活动和熄屏记录。最多补采两次。原日志保存在测量臂的 `input-guard`，失败采集文件和网页回执归档到其中的 `invalid-N`，后续守护和空闲读数在 `retry-N`。仅成功样本提供计分回执。主机专项回放运行 `python3 scripts/test-mirror-sample-retry.py`。
+
 ## 首轮 22-guard-normal 的事后核对
 
 在 build/had-fixed16.qkvvEaA5 下，22-guard-normal-broadcast/events.jsonl 只记录一次校时、一条标签范围和通用中止原因，没有项目输入登记。22-guard-normal-guarded.log 表明子进程正在编译主机 OCR，异常来自守护进程的 healthy()。首轮未保存触发时的日志时间和最后收包时刻，无法区分旧判据中的三种原因。

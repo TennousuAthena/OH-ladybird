@@ -20,6 +20,10 @@ def request(action, **fields):
         client.connect(address)
         client.sendall((json.dumps(dict(action=action, **fields))+'\n').encode())
         reply = json.loads(client.makefile('rb').readline(4096))
+    if reply.get('ok') is False and reply.get('kind') == 'critical-log-loss':
+        error = InterruptedError(reply['error'])
+        error.critical_log_loss = True
+        raise error
     require(reply.get('ok') is True, reply.get('error', '输入守护回执缺失'))
     return reply
 

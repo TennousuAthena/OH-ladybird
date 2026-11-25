@@ -12,14 +12,29 @@ import threading
 import time
 
 from input_guard import Ledger, STREAM_TIMEOUT, require
+from mirror_sample_retry import LogLoss, run_mirror, mirror_sample, wait_idle
 
 
-def run(args):
+def loss_scope(tag, message):
+    marker = tag.split('/')[-1] == 'LOGLIMIT'
+    dropped = re.search(r'(?i)(?:dropped|skipped|lost)\s+\d+\s+(?:lines|logs)|\d+\s+(?:lines|logs)\s+(?:dropped|lost)', message)
+    if not marker and not dropped and not re.search(r'(?i)LOGLIMIT|LOGS OVER (?:PROC|DOMAIN) QUOTA', tag+' '+message):
+        return None
+    if (marker and re.fullmatch(r'(?:[A-Fa-f0-9]{5,8}/)?com\.huawei\.hmsapp\.hiai\.vision/LOGLIMIT', tag)
+            and re.search(r'\bLOGS OVER PROC QUOTA,\s*\d+ DROPPED, from time:', message)):
+        return 'vision'
+    if re.fullmatch(r'[A-Fa-f0-9]{5,8}/(?:powermgr/(?:LOGLIMIT|PowerSvc|PowerLock)|uitest/(?:LOGLIMIT|UiTestKit_Server)|multimodalinput/(?:LOGLIMIT|InputKeyFlow|InputDeviceManager))', tag):
+        return 'guard'
+    return 'unknown'
+
+
+def run(args, idle_before=False):
     args.output.mkdir(parents=True, exist_ok=False)
     prefix = [args.hdc, '-t', args.device, 'shell']
     ledger = Ledger()
     lock = threading.Condition()
     failures = []
+    losses = []
     watermark = 0
     armed = False
     last_packet = time.monotonic()
@@ -62,18 +77,31 @@ def run(args):
                 with lock:
                     match = re.fullmatch(r'(\d+)\.(\d{3})\s+(\d+)\s+(\d+)\s+\w\s+(\S+): (.*)',line.rstrip('\n'))
                     if not match:
+                        if 'LOGLIMIT' in line or loss_scope('',line):
+                            save('log-loss',scope='unparsed',line=line.rstrip('\n'))
                         require(not armed,'日志行格式无法核实'); continue
                     stamp = int(match[1])*1000+int(match[2])
+                    scope = loss_scope(match[5],match[6])
+                    if scope:
+                        save('log-loss',scope=scope,line=line.rstrip('\n'),armed=armed)
                     if stamp < epoch and not armed:
                         continue
                     upper = time.monotonic_ns()//1000000+high+10
                     require(stamp <= upper, f'日志时间超前 stamp={stamp} upper={upper}')
+                    if not armed and scope:
+                        require(scope == 'vision', '日志就绪前发现关键或未归属的限流')
+                        continue
                     if armed:
                         require(stamp>=epoch,'日志时钟倒退或迟到旧记录')
-                        if re.search(r'(?i)LOGLIMIT|(?:dropped|skipped|lost)\s+\d+\s+(?:lines|logs)|\d+\s+(?:lines|logs)\s+(?:dropped|lost)',line):
-                            raise InterruptedError('系统报告日志丢失或限流')
                         if any(label in line for label in ('USER_ACTIVITY','Add touchItem','Inject keyEvent','/multimodalinput/InputKeyFlow','/multimodalinput/InputDeviceManager')):
                             save('system',line=line.rstrip()); ledger.event(stamp,*match.groups()[2:])
+                        if scope == 'unknown':
+                            raise InterruptedError('无法归属的日志丢失或限流')
+                        if scope == 'guard':
+                            losses.append(stamp)
+                            lock.notify_all()
+                        if scope:
+                            continue
                         ledger.check_first_pulses(stamp)
                     watermark=max(watermark,stamp); last_packet=time.monotonic(); lock.notify_all()
             if not closing.is_set():
@@ -83,6 +111,8 @@ def run(args):
     thread = threading.Thread(target=monitor,daemon=True); thread.start()
     def healthy():
         require(not failures, failures[0] if failures else '')
+        if losses:
+            raise LogLoss('关键来源日志丢失或限流')
         now = time.monotonic_ns()//1000000
         require(time.monotonic()-last_packet < STREAM_TIMEOUT, '实时日志长期无新记录')
         if armed:
@@ -101,7 +131,8 @@ def run(args):
                 try:
                     packet=json.loads(self.rfile.readline(4096))
                     if packet['action']=='restore-status' and packet['device']==args.device:
-                        self.wfile.write((json.dumps(dict(ok=True,aborted=bool(failures),reason=next(iter(failures),None)))+'\n').encode()); return
+                        reason = next(iter(failures), '关键来源日志丢失或限流' if losses else None)
+                        self.wfile.write((json.dumps(dict(ok=True,aborted=bool(reason),reason=reason))+'\n').encode()); return
                     now=healthy()
                     require(packet['device']==args.device,'设备不匹配'); action=packet['action']; save('command',packet=packet)
                     reply=dict(ok=True)
@@ -128,6 +159,8 @@ def run(args):
                         rows=ledger.settle(watermark)
                         save('settled',inputs=rows,watermark=watermark)
                         reply['pulses']=[p[2] for p in rows[-1]['pulses']]
+                except LogLoss as error:
+                    reply=dict(ok=False,error=str(error),kind='critical-log-loss')
                 except Exception as error:
                     fail(error); reply=dict(ok=False,error=str(error))
                 self.wfile.write((json.dumps(reply)+'\n').encode())
@@ -141,6 +174,13 @@ def run(args):
                     save('armed',watermark=watermark)
                 worker=threading.Thread(target=server.serve_forever,daemon=True); worker.start()
                 try:
+                    if idle_before:
+                        def check():
+                            with lock: healthy()
+                        wait_idle(args, check)
+                        with lock:
+                            boundary = time.monotonic_ns()//1000000+high
+                            wait_for_evidence(lambda: watermark>=boundary, '重试前空闲期结尾缺少日志')
                     child=subprocess.Popen(args.command,env=dict(os.environ,OH_LADYBIRD_INPUT_GUARD=path),start_new_session=True)
                     try:
                         while child.poll() is None:
@@ -153,14 +193,29 @@ def run(args):
                             save('finished',watermark=watermark,returncode=child.returncode)
                         return child.returncode
                     except BaseException as error:
-                        with lock: fail(str(error) or type(error).__name__)
+                        if not isinstance(error, LogLoss):
+                            with lock: fail(str(error) or type(error).__name__)
                         if child.poll() is None:
                             child.send_signal(signal.SIGINT)
                             child.wait()
+                        if isinstance(error, LogLoss):
+                            with lock:
+                                require(child.returncode in (0,75,-signal.SIGINT,128+signal.SIGINT),
+                                        f'日志丢失时采集子进程另有失败：{child.returncode}')
+                                boundary = time.monotonic_ns()//1000000+high
+                                deadline = time.monotonic()+STREAM_TIMEOUT
+                                while watermark < boundary and not failures:
+                                    require(time.monotonic() < deadline, '丢日志后未重新取得越过清理边界的日志')
+                                    lock.wait(.05)
+                                require(not failures, failures[0] if failures else '')
                         raise
                 finally: server.shutdown()
     except BaseException as error:
-        with lock: fail(str(error) or type(error).__name__)
+        with lock:
+            armed = False
+            if isinstance(error, LogLoss) and failures:
+                raise InterruptedError(failures[0]) from error
+            fail(str(error) or type(error).__name__)
         raise
     finally:
         closing.set()
@@ -173,4 +228,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--hdc',default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--device',required=True); parser.add_argument('--output',required=True,type=Path)
-    parser.add_argument('command',nargs='+'); raise SystemExit(run(parser.parse_args()))
+    parser.add_argument('command',nargs='+'); args=parser.parse_args()
+    sample = mirror_sample(args.command)
+    raise SystemExit(run_mirror(args, sample, run) if sample else run(args))

@@ -25,8 +25,16 @@ def fake():
         print(f'{time.time()-42:.3f} 1842 3118 I C02900/powermgr/PowerLock: old',flush=True)
         time.sleep(17.8)
     last=0
+    marked=False
     while True:
         now=time.time()
+        if not marked and (folder/'marker').exists():
+            tag={'vision':'A00000/com.huawei.hmsapp.hiai.vision/LOGLIMIT','vision-domain':'A00000/com.huawei.hmsapp.hiai.vision/LOGLIMIT','critical':'C02902/powermgr/LOGLIMIT',
+                 'mixed':'C02902/powermgr/LOGLIMIT','unknown':'A00000/LOGLIMIT'}[mode]
+            reason = 'LOGS OVER PROC QUOTA, 7 DROPPED, from time: 1 to time: 2' if mode=='vision' else 'dropped 7 logs'
+            emit(tag,reason); marked=True
+            if mode=='mixed':
+                emit('C02902/powermgr/PowerSvc','PublishCustomizedEvent usual.event.power.USER_ACTIVITY ret=1')
         if (folder/'click').exists() and not sent:
             for pressed,phase,code,serial in [(1,'D',2,1),(0,'U',4,2)]:
                 emit('C03100/uitest/UiTestKit_Server',f'Add touchItem, finger:0, pressed:{pressed}, location:1, 2')
@@ -51,7 +59,11 @@ def child():
     folder=Path(os.environ['TEST_DIR'])
     try:
         mode=os.environ['MODE']
-        if mode in ('foreign','loss','future'):
+        if mode in ('critical','mixed','unknown','vision','vision-domain'):
+            (folder/'marker').touch()
+        if mode in ('critical','mixed','unknown','vision-domain'):
+            time.sleep(15)
+        elif mode in ('foreign','loss','future'):
             (folder/mode).touch(); time.sleep(15)
         else:
             if mode=='sparse': time.sleep(1.25)
@@ -74,7 +86,7 @@ class SupervisorTests(unittest.TestCase):
                            'runpy.run_path('+repr(str(Path(__file__).resolve()))+',run_name="fake_hdc")']))
             hdc.chmod(0o700)
             result=subprocess.run([sys.executable,HERE/'run-input-guard.py','--hdc',hdc,'--device','mock','--output',folder/'log','--',sys.executable,__file__,'child'],env=dict(os.environ,TEST_DIR=tmp,MODE=mode),capture_output=True,text=True,timeout=40)
-            success = mode in ('ok','sparse')
+            success = mode in ('ok','sparse','vision')
             self.assertEqual(result.returncode==0,success,result.stderr)
             events=[json.loads(line) for line in (folder/'log/events.jsonl').read_text().splitlines()]
             reasons=[row['reason'] for row in events if row['kind']=='aborted']
@@ -82,9 +94,14 @@ class SupervisorTests(unittest.TestCase):
                 self.assertEqual(reasons,[])
             else:
                 self.assertEqual(len(reasons),1)
-                self.assertIn({'zero':'毫秒精度','foreign':'USER_ACTIVITY','loss':'已断流','future':'日志时间超前'}[mode],reasons[0])
+                self.assertIn({'zero':'毫秒精度','foreign':'USER_ACTIVITY','loss':'已断流','future':'日志时间超前',
+                               'critical':'关键来源','mixed':'USER_ACTIVITY','unknown':'无法归属','vision-domain':'无法归属'}[mode],reasons[0])
                 self.assertIn(reasons[0],result.stderr)
             self.assertEqual((folder/'ready').exists(),success)
+            if mode in ('vision','critical','mixed','unknown','vision-domain'):
+                marker, = [row for row in events if row['kind']=='log-loss']
+                self.assertIn('/LOGLIMIT: ',marker['line'])
+                self.assertIn('7',marker['line'].split('/LOGLIMIT: ')[1])
             if mode=='zero':
                 self.assertFalse((folder/'recovered').exists())
                 self.assertEqual(sum(row['kind']=='clock-sample' for row in events),3)
@@ -93,6 +110,11 @@ class SupervisorTests(unittest.TestCase):
                 self.assertEqual(status,dict(ok=True,aborted=not success,reason=None if success else reasons[0]))
     def test_registered_click(self): self.exercise('ok')
     def test_unknown_activity_restores(self): self.exercise('foreign')
+    def test_vision_limit_preserves_input_matching(self): self.exercise('vision')
+    def test_critical_limit(self): self.exercise('critical')
+    def test_critical_limit_and_unregistered_input(self): self.exercise('mixed')
+    def test_unknown_limit(self): self.exercise('unknown')
+    def test_vision_without_proc_quota_is_unknown(self): self.exercise('vision-domain')
     def test_lost_stream_restores(self): self.exercise('loss')
     def test_sparse_stream(self): self.exercise('sparse')
     def test_future_timestamp(self): self.exercise('future')
