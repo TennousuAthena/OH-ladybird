@@ -31,7 +31,7 @@ python3 scripts/final-performance.py run --device "$device" --conditions "$idle_
 
 普通和 GPU 的正式采集命令均为每个测量臂自动启动 #22 输入守卫，使用该次选择的 SDK 和设备。日志在该臂的 `input-guard/events.jsonl`。若持机者已用同一守卫包住整条命令，采集器沿用外层日志，并在子采集前后向守卫核对设备和状态。守卫失败时该臂记为失败，原有交还流程照常执行。
 
-三个 BrowserBench 套件的 `capture/pages/<runId>/start-state.json` 起初为等待状态，点击完成守卫核验后才放行。采集器核对就绪值、运行标识和套件，把文件的 SHA-256 写入 `end.json`，离线回放复核同一文件。视频前后台使用的 Home 键 1 尚未纳入 #22 的允许输入，执行到这里会中止，该项保留缺项。
+三个 BrowserBench 套件的 `capture/pages/<runId>/start-state.json` 起初为等待状态，点击完成守卫核验后才放行。采集器核对就绪值、运行标识和套件，把文件的 SHA-256 写入 `end.json`，离线回放复核同一文件。提交 5a502ca 已登记视频前后台切换使用的 Home 键 1，按下、抬起及活动广播均按本次输入核对。最终包的切换结果随静音视频实测归档。
 
 ### 主机回放
 
