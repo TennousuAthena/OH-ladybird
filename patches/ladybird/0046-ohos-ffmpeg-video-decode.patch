@@ -66,6 +66,21 @@ index 481de62f..aee4b766 100644
      auto locker = take_lock();
      m_decoder_that_failed_due_to_missing_features = m_decoder_selection;
      m_decoder.clear();
+diff --git a/Libraries/LibMediaCodecs/CMakeLists.txt b/Libraries/LibMediaCodecs/CMakeLists.txt
+index 71f92245..a3e8c293 100644
+--- a/Libraries/LibMediaCodecs/CMakeLists.txt
++++ b/Libraries/LibMediaCodecs/CMakeLists.txt
+@@ -64,6 +64,10 @@ ladybird_lib(LibMediaCodecs mediacodecs EXPLICIT_SYMBOL_EXPORT)
+ target_link_libraries(LibMediaCodecs PRIVATE LibCore LibGfx LibIPC LibPlatformFeatures LibThreading)
+ target_link_libraries(LibMediaCodecs PUBLIC LibAudio)
+ 
++if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    target_link_libraries(LibMediaCodecs PRIVATE hilog_ndk.z)
++endif()
++
+ if (NOT ANDROID)
+     target_link_libraries(LibMediaCodecs PRIVATE PkgConfig::AVCODEC PkgConfig::AVUTIL)
+ else()
 diff --git a/Libraries/LibMediaCodecs/Codecs/H264.cpp b/Libraries/LibMediaCodecs/Codecs/H264.cpp
 index 01aac3cd..639e8f2b 100644
 --- a/Libraries/LibMediaCodecs/Codecs/H264.cpp
@@ -93,10 +108,21 @@ index 15ae76d7..f88962ac 100644
      };
  
 diff --git a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp
-index f43d0026..ff0759cf 100644
+index f43d0026..a2c041ef 100644
 --- a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp
 +++ b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.cpp
-@@ -27,6 +27,58 @@ Optional<DecoderCapabilities> FFmpegVideoDecoder::capabilities(FFmpegFunctions c
+@@ -14,6 +14,10 @@
+ #include <LibMediaCodecs/FFmpeg/FFmpegFunctions.h>
+ #include <LibMediaCodecs/FFmpeg/FFmpegHelpers.h>
+ #include <LibMediaCodecs/Limits.h>
++#ifdef AK_OS_OHOS
++#    include <AK/Atomic.h>
++#    include <hilog/log.h>
++#endif
+ 
+ namespace Media::FFmpeg {
+ 
+@@ -27,6 +31,64 @@ Optional<DecoderCapabilities> FFmpegVideoDecoder::capabilities(FFmpegFunctions c
  }
  
  DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create(FFmpegFunctions const& functions, CodecID codec_id, ReadonlyBytes codec_initialization_data)
@@ -105,6 +131,12 @@ index f43d0026..ff0759cf 100644
 +}
 +
 +#ifdef AK_OS_OHOS
++void FFmpegVideoDecoder::log_output(char const* event) const
++{
++    OH_LOG_Print(LOG_APP, LOG_INFO, 0, "OHVideoDecode", "event=%{public}s id=%{public}u decoder=%{public}s decoded=%{public}llu output=%{public}llu",
++        event, m_decoder_id, m_decoder_name, static_cast<unsigned long long>(m_decoded_frames), static_cast<unsigned long long>(m_output_frames));
++}
++
 +static char const* ohcodec_name(CodecID id)
 +{
 +    if (id == CodecID::H264)
@@ -155,7 +187,7 @@ index f43d0026..ff0759cf 100644
  {
      AVCodecContext* codec_context = nullptr;
      AVPacket* packet = nullptr;
-@@ -39,7 +91,7 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
+@@ -39,7 +101,7 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
          }
      };
  
@@ -164,7 +196,7 @@ index f43d0026..ff0759cf 100644
      if (!codec)
          return DecoderError::format(DecoderErrorCategory::NotImplemented, "Could not find FFmpeg decoder for codec {}", codec_id);
  
-@@ -50,8 +102,16 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
+@@ -50,8 +112,16 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
      TRY(set_codec_initialization_data(functions, *codec_context, codec_id, codec_initialization_data));
      VERIFY(functions.av_opt_set_int(codec_context, "threads", min(Core::System::hardware_concurrency(), 4u), 0) == 0);
      codec_context->max_pixels = MAX_VIDEO_FRAME_AREA;
@@ -182,7 +214,7 @@ index f43d0026..ff0759cf 100644
          return DecoderError::format(DecoderErrorCategory::Unknown, "Unknown error occurred when opening FFmpeg codec {}", codec_id);
  
      packet = functions.av_packet_alloc();
-@@ -66,8 +126,14 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
+@@ -66,8 +136,16 @@ DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> FFmpegVideoDecoder::try_create
      if (frame_pool_result.is_error())
          return DecoderError::format(DecoderErrorCategory::Memory, "Failed to create a video frame pool: {}", frame_pool_result.release_error());
  
@@ -191,14 +223,26 @@ index f43d0026..ff0759cf 100644
 -    return DECODER_TRY_ALLOC(try_make<FFmpegVideoDecoder>(functions, codec_id, codec_initialization_data, codec_context, packet, frame, frame_pool_result.release_value()));
 +    decoder->m_using_ohcodec = name != nullptr;
 +#ifdef AK_OS_OHOS
-+    if (first_is_one_of(codec_id, CodecID::H264, CodecID::H265))
-+        dbgln("FFmpegVideoDecoder: opened {}", codec->name);
++    static Atomic<unsigned> next_id { 1 };
++    decoder->m_decoder_id = next_id.fetch_add(1, AK::MemoryOrder::memory_order_relaxed);
++    decoder->m_decoder_name = codec->name;
++    decoder->log_output("open");
 +#endif
 +    return decoder;
  }
  
  Optional<DecoderCapabilities> FFmpegVideoDecoder::capabilities(ParsedCodec const& codec)
-@@ -101,7 +167,14 @@ FFmpegVideoDecoder::~FFmpegVideoDecoder()
+@@ -92,6 +170,9 @@ FFmpegVideoDecoder::FFmpegVideoDecoder(FFmpegFunctions const& functions, CodecID
+ 
+ FFmpegVideoDecoder::~FFmpegVideoDecoder()
+ {
++#ifdef AK_OS_OHOS
++    log_output("close");
++#endif
+     m_frame_pool->shed_storage();
+     m_functions.av_packet_free(&m_packet);
+     m_functions.av_frame_free(&m_frame);
+@@ -101,7 +182,14 @@ FFmpegVideoDecoder::~FFmpegVideoDecoder()
  DecoderErrorOr<void> FFmpegVideoDecoder::receive_coded_data(CodedFrame const& coded_frame, DecodeIntent intent)
  {
      auto key = TRY(m_frames_awaiting_output.add(coded_frame, intent));
@@ -214,7 +258,7 @@ index f43d0026..ff0759cf 100644
  }
  
  void FFmpegVideoDecoder::signal_end_of_stream()
-@@ -112,16 +185,26 @@ void FFmpegVideoDecoder::signal_end_of_stream()
+@@ -112,16 +200,29 @@ void FFmpegVideoDecoder::signal_end_of_stream()
      m_packet->dts = 0;
  
      auto result = m_functions.avcodec_send_packet(m_codec_context, m_packet);
@@ -236,12 +280,25 @@ index f43d0026..ff0759cf 100644
  
          switch (result) {
          case 0: {
++#ifdef AK_OS_OHOS
++            ++m_decoded_frames;
++#endif
 +            if (m_using_ohcodec && !first_is_one_of(m_frame->format, AV_PIX_FMT_NV12, AV_PIX_FMT_NV21, AV_PIX_FMT_YUV420P))
 +                return DecoderError::with_description(DecoderErrorCategory::NotImplemented, "OHCodec returned an unsupported buffer layout"sv);
              auto frame = m_frames_awaiting_output.take(m_frame->pts);
              if (!frame.has_value()) {
                  dbgln("FFmpegVideoDecoder: Dropping a frame whose timing was forgotten");
-@@ -150,6 +233,8 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
+@@ -135,6 +236,9 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
+         case AVERROR(EAGAIN):
+             return DecoderError::with_description(DecoderErrorCategory::NeedsMoreInput, "FFmpeg decoder has no frames available, send more input"sv);
+         case AVERROR_EOF:
++#ifdef AK_OS_OHOS
++            log_output("eof");
++#endif
+             return DecoderError::with_description(DecoderErrorCategory::EndOfStream, "FFmpeg decoder has been flushed"sv);
+         case AVERROR(EINVAL):
+             return DecoderError::with_description(DecoderErrorCategory::Invalid, "FFmpeg codec has not been opened"sv);
+@@ -150,6 +254,8 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
      auto pixel_format = static_cast<AVPixelFormat>(m_frame->format);
      auto bit_depth = [&]() -> Optional<u8> {
          switch (pixel_format) {
@@ -250,7 +307,7 @@ index f43d0026..ff0759cf 100644
          case AV_PIX_FMT_YUV420P:
          case AV_PIX_FMT_YUV422P:
          case AV_PIX_FMT_YUV444P:
-@@ -180,6 +265,8 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
+@@ -180,6 +286,8 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
  
      auto subsampling = [&] {
          switch (pixel_format) {
@@ -259,7 +316,19 @@ index f43d0026..ff0759cf 100644
          case AV_PIX_FMT_YUV420P:
          case AV_PIX_FMT_YUV420P10:
          case AV_PIX_FMT_YUV420P12:
-@@ -235,6 +322,19 @@ DecoderErrorOr<void> FFmpegVideoDecoder::copy_pending_frame_into(Gfx::YUVData& y
+@@ -217,6 +325,11 @@ DecoderErrorOr<NonnullRefPtr<VideoFrame>> FFmpegVideoDecoder::take_next_output(C
+ 
+     auto frame = DECODER_TRY_ALLOC(try_make_ref_counted<VideoFrame>(m_pending_frame->timestamp, m_pending_frame->duration, size.to_type<u32>(), *bit_depth, subsampling, move(color_metadata), acquired_slot->storage));
+     m_pending_frame.clear();
++#ifdef AK_OS_OHOS
++    ++m_output_frames;
++    if (m_output_frames == 1 || m_output_frames % 120 == 0)
++        log_output("frame");
++#endif
+     return frame;
+ }
+ 
+@@ -235,6 +348,19 @@ DecoderErrorOr<void> FFmpegVideoDecoder::copy_pending_frame_into(Gfx::YUVData& y
      auto has_chroma = !first_is_one_of(pixel_format, AV_PIX_FMT_GRAY8, AV_PIX_FMT_GRAY10, AV_PIX_FMT_GRAY12);
  
      for (u32 plane = 0; plane < 3; plane++) {
@@ -280,7 +349,7 @@ index f43d0026..ff0759cf 100644
              // The chroma planes of a picture without chroma are filled with the level that adds no color.
              auto neutral_chroma = 1u << (yuv_data.bit_depth() - 1);
 diff --git a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h
-index a66a7266..007967d1 100644
+index a66a7266..4baaad51 100644
 --- a/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h
 +++ b/Libraries/LibMediaCodecs/FFmpeg/FFmpegVideoDecoder.h
 @@ -24,6 +24,10 @@ public:
@@ -294,13 +363,20 @@ index a66a7266..007967d1 100644
      static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data);
      static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> try_create(CodecID, ReadonlyBytes codec_initialization_data);
      FFmpegVideoDecoder(FFmpegFunctions const&, CodecID, ReadonlyBytes codec_initialization_data, AVCodecContext* codec_context, AVPacket* packet, AVFrame* frame, NonnullRefPtr<VideoFramePool> frame_pool);
-@@ -40,6 +44,9 @@ public:
+@@ -40,6 +44,16 @@ public:
      virtual void flush() override;
  
  private:
 +    static DecoderErrorOr<NonnullOwnPtr<FFmpegVideoDecoder>> open_decoder(FFmpegFunctions const&, CodecID, ReadonlyBytes, char const* name, int width, int height);
 +    bool m_using_ohcodec { false };
 +    bool m_ohcodec_failed { false };
++#ifdef AK_OS_OHOS
++    void log_output(char const* event) const;
++    char const* m_decoder_name { nullptr };
++    unsigned m_decoder_id { 0 };
++    u64 m_decoded_frames { 0 };
++    u64 m_output_frames { 0 };
++#endif
      DecoderErrorOr<void> copy_pending_frame_into(Gfx::YUVData&);
  
      FFmpegFunctions const& m_functions;

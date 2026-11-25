@@ -8,7 +8,7 @@
 
 网页视频仍经过解复用器和 `DecodedVideoProducer`。工厂从 avcC/hvcC 的 SPS 取得编码宽高，检查帧尺寸限制后打开 `h264_ohcodec` 或 `hevc_ohcodec`。FFmpeg 的 `ohdec.c` 查询硬件类别并按名称创建解码器。FFmpeg 自带的 Annex B 过滤器处理视频包。每包携带关键帧标志，微秒时间基确保 Ladybird 用作 PTS 的帧编号可往返，播放时间、时长和丢帧意图继续由原帧表管理。
 
-输出采用 OH_AVBuffer 内存模式。NV12/NV21 按 AVFrame 行距拆成 U、V 两个色度平面，I420 复用已有复制路径，再交给 VideoFramePool。配置不适用或打开失败时，生产者对同一首帧继续尝试后续解码器。硬解送包、取帧、排空或输出格式失败时，生产者可从最近关键帧重新提交，并跳过失败的注册项。0046b 补丁将 FFmpeg 实例的实际 decoder 和出帧数写入 HiLog，生产者另记录切换原因。
+输出采用 OH_AVBuffer 内存模式。NV12/NV21 按 AVFrame 行距拆成 U、V 两个色度平面，I420 复用已有复制路径，再交给 VideoFramePool。配置不适用或打开失败时，生产者对同一首帧继续尝试后续解码器。硬解送包、取帧、排空或输出格式失败时，生产者可从最近关键帧重新提交，并跳过失败的注册项。0046 将 FFmpeg 实例的实际 decoder 和出帧数写入 HiLog，生产者另记录切换原因。
 
 ## 默认构建与路径覆盖
 

@@ -53,7 +53,7 @@ python3 "$kit/host-playback.py" --samples "$samples" --output "$(mktemp -d)/host
 
 ## 主代理执行九轮
 
-设备需安装集成 0046、0046b 及单次硬解覆盖的调试包。主代理传入其独占的设备序列号。套件自行编译只读 ARM64 探针，选择空闲回环端口，建立唯一的远端探针路径与本轮端口映射，结束后回收。页面服务支持 HTTP Range，以同样的源文件供两个浏览器读取。
+设备需安装集成 含出帧日志的 0046 及单次硬解覆盖的调试包。主代理传入其独占的设备序列号。套件自行编译只读 ARM64 探针，选择空闲回环端口，建立唯一的远端探针路径与本轮端口映射，结束后回收。页面服务支持 HTTP Range，以同样的源文件供两个浏览器读取。
 
 ```
 python3 "$kit/suite.py" --device "$DEVICE" --samples "$samples" --output "$RUN/new-media-suite"

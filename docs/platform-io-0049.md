@@ -40,4 +40,4 @@ python3 scripts/check-platform-io-0049.py --device "$EMULATOR_ID" --isolated --o
 
 ## 集成证据
 
-在独立目录重放 0046、0046b、0047、0048、0049 所在的完整 Ladybird 补丁栈。按 ARM64 OHOS API 26 编译 LibWebView 的 Application、FileDownloader、PermissionManager 以及 UI/Qt 的 Application 和 Tab。用这些 LibWebView 对象重新链接目标库，ELF 的 NEEDED 包含 libability_access_control.so，导入 OH_AT_CheckSelfPermission。主机 offscreen 测试通过。桩 HDC 验证了显式隔离前置条件、页面与附件服务、结构化回执、重名下载核对和转发回收。上述记录未包含目标设备 UI 回执。移动端 Qt 0005 和 Qt 0050 须随统一构建重新生成并打包 libqohos.so。
+在独立目录重放 0046、0046b、0047、0048、0049 所在的完整 Ladybird 补丁栈。按 ARM64 OHOS API 26 编译 LibWebView 的 Application、FileDownloader、PermissionManager 以及 UI/Qt 的 Application 和 Tab。用这些 LibWebView 对象重新链接目标库，ELF 的 NEEDED 包含 libability_access_control.so，导入 OH_AT_CheckSelfPermission。主机 offscreen 测试通过。桩 HDC 验证了显式隔离前置条件、页面与附件服务、结构化回执、重名下载核对和转发回收。上述记录未包含目标设备 UI 回执。移动端 Qt 0005 和刷新率补丁（原 0050，最终编号 0006）须随统一构建重新生成并打包 libqohos.so。
