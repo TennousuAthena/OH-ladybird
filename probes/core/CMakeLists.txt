@@ -234,6 +234,7 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                         # Apply upstream ELF Rust symbol isolation to OHOS as
                         # well, without classifying the platform as Linux.
                         target_link_libraries(LibCompositing PRIVATE ohos_native_process)
+                        target_link_libraries(LibWeb PRIVATE ohos_native_process)
                         target_link_options(LibCompositing PRIVATE "LINKER:--exclude-libs=liblibcompositing_rust.a")
                         target_link_options(LibWeb PRIVATE
                             "LINKER:--exclude-libs=liblibweb_content_blocker_rust.a:libSDL3.a:libxml2.a"
