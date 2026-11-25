@@ -185,7 +185,9 @@ HAD-W32 最终普通包五轮均取得首个应用缓冲区的呈现栅栏，**�
 
 11 月 25 日 23:57，最终普通包（SHA-256 `8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92`）在程序化滚动第一臂点击启动。PowerSvc 两次广播分别出现在 23:57:09.985 和 23:57:10.974，间隔 989 ms，低于规定的 990 ms。该臂作废，未取得可计分的 FPS 或 P95。渲染流采样最大间隔为 923.316125 ms。原件位于 `build/programmatic-scroll-40.qjgauxuy/holder-receipt.json`。
 
-11 月 26 日 00:02:53 的补采入场回读显示设备已转为电池供电，熄屏超时从常亮变为 900000 ms。本批程序化滚动 0/5 对，暖 Speedometer 0/5 对。断电后的只读回执位于 `build/acceptance-24-holder/resume40/unplug-handback/state.json`，其中自动亮度为 OFF、亮度 61、MUSIC 为 11，用户原有六个系统浏览器窗口仍在。接电后的恢复情况须以新回执核对。
+11 月 26 日 00:02:53 的补采入场回读显示设备已转为电池供电，熄屏超时从常亮变为 900000 ms。本批程序化滚动 0/5 对，暖 Speedometer 0/5 对。断电时的只读回执位于 `build/acceptance-24-holder/resume40/unplug-handback/state.json`。
+
+断电交还进行中。00:12:17 的三列回执见 `build/acceptance-24-holder/resume40/return44/receipt.md`。本批入场实读自动亮度 ON、61，断电时和本次回读均为 OFF、61。持机者在电池供电下打开设置，但系统浮层 684 持有焦点，未能点击自动亮度开关。六个用户窗口均在，恢复原焦点 605、关闭项目窗 682 及回读自动亮度 ON 仍待完成。GPU 包、两份设置文件、日志流控和项目转发已恢复。三次完整音量表相同，MUSIC 为 11，路由原表的变化已在回执中列出。
 
 ## #36 视频与 OHAudio
 
