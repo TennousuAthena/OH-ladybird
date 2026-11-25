@@ -1,5 +1,17 @@
 # 鸿蒙 Ladybird 四项验收
 
+## release58 最终签名包
+
+真机目前仍在锁屏交还状态。[用户四步与持机者续跑手册](device-rerun-47.md)列出接续条件及恢复项。下列三代包均取自冻结上游 d8ecca134，构建身份和真机成绩逐代归属。
+
+| 版本 | 普通 SHA-256 | GPU SHA-256 | HAD-W32 性能 |
+| --- | --- | --- | --- |
+| 11 月 25 日原包，377877080f | 8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92 | 2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27 | 三页导航与冷启动数字归属普通包。 |
+| 中间包，056f8c7009 | e36939d127dd23db73bd73799432f9773c1b412960d1548e1bf529e60ae8c520 | 96dad9bcebcf6538692e944eea371e2c8b7afa7f9a857ef54343f5cc3e014957 | 两包均待测。 |
+| 最终包，4d7ca76bf0 | a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc | aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81 | 两包均待测。 |
+
+完整源码提交为 `4d7ca76bf0c29ec8fc38cb3beb26f91f90157064`。相对中间包唯一产品改动是 `patches/ladybird/0058-ohos-picker-replace.patch`，涉及系统选择器授权下载、覆盖回滚、错误显示及 hilog 链接。两版使用相同的 Release 与 ThinLTO 配置，普通版 2486/2738 个编译单元、GPU 版 2488/2742 个编译单元启用 ThinLTO。实际签名 HAP 路径、每包证据及校验值见[构建回执](../build/release58.WJ3dbzYU/pair/verified-pair.json)。两份 HAP 已独立复算 SHA-256。用户工作区的启动图标及对应构建和文档改动均未纳入。
+
 ## 下一版候选
 
 - **查找栏跨屏重排。** 主机可用 `python3 scripts/responsive-56/test_geometry.py` 复现。查找栏已打开且动画结束，在内容宽 899 个逻辑像素时切换密度比例（0.5 → 1.5），仅收到一次密度变化、没有 Resize 或 Move，栏高停在 110，期望为 158，上一个按钮下方被裁 19 个逻辑像素。动画或随后一次 Resize 会使其恢复；真实跨屏的事件序列待采。下一版候选修法是在密度变化后安排下一轮布局重排。[窗口设计与主机回放](ohos-responsive-window.md)
