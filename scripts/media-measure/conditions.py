@@ -6,6 +6,8 @@ def read_conditions(shell, destination, expected, *, idle_since=None):
     battery = shell('hidumper', '-s', 'BatteryService', '-a', '-i')
     display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
     destination.write_text(power + battery + display)
+    if 'Auto Adjust Brightness: OFF' not in display.splitlines():
+        raise InterruptedError(f'设备未确认关闭自动亮度，见 {destination}')
     if not (re.search(r'^Current State: AWAKE(?: |$)', power, re.M)
             and re.search(r'^ScreenOffTime: Timeout=-1ms *$', power, re.M)
             and re.search(r'^pluggedType: 1 *$', battery, re.M)):

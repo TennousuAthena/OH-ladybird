@@ -76,7 +76,7 @@ def exercise(entry, initially_muted, directory, matrix=False):
             elif command == ['shell', 'hidumper -s BatteryService -a -i']:
                 data = chr(10).join(('pluggedType: 1', 'temperature: 275'))
             elif command == ['shell', 'hidumper -s DisplayPowerManagerService -a -a']:
-                data = 'DeviceBrightness=68'
+                data = 'DeviceBrightness=68\nAuto Adjust Brightness: OFF'
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -v']:
                 data = policy.replace(' - MUSIC: 11', f' - MUSIC: {level}').replace(level_line, level_line[:-2]+str(level)).replace(mute_line, mute_line[:-1]+str(int(muted)))
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -d']:

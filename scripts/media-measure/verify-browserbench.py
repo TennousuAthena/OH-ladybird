@@ -140,6 +140,9 @@ class Fixture:
             return ''
         if words[0] == 'hidumper':
             service = words[2]
+            if service == 'DisplayPowerManagerService':
+                auto = 'ON' if self.fault == 'auto-brightness' and self.power_reads >= 3 else 'OFF'
+                return f'DeviceBrightness=2\nAuto Adjust Brightness: {auto}'
             if service == 'AudioPolicyService':
                 return self.policy if words[-1] == '-v' else self.routes
             if service == 'PowerManagerService':
@@ -180,11 +183,11 @@ class Fixture:
                     pass
                 else:
                     raise AssertionError('未传递中断')
-            elif self.fault == 'external-input':
+            elif self.fault in ('external-input', 'auto-brightness'):
                 try:
                     main(run)
                 except InterruptedError as error:
-                    assert 'Last Refresh' in str(error)
+                    assert ('Last Refresh' if self.fault == 'external-input' else '自动亮度') in str(error)
                 else:
                     raise AssertionError('外部活动未中止采集')
                 assert not (output/'MotionMark1.2').exists()
@@ -227,7 +230,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     with TemporaryDirectory() as workspace:
         verify_exit_capture(Path(workspace) / 'renderer-exit')
-        for fault in (None, 'invalid', 'partial', 'total', 'late', 'interrupt', 'restore', 'external-input'):
+        for fault in (None, 'invalid', 'partial', 'total', 'late', 'interrupt', 'restore', 'external-input', 'auto-brightness'):
             Fixture(args.evidence, fault).exercise(Path(workspace) / str(fault), 5 if fault is None else 1)
         Fixture(args.evidence).exercise(Path(workspace) / 'system-only', 5, 'system')
     print('双套件五对、错误回传、中断清理、断线重试与重复恢复均通过。')
