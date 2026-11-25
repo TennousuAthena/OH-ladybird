@@ -22,6 +22,8 @@
 
 ### 最终双包 HAD-W32 功能回归（2026-11-25）
 
+最终普通版与系统浏览器的三份镜像各完成五对暖进程测量。Go、Lua、Python 的 load 事件结束时刻逐对相减取中位数，普通版分别早 223.5、282.4、279.3 ms；DOMContentLoaded 结束时刻分别晚 84.0、31.3、32.0 ms。首批回执未记录两端在 load 时刻完成的子资源和首次内容绘制，用户可见内容何时出现仍待验证。[三页逐项数据](ohos-performance-comparison.md)
+
 Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。以下路径均相对于该目录的 `normal/` 或 `gpu/`。主机复算了两份 `entry-default-signed.hap` 的完整 SHA-256，与本文开头的最终包、`install/package.sha256` 及汇总所列哈希相符。两次覆盖安装均成功。启动回执的 `installedHapVerified` 均为 false；设备侧受保护 HAP 的字节摘要未独立读出。
 
 | 功能回归汇总 | 通过 | 失败 | 待手工 | 待专项 |
