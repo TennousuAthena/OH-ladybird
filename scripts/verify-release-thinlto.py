@@ -43,6 +43,8 @@ def main():
                                                    'MediaServer', 'AudioServer', 'VideoDecoderServer')}
     for path in args.native.rglob('*.so'):
         if path.name in owned:
+            if digest(path) == digest(owned[path.name]):
+                continue
             raise ValueError(f'Ambiguous native library {path.name}')
         owned[path.name] = path
     if args.symbols.exists():
