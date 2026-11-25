@@ -112,6 +112,15 @@ def extract(case, entry, source, data, bundle):
     kind, page = case.split('-')
     require(row['suite'] == 'mirror' and row['page'] == page and row['valid'] is True, '镜像页不符')
     original = read(source.parent / entry['webReceipt'])
+    if 'runId' in original:
+        require(original['runId'] == rid, '镜像网页 runId 不符')
+    if row.get('mirrorProtocol') or entry['conditions'].get('mirrorProtocol'):
+        require(row.get('mirrorProtocol') == entry['conditions'].get('mirrorProtocol') == 'warm-project-v1' and
+                original.get('runId') == rid and row.get('projectReturned') is True and
+                entry['conditions'].get('viewport') == row['viewport'], '暖进程镜像回执或项目页交还不符')
+        returned = directory/'conditions-returned.txt'
+        raw = returned.read_text()
+        parse_conditions(raw, raw, raw, returned, row, row['lastRefresh'])
     require(original['valid'] is True and original['api'] == 'L2' and original['pair'] == str(row['pair']) and all(
         original[key] == row[key] for key in ('browser','page','timing','api','viewport')), '镜像网页回传不符')
     if kind == 'mirror':
@@ -210,14 +219,18 @@ def summarize(root, case, comparator, entries, final_sha):
                 if arm.get('capture'):
                     require(read(root/arm['capture']/'begin.json')['against'] == comparator, '采集对照方不符')
                 readings[arm['side']] = sample(root, case, arm, final_sha)
-            require(arms[0]['conditions'] == arms[1]['conditions'] and conditions in (None, arms[0]['conditions']), '配对条件漂移')
+            paired = [dict(arm['conditions']) for arm in arms]
+            for observed in paired:
+                if observed.get('mirrorProtocol') == 'warm-project-v1':
+                    observed['screenRect'] = observed['screenRect'][2:]
+            require(paired[0] == paired[1] and conditions in (None, paired[0]), '配对条件漂移')
             require(arms[0]['side'] != previous_first, '有效对未交替先后')
             if comparator == 'system':
                 current = next(a['versionName'] for a in arms if a['side'] == 'system')
                 require(version in (None, current), '系统版本变化')
                 version = current
             previous_first = arms[0]['side']
-            conditions = arms[0]['conditions']
+            conditions = paired[0]
             accepted.append(dict(pair=pair, runs=arms, values=readings))
         except INVALID as error:
             rejected.append(dict(pair=pair, runs=arms, reason=str(error)))

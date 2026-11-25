@@ -109,6 +109,8 @@ def collect(case, browser, arm, args, log):
             http.assets, http.results = mirror['load_assets'](), results
             http.origin = f'http://127.0.0.1:{http.server_port}'
             flags = ['--suite','mirror','--mirror',case.split('-')[1],'--mirror-port',stack.enter_context(serving(http)),'--mirror-pss']
+            if getattr(args, 'warm_project', None):
+                flags += ['--warm-project', args.warm_project, '--first-pair', read(arm/'begin.json')['pair']]
         else:
             flags = ['--scroll']
         invoke(SCRIPTS/'collect-paired-navigation.py', '--hdc', args.hdc, '--browser', browser, '--pairs', 1,
@@ -197,6 +199,9 @@ def derive(archive, arm):
     observed = begin['observed']
     conditions = dict(device=begin['device'], power='AC', brightness=brightness, screenRect=rect,
                       refreshHz=observed['refreshHz'], fontScale=observed['fontScale'], workloadSha256=begin['workloadSha256'])
+    if case.startswith('mirror-') and row.get('mirrorProtocol'):
+        conditions['mirrorProtocol'] = row['mirrorProtocol']
+        conditions['viewport'] = row['viewport']
     entry = dict(**base, source=str(source.relative_to(archive)), sourceSha256=end['sourceSha256'], runId=rid, conditions=conditions,
                  capture=str(arm.relative_to(archive)))
     if side == 'system':
@@ -276,11 +281,34 @@ def acquire(args, root):
     else:
         write_record(root/'package.json', config)
     require(subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'param get const.product.model'], text=True).strip() == 'HAD-W32', '设备型号不符')
+    if not getattr(args, 'warm_project', None) and 'system' in sides and any(case.startswith('mirror-') for case in cases):
+        pid = subprocess.check_output([args.hdc, '-t', args.device, 'shell', 'pidof '+stats['SYSTEM']], text=True).strip()
+        require(not pid, '系统浏览器已有进程，冷镜像批次停止；保留原窗口请使用双侧 --warm-project')
     if not args.ocr.is_file() and any(case == 'fps' or case.startswith('mirror-') for case in cases):
         args.ocr = root/'read-device-screenshot'
         subprocess.run(['xcrun','swiftc', SCRIPTS/'read-device-screenshot.swift','-o',args.ocr], check=True)
     installed = None
     install = None
+    if getattr(args, 'warm_project', None):
+        proof = read(args.warm_identity)
+        latest = proof['latestInstall']
+        session = read(Path(latest['session']))
+        log = Path(latest['successLog'])
+        obs = snapshot(args, root/('warm-identity-'+uuid.uuid4().hex), stats['LADY'])
+        require(proof['installSucceeded'] and proof['updateTimeInsideInstallWindow'] and
+                latest['device'] == session['device'] == args.device and
+                hashes['final'] == latest['installedInputSha256'] == session['hapSha256'] and
+                latest['deviceUpdateTimeMs'] == obs['updateTime'] and
+                latest['sessionWrittenNs'] <= obs['updateTime']*1_000_000 <= latest['installReturnedNs'] and
+                'install bundle successfully' in log.read_text(), '已安装包身份不符，暖测中止')
+        installed = 'final'
+        install = root/'installs'/uuid.uuid4().hex
+        install.mkdir(parents=True)
+        shutil.copyfile(log,install/'install.log')
+        shutil.copyfile(args.warm_identity,install/'identity.json')
+        (install/'package.sha256').write_text(hashes['final']+'  '+str(args.final_hap))
+        write_record(install/'installed.json',dict(device=args.device,hapSha256=hashes['final'],
+                     versionName=obs['versionName'],updateTime=obs['updateTime']))
     def switch(side):
         nonlocal installed, install
         install = root/'installs'/uuid.uuid4().hex
@@ -344,6 +372,8 @@ def main(argv=None):
     run.add_argument('--device', required=True)
     run.add_argument('--conditions', required=True, type=Path)
     run.add_argument('--against', choices=('0047','system','both'), default='both')
+    run.add_argument('--warm-project', type=Path, help='已准备的两侧镜像项目标签目录')
+    run.add_argument('--warm-identity', type=Path, help='持机者当前已安装最终包的身份回执')
     run.add_argument('--case', choices=CASES, action='append')
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
     run.add_argument('--first-pair', type=int, default=1)
@@ -357,6 +387,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.archive.resolve()
     if args.mode == 'run':
+        if bool(args.warm_project) != bool(args.warm_identity) or (args.warm_project and
+                (args.against != 'system' or args.return_hap or not args.case or any(not case.startswith('mirror-') for case in args.case))):
+            parser.error('暖测需要项目页和安装身份，限定 system 对照和镜像 case，使用当前安装包交还')
         if args.first_pair < 1 or (any(case.startswith('video-') for case in args.case or CASES) and not args.samples):
             parser.error('轮次从 1 开始；媒体项目需要 --samples')
         root.mkdir(parents=True, exist_ok=True)

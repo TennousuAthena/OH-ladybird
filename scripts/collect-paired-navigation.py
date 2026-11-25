@@ -114,11 +114,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
     parser.add_argument('--mirror', choices=['go','lua','python'])
     parser.add_argument('--mirror-port', type=int)
     parser.add_argument('--mirror-pss', action='store_true', help='镜像完成加载后采集当前浏览器进程组的 PSS')
+    parser.add_argument('--warm-project', type=Path, help='两侧已预热的独立镜像项目标签会话')
     parser.add_argument('--pages', type=Path, help='Mac 本地服务的页面目录')
     parser.add_argument('--benchmark-source', type=Path, help='锁定的 browserbench.org 资源根目录')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--frame-ids', action='store_true')
     args = parser.parse_args(argv)
+    if args.warm_project and (args.suite != 'mirror' or args.painting or args.high_refresh_window or args.early_vsync or args.stride_copy):
+        parser.error('暖项目标签仅适用于不覆盖启动设置的镜像测量')
     if args.painting == 'high-refresh' and args.high_refresh_window is None:
         args.high_refresh_window = 'on'
     if (args.stride_copy or args.early_vsync) and args.high_refresh_window is None:
@@ -220,6 +223,31 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 finish_host_load(pending_load)
                 pending_load = None
             (output / 'summary.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
+    def collect_mirror_result():
+        result = mirror_result
+        for attempt in range(90):
+            if result.exists():
+                break
+            time.sleep(.5)
+        if not result.exists():
+            if not args.warm_project:
+                capture(directory, 'missing-mirror-result')
+            raise RuntimeError('镜像页没有回传本轮 Navigation Timing')
+        data = json.loads(result.read_bytes())
+        if (data['browser'], data['pair'], data['page'], data.get('runId')) != (browser, str(pair + 1), args.mirror, rid):
+            raise RuntimeError('镜像回传的浏览器、轮次、页面或 runId 与请求不符')
+        if args.warm_project and ('Ladybird/' if browser=='ladybird' else 'HuaweiBrowser/') not in data['userAgent']:
+            raise RuntimeError('项目页所属浏览器与实测 UA 不符')
+        row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
+        if args.mirror_pss and row['valid']:
+            idle = read_conditions(shell, directory / 'conditions-before-pss.txt', initial_conditions)['lastRefresh']
+            subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-pss.py')),
+                            '--device', args.device, '--hdc', args.hdc, '--bundle', bundle,
+                            '--output-dir', str(directory / 'pss')], check=True, stdout=subprocess.DEVNULL)
+            row['pssKiB'] = json.loads((directory / 'pss/summary.json').read_bytes())['attributedPssKiB']
+            read_conditions(shell, directory / 'conditions-after-pss.txt', initial_conditions, idle_since=idle)
+        read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
+
     if manage_port:
         if port in hdc('fport', 'ls').split():
             raise RuntimeError('端口已有转发')
@@ -263,8 +291,28 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     initial_conditions = conditions
                 row.update(conditions)
                 idle_after_exit = None
+                if args.warm_project:
+                    project_arm = runpy.run_path(str(Path(__file__).with_name('mirror_project.py')))['project_arm']
+                    mirror_url = f'http://127.0.0.1:{args.mirror_port}/{args.mirror}.html?browser={browser}&pair={pair+1}&run={rid}&warm=1'
+                    with project_arm(args.warm_project, args.device, shell, bundle, ability, browser, mirror_url, rid, row, args.results):
+                        collect_mirror_result()
+                    read_conditions(shell, directory / 'conditions-returned.txt', initial_conditions, idle_since=conditions['lastRefresh'])
+                    finish_row()
+                    if not row['valid']:
+                        return 1
+                    continue
+                if args.suite == 'mirror' and browser == 'system':
+                    system_pid = shell('pidof', bundle).strip()
+                    if system_pid:
+                        raise RuntimeError('系统浏览器正在运行，镜像冷测已停止；两侧请使用 --warm-project')
+                def stop_prior_process():
+                    if args.suite == 'mirror' and browser == 'system':
+                        if shell('pidof', bundle).strip():
+                            raise RuntimeError('系统浏览器已启动，取消冷测')
+                        return
+                    shell('aa', 'force-stop', bundle)
                 settled = condition_tools['stop_and_settle'](shell, bundle, directory / 'prior-exit', initial_conditions,
-                    lambda: shell('aa', 'force-stop', bundle), idle_since=conditions['lastRefresh'])
+                    stop_prior_process, idle_since=conditions['lastRefresh'])
                 if gated:
                     scroll_check(directory / 'conditions-after-exit.txt', settled_exit=settled)
                 command = ['aa', 'start', '-a', ability, '-b', bundle]
@@ -292,6 +340,7 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 read_conditions(shell, directory / 'conditions-pre-launch.txt', initial_conditions, idle_since=settled)
                 started = time.monotonic()
                 (directory / 'start.txt').write_text(shell(*command))
+                cold_project_window = None
                 result = args.results / (rid + '.json')
                 prefix = 'ladybird' if browser == 'ladybird' else 'browser0'
                 for attempt in range(8):
@@ -322,6 +371,11 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                         shell('uitest', 'uiInput', 'click', rect[0]+rect[2]-106, rect[1]+42)
                         continue
                     row['screenRect'] = rect
+                    if args.suite == 'mirror' and browser == 'system':
+                        window_state = runpy.run_path(str(Path(__file__).with_name('mirror_project.py')))['window_state']
+                        cold_project_window = window_state(shell, bundle)
+                        if list(cold_project_window[1]) != [cold_project_window[2]]:
+                            raise RuntimeError('冷启动带回多个窗口，保留现场并停止')
                     if refresh is not None:
                         refresh['start'] = verify_window(hdc, directory, rid, args.high_refresh_window == 'on', 'start', args.early_vsync)
                         if args.stride_copy and refresh['start']['strideCopyRequested'] is not (args.stride_copy == 'on'):
@@ -347,26 +401,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                     row['painting'] = args.painting
                     row['active'] = active
                 if args.suite == 'mirror':
-                    result = mirror_result
-                    for attempt in range(90):
-                        if result.exists():
-                            break
-                        time.sleep(.5)
-                    if not result.exists():
-                        capture(directory, 'missing-mirror-result')
-                        raise RuntimeError('镜像页没有回传本轮 Navigation Timing')
-                    data = json.loads(result.read_bytes())
-                    if (data['browser'], data['pair'], data['page']) != (browser, str(pair + 1), args.mirror):
-                        raise RuntimeError('镜像回传的浏览器、轮次或页面与请求不符')
-                    row.update(page=data['page'], valid=data['valid'], api=data['api'], viewport=data['viewport'], timing=data['timing'])
-                    if args.mirror_pss and row['valid']:
-                        idle = read_conditions(shell, directory / 'conditions-before-pss.txt', initial_conditions)['lastRefresh']
-                        subprocess.run([sys.executable, str(Path(__file__).with_name('collect-browser-pss.py')),
-                                        '--device', args.device, '--hdc', args.hdc, '--bundle', bundle,
-                                        '--output-dir', str(directory / 'pss')], check=True, stdout=subprocess.DEVNULL)
-                        row['pssKiB'] = json.loads((directory / 'pss/summary.json').read_bytes())['attributedPssKiB']
-                        read_conditions(shell, directory / 'conditions-after-pss.txt', initial_conditions, idle_since=idle)
-                    read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
+                    collect_mirror_result()
+                    if cold_project_window and row['valid']:
+                        def release_cold_window():
+                            if window_state(shell, bundle) != cold_project_window:
+                                raise RuntimeError('冷测新建窗口已发生变化，保留现场')
+                            shell('aa', 'force-stop', bundle)
+                        idle_after_exit = condition_tools['stop_and_settle'](shell, bundle, directory / 'project-exit',
+                            initial_conditions, release_cold_window)
                     finish_row()
                     if not row['valid']:
                         return 1
