@@ -12,6 +12,10 @@ bash scripts/build-browser-release-pair.sh "$PWD/build/final-release-01"
 
 两种正式启动器均使用 SDK Release 并生成 DWARF。默认引擎继续使用 RelWithDebInfo 动态库，可用作独立 ThinLTO 实验的回退。Smoke 预设沿用 Debug。
 
+正式包中的 C++ 和 Rust 工具链探针也随各版单独重建。C++ 使用本轮引擎源码的 AK 头文件；Rust 使用 Cargo release 并生成可单独归档的符号。实际 profile 和源码目录见各版 hap/toolchain-probe/CMakeCache.txt 与构建日志。
+
+11 月 25 日的主机打包复核使用已有普通版引擎，单独重建 Release 启动器与两个探针。HAP 的 SHA-256 为 b1740eea1a0bd174cdd55f43306bde3d42351f5938de89108e1255b954afcb16，98 个原生库通过检查，签名有效。C++ 和 Rust 探针的包内 Build ID 均与各自主机符号匹配。证据在 build/accept-closeout-11/probe-package-check 的 package/ 与 symbols.json。该包仅用于主机复核。
+
 每种配置的签名包位于 `hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap`。只在对应构建成功退出后使用。每次验收在 `hap/release-evidence.*/` 单存以下产物，实际目录见日志末尾。
 
 - `package/` 包含签名验证、整包 SHA-256、资源和动态依赖检查。
