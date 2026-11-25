@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import runpy
 import shlex
@@ -120,8 +121,20 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
             raise RuntimeError(reply.stdout + reply.stderr)
         return reply.stdout
 
+    gated = bool(os.environ.get('OH_LADYBIRD_SCROLL_CONDITIONS'))
+    if gated:
+        scroll_check = runpy.run_path(str(Path(__file__).with_name('scroll_conditions.py')))['active_check']
     def shell(*command):
-        return hdc('shell', shlex.join(list(map(str, command))))
+        nonlocal input_index
+        input_event = gated and command[:2] == ('uitest', 'uiInput')
+        if input_event:
+            input_index += 1
+            prefix = directory / f'conditions-input-{input_index:03d}'
+            scroll_check(prefix.with_suffix('.before.txt'))
+        reply = hdc('shell', shlex.join(list(map(str, command))))
+        if input_event:
+            scroll_check(prefix.with_suffix('.after.txt'), after_input=True)
+        return reply
 
     def focus_rect(prefix):
         dump = shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
@@ -190,12 +203,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     rid = entry.split('/')[1]
                 directory = output / (str(pair + 1) + '-' + browser)
                 directory.mkdir()
+                input_index = 0
                 url = f'http://127.0.0.1:{args.port}/benchmark-launcher.html?run={rid}&suite={args.suite}'
                 if args.suite == 'mirror':
                     url += f'&mirror={args.mirror}&port={args.mirror_port}&pair={pair+1}&browser={browser}'
                 row = dict(browser=browser, pair=pair+1, runId=rid, suite=args.suite)
                 rows.append(row)
-                conditions = read_conditions(shell, directory / 'conditions.txt', initial_conditions)
+                conditions = (scroll_check(directory / 'conditions.txt') if gated else
+                              read_conditions(shell, directory / 'conditions.txt', initial_conditions))
                 if initial_conditions is None:
                     initial_conditions = conditions
                 row.update(conditions)
@@ -367,7 +382,10 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                     if scroll.returncode:
                         raise RuntimeError('滚动采样未得到有效的应用表面时间戳')
                     row['scroll'] = json.loads((directory/'scroll/summary.json').read_bytes())
-                read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
+                if gated:
+                    row['scrollConditionsEnd'] = scroll_check(directory / 'conditions-end.txt')
+                else:
+                    read_conditions(shell, directory / 'conditions-end.txt', initial_conditions)
                 finish_row()
                 print(row, flush=True)
     except BaseException:

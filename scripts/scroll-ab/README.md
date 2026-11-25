@@ -1,13 +1,13 @@
 # 滚动候选的配对采集
 
-在签名候选交付目录中运行 measure.py。直接使用源码入口时传入 --package-dir，指向含 normal.hap、gpu.hap 和相应 final-verification/comparison.json 的交付目录。安装、恢复和 timeline 用法保持原样。swipe 每次新建会话，第一行打印路径。普通包和 GPU 包分别采集。
+从当前工作树运行 measure.py。D 指向含 normal.hap、gpu.hap 和相应 final-verification/comparison.json 的签名包目录。CONDITIONS 为同设备空闲保活回执，正常接管可用 check-device-resume.py --scroll --current 读取一次；断电恢复使用两次相隔至少五分钟的回读。连续采集及恢复基础包可复用同一回执，见 docs/scroll-frame-identity.md。swipe 新建会话时第一行打印路径。普通包和 GPU 包分别采集。
 
 ~~~bash
-D=build/scroll-candidate-ab.PHklJciU
-python3 "$D/measure.py" swipe normal "$DEVICE"
-python3 "$D/measure.py" swipe normal "$DEVICE" --session "$SESSION" --pair 02-refresh
-python3 "$D/measure.py" swipe normal "$DEVICE" --session "$SESSION"
-python3 "$D/measure.py" summary normal "$DEVICE" --session "$SESSION"
+M=scripts/scroll-ab/measure.py
+python3 "$M" swipe normal "$DEVICE" --package-dir "$D" --conditions "$CONDITIONS"
+python3 "$M" swipe normal "$DEVICE" --package-dir "$D" --conditions "$CONDITIONS" --session "$SESSION" --pair 02-refresh
+python3 "$M" swipe normal "$DEVICE" --package-dir "$D" --conditions "$CONDITIONS" --session "$SESSION"
+python3 "$M" summary normal "$DEVICE" --package-dir "$D" --session "$SESSION"
 ~~~
 
 六个区组各含“仅刷新 / 双关”和“仅复制 / 双关”两对。奇数区组顺序为双关、刷新、复制、双关，偶数区组为双关、复制、刷新、双关。每个候选六次，双关十二次，每个 OFF 只服务一对。每臂采 Ladybird 和系统浏览器各一次。候选差值只用同一尝试内的 Ladybird 两臂。系统浏览器的 run ID、刷新档与数据保留作环境对照。

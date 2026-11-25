@@ -1,11 +1,22 @@
 import re
 
 
+class PowerDisconnected(InterruptedError):
+    pass
+
+
 def read_conditions(shell, destination, expected, *, idle_since=None):
     power = shell('hidumper', '-s', 'PowerManagerService', '-a', '-a')
     battery = shell('hidumper', '-s', 'BatteryService', '-a', '-i')
     display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
     destination.write_text(power + battery + display)
+    return parse_conditions(power, battery, display, destination, expected, idle_since)
+
+
+def parse_conditions(power, battery, display, destination, expected=None, idle_since=None):
+    supply = re.search(r'^pluggedType: ([0-9]+) *$', battery, re.M)
+    if supply and int(supply[1]) != 1:
+        raise PowerDisconnected(f'设备已离开交流供电，见 {destination}')
     if 'Auto Adjust Brightness: OFF' not in display.splitlines():
         raise InterruptedError(f'设备未确认关闭自动亮度，见 {destination}')
     if not (re.search(r'^Current State: AWAKE(?: |$)', power, re.M)

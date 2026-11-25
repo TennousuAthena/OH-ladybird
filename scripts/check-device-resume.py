@@ -18,9 +18,13 @@ def field(dump, name, pattern):
 def main():
     args = argparse.ArgumentParser(description='只读核对接电与无人操作时长，并保存两次原始回执')
     args.add_argument('--device', required=True)
+    args.add_argument('--scroll', action='store_true', help='两次观察均需交流供电、自动亮度关闭且亮度相同')
+    args.add_argument('--current', action='store_true', help='主代理确认设备已交回项目后，读取本次滚动条件')
     args.add_argument('--output-dir', required=True, type=Path)
     args.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     options = args.parse_args()
+    if options.current and not options.scroll:
+        args.error('--current 仅用于 --scroll')
     options.output_dir.mkdir(parents=True, exist_ok=True)
     prior_dirs = sorted(options.output_dir.glob('[0-9]*'), key=lambda directory: int(directory.name))
     now = time.time()
@@ -33,7 +37,7 @@ def main():
             if previous['device'] != options.device:
                 raise ValueError('证据目录包含其他设备')
         interval = 300 if previous and previous['plugged'] else 600
-        if now - int(prior_dir.name) / 1000 < interval:
+        if not options.current and now - int(prior_dir.name) / 1000 < interval:
             print(f'距上次采样不足 {interval} 秒，保留原回执')
             return 2
     folder = options.output_dir / str(int(now * 1000))
@@ -55,6 +59,21 @@ def main():
                  and previous['state'] == 'AWAKE' and previous['timeout'] == sample['timeout'] == 'Timeout=-1ms'
                  and sample['refresh'] == previous['refresh'] and sample['lastOff'] == previous['lastOff']
                  and sample['time'] - previous['time'] >= 300)
+    if options.scroll:
+        display = dump('DisplayPowerManagerService', '-a')
+        brightness = re.search(r'^DeviceBrightness=([0-9]+) *$', display, re.M)
+        sample.update(autoBrightnessOff='Auto Adjust Brightness: OFF' in display.splitlines(),
+                      brightness=int(brightness[1]) if brightness else None)
+        ready = bool(ready and previous['plugged'] == sample['plugged'] == 1
+                     and previous.get('autoBrightnessOff') is True and sample['autoBrightnessOff']
+                     and sample['brightness'] is not None and previous.get('brightness') == sample['brightness'])
+        sample['scrollReady'] = ready
+        reconnect = sample['plugged'] != 1 or bool(previous and (previous['plugged'] != 1 or previous.get('powerRecoveryPending')))
+        sample['powerRecoveryPending'] = reconnect and not ready
+        if options.current and not reconnect:
+            ready = (sample['plugged'] == 1 and sample['state'] == 'AWAKE' and sample['timeout'] == 'Timeout=-1ms'
+                     and sample['autoBrightnessOff'] and sample['brightness'] is not None)
+            sample.update(scrollCurrent=ready, scrollReady=False)
     sample.update(ready=ready, keepAwakeVerified=ready, idleForProject=ready, lastScreenOff=sample['lastOff'])
     if previous:
         sample['previousTime'] = previous['time']

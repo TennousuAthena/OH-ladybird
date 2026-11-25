@@ -1,0 +1,78 @@
+"""Read-only checks for the scroll runner and its child collectors."""
+import hashlib
+import json
+import os
+import runpy
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+conditions = runpy.run_path(str(Path(__file__).parent / 'media-measure/conditions.py'))
+HDC = '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc'
+
+
+def write_state(path, state):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(state, indent=2))
+    temporary.replace(path)
+
+
+def open_gate(root, device, proof):
+    evidence = json.loads(proof.read_bytes())
+    last_off = evidence.get('lastScreenOff', evidence.get('lastOff'))
+    if not (evidence.get('device') == device and type(last_off) is int
+            and evidence.get('keepAwakeVerified') is True and evidence.get('idleForProject') is True
+            and evidence.get('plugged', 1) == 1):
+        raise ValueError('需要同设备已确认空闲和保活的回执')
+    path = root / ('scroll-conditions-' + hashlib.sha256(device.encode()).hexdigest() + '.json')
+    state = json.loads(path.read_bytes()) if path.exists() else {}
+    disconnected = state.get('disconnectedAt')
+    if disconnected is not None:
+        if not (evidence.get('scrollReady') is True and evidence.get('previousTime', 0) >= disconnected
+                and evidence['time'] - evidence['previousTime'] >= 300):
+            raise InterruptedError('断电后须重新接电，并完成两次相隔至少五分钟的空闲回读')
+    handback = (state.get('unexplainedSince') is not None and evidence.get('scrollCurrent') is True
+                and evidence.get('time', 0) > state['unexplainedSince'])
+    if not state or disconnected is not None or handback:
+        write_state(path, dict(device=device, lastRefresh=evidence.get('refresh'), lastScreenOff=last_off,
+                               brightness=evidence.get('brightness'), blocked=False))
+    return path
+
+
+def checkpoint(path, destination, *, after_input=False, shell=None):
+    state = json.loads(path.read_bytes())
+    if state.get('disconnectedAt') is not None:
+        raise InterruptedError('等待接电恢复回执')
+    if shell is None:
+        def shell(*command):
+            return subprocess.check_output([HDC, '-t', state['device'], 'shell', *command], text=True, timeout=30)
+    try:
+        fields = conditions['read_conditions'](shell, destination, None)
+        if fields['lastScreenOff'] != state['lastScreenOff'] or state['brightness'] not in (None, fields['brightness']):
+            raise InterruptedError(f'亮度或最近熄屏时间改变，见 {destination}')
+        prior = state['lastRefresh']
+        if prior is not None and (fields['lastRefresh'] < prior or (not after_input and fields['lastRefresh'] != prior)):
+            state.setdefault('unexplainedSince', time.time())
+            raise InterruptedError(f'Last Refresh 从 {prior} 变为 {fields["lastRefresh"]}，项目输入无法解释，见 {destination}')
+    except BaseException as error:
+        if isinstance(error, conditions['PowerDisconnected']):
+            state['disconnectedAt'] = time.time()
+        state['blocked'] = True
+        write_state(path, state)
+        raise
+    state.update(fields, blocked=False)
+    state.pop('unexplainedSince', None)
+    write_state(path, state)
+    return fields
+
+
+def active_check(destination, *, after_input=False):
+    path = os.environ.get('OH_LADYBIRD_SCROLL_CONDITIONS')
+    if path:
+        return checkpoint(Path(path), destination, after_input=after_input)
+
+
+if __name__ == '__main__':
+    active_check(Path(sys.argv[1]))

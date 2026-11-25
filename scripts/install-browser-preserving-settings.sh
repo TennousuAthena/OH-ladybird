@@ -12,6 +12,9 @@ hdc_bin=$(command -v hdc || echo /Applications/DevEco-Studio.app/Contents/sdk/de
 bundle=moe.kiwi.ladybird
 hdc_target() { "$hdc_bin" -t "$device" "$@"; }
 mkdir "$output"
+if [[ -n ${OH_LADYBIRD_SCROLL_CONDITIONS:-} ]]; then
+    python3 "$(dirname "$0")/scroll_conditions.py" "$output/conditions-before-snapshot.txt"
+else
 hdc_target shell hidumper -s PowerManagerService -a -a > "$output/power.txt"
 hdc_target shell hidumper -s BatteryService -a -i > "$output/battery.txt"
 python3 - "$device" "$conditions" "$output" <<'PY'
@@ -28,6 +31,7 @@ if not (conditions['device'] == device and conditions['keepAwakeVerified'] is Tr
         and 'pluggedType: 1' in [line.strip() for line in battery.splitlines()]):
     sys.exit('供电或保活条件已变化')
 PY
+fi
 snapshot() {
     local dest=$1 name attempt
     mkdir "$dest"
@@ -42,8 +46,14 @@ snapshot() {
 }
 shasum -a 256 "$hap" > "$output/package.sha256"
 snapshot "$output/before"
+if [[ -n ${OH_LADYBIRD_SCROLL_CONDITIONS:-} ]]; then
+    python3 "$(dirname "$0")/scroll_conditions.py" "$output/conditions-before-install.txt"
+fi
 hdc_target install -r "$hap" > "$output/install.log" 2>&1
 grep -F 'install bundle successfully' "$output/install.log"
+if [[ -n ${OH_LADYBIRD_SCROLL_CONDITIONS:-} ]]; then
+    python3 "$(dirname "$0")/scroll_conditions.py" "$output/conditions-after-install.txt"
+fi
 snapshot "$output/after"
 for name in browser-experimental.json browser-performance-options.json; do
     cmp "$output/before/$name" "$output/after/$name"

@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import runpy
 import statistics
 import subprocess
 import tempfile
@@ -11,6 +12,7 @@ from pathlib import Path
 FLAGS = {'off': ('off', 'off'), 'refresh': ('on', 'off'), 'copy': ('off', 'on')}
 FLAGS['early'] = ('off', 'off')
 METRICS = ('intervalFps', 'fps', 'p50Ms', 'p95Ms')
+parse_conditions = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'media-measure/conditions.py'))['parse_conditions']
 
 
 def schedule(early=False):
@@ -36,7 +38,27 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def arm(path, state, edition, early=False):
+def verify_conditions(directory, row, trace, brightness):
+    expected = {'brightness': brightness, 'lastScreenOff': row['lastScreenOff']}
+    def replay(filename, idle=None):
+        source = directory / filename
+        raw = source.read_text()
+        return parse_conditions(raw, raw, raw, source, expected, idle)
+    idle = replay('conditions.txt')['lastRefresh']
+    clicks = sorted(directory.glob('conditions-input-*.after.txt'))
+    require(bool(clicks), '缺少主动点击回执')
+    for index, click in enumerate(clicks, 1):
+        prefix = f'conditions-input-{index:03d}'
+        require(click.name == prefix + '.after.txt', '点击回执编号不连续')
+        replay(prefix + '.before.txt', idle)
+        idle = replay(click.name)['lastRefresh']
+    replay('scroll/conditions-before-swipes.txt', idle)
+    after = replay('scroll/conditions-after-swipes.txt')
+    end = replay('conditions-end.txt', after['lastRefresh'])
+    require(after == trace['conditionsAfterSwipes'] and end == row['scrollConditionsEnd'], '条件回执不一致')
+
+
+def arm(path, state, edition, early=False, brightness=None):
     rows = json.loads((path / 'summary.json').read_bytes())
     require([r['browser'] for r in rows] == ['ladybird', 'system'], '缺少两浏览器完整采集')
     result = {}
@@ -48,6 +70,8 @@ def arm(path, state, edition, early=False):
         require(row.get('valid') is not False and row['pair'] == 1 and row['suite'] == 'navigation', '无效导航轮次')
         trace = row['scroll']
         require(trace == json.loads((path / f'1-{browser}/scroll/summary.json').read_bytes()), '滚动回执不一致')
+        if brightness is not None:
+            verify_conditions(path / f'1-{browser}', row, trace, brightness)
         require(trace['valid'] is True and trace['matched'] >= 10 and trace['matched'] >= .95 * trace['acquired'], '栅栏匹配不足')
         require(all(type(trace[k]) in (float, int) and math.isfinite(trace[k]) and trace[k] > 0 for k in METRICS), '无效帧指标')
         result[browser] = dict(runId=rid, refreshHz=trace['refreshHz'], **{k: trace[k] for k in METRICS})
@@ -74,8 +98,8 @@ def arm(path, state, edition, early=False):
     return result
 
 
-def read_pair(attempt, order, edition):
-    arms = {state: arm(attempt / state, state, edition, early='early' in order) for state in order}
+def read_pair(attempt, order, edition, brightness=None):
+    arms = {state: arm(attempt / state, state, edition, early='early' in order, brightness=brightness) for state in order}
     require(arms[order[0]]['settings'] == arms[order[1]]['settings'], '配对两臂的设置不同')
     require(len(run_ids(arms)) == 4, '配对内重复使用了 run ID')
     return arms
@@ -93,7 +117,7 @@ def collect_pairs(root, capture, only=None):
     for key, order in plan.items():
         accepted = root / key / 'accepted.json'
         if accepted.exists():
-            used_ids.update(run_ids(read_pair(accepted.parent / json.loads(accepted.read_bytes()), order, edition)))
+            used_ids.update(run_ids(read_pair(accepted.parent / json.loads(accepted.read_bytes()), order, edition, selection.get('brightness'))))
     for key, order in plan.items():
         if only and only != key:
             continue
@@ -105,10 +129,12 @@ def collect_pairs(root, capture, only=None):
         try:
             for state in order:
                 capture(attempt / state, *FLAGS[state])
-            ids = run_ids(read_pair(attempt, order, edition))
+            ids = run_ids(read_pair(attempt, order, edition, selection.get('brightness')))
             require(used_ids.isdisjoint(ids), '有效配对间重复使用了 run ID')
         except (subprocess.SubprocessError, OSError, KeyError, TypeError, ValueError) as error:
             save(attempt / 'failure.json', {'error': str(error)})
+            if isinstance(error, InterruptedError):
+                raise
             print(f'{key} 失败，可独立补采：{error}', flush=True)
             continue
         save(slot / 'accepted.json', attempt.name)
@@ -130,7 +156,7 @@ def summarize(root):
             results['missing'].append(key)
             continue
         attempt = slot / json.loads(accepted.read_bytes())
-        arms = read_pair(attempt, order, selection['edition'])
+        arms = read_pair(attempt, order, selection['edition'], selection.get('brightness'))
         ids = run_ids(arms)
         require(used_ids.isdisjoint(ids), '有效配对间重复使用了 run ID')
         used_ids.update(ids)

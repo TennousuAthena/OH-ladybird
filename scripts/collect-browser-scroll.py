@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import runpy
 import subprocess
 import sys
 import time
@@ -38,15 +39,18 @@ def main():
     trace = dest / 'trace.txt'
     def device_time():
         return int(hdc('shell', 'date', '+%s%3N').strip()) / 1000
+    check = runpy.run_path(str(Path(__file__).with_name('scroll_conditions.py')))['active_check']
     with trace.open('w') as log:
         tags = 'graphic window app' if args.browser == 'ladybird' and args.frame_ids else 'graphic window'
         proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 10 ' + tags], stdout=log, stderr=log)
         try:
             time.sleep(1.5)
+            check(dest / 'conditions-before-swipes.txt')
             start_wall = device_time()
             for attempt in range(4):
                 hdc('shell','uitest','uiInput','swipe','1600','1640','1600','600','900')
             end_wall = device_time()
+            after_input = check(dest / 'conditions-after-swipes.txt', after_input=True)
             if proc.wait(timeout=60):
                 raise RuntimeError('hitrace 采集失败')
         finally:
@@ -65,6 +69,8 @@ def main():
     summary = json.loads(output.read_bytes())
     frames = summary.pop('frames')
     summary.update(pid=pid, surface=surface, start=start, end=end, refreshHz=sorted({frame['refreshHz'] for frame in frames}))
+    if after_input is not None:
+        summary['conditionsAfterSwipes'] = after_input
     if args.frame_ids and args.browser == 'ladybird':
         subprocess.run([sys.executable, str(Path(__file__).parent / 'scroll-ab/frame_chain.py'), str(trace),
                         '--pid', str(pid), '--interval', str(start), str(end), '--output', str(dest/'frame-chain.json')], check=True)

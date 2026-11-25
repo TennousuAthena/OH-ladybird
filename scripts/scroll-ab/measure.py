@@ -1,8 +1,10 @@
 """Run the signed scroll candidates on the explicitly selected test target."""
 import argparse
+from contextlib import ExitStack
 import functools
 import hashlib
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -15,19 +17,24 @@ from swipe_pairs import collect_pairs, summarize, schedule
 
 
 def main():
+    with ExitStack() as resources:
+        return run(resources)
+
+
+def run(resources):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['install', 'timeline', 'swipe', 'summary', 'restore'])
     parser.add_argument('edition', choices=['normal', 'gpu'])
     parser.add_argument('device')
     parser.add_argument('--early-pairs', action='store_true', help='六对提前请求交错对照，刷新和复制固定关闭')
     parser.add_argument('--frame-ids', action='store_true', help='显式采集应用 HiTrace 帧号')
-    parser.add_argument('--conditions', type=Path, help='当前设备的保活记录；安装、恢复需要')
+    parser.add_argument('--conditions', type=Path, help='当前设备的空闲保活回执；断电恢复需 --scroll 的五分钟回执')
     parser.add_argument('--package-dir', type=Path, help='含签名候选与 final-verification 的目录')
     parser.add_argument('--session', type=Path, help='继续已有的 swipe 采集，或离线重算汇总')
     parser.add_argument('--pair', choices=list(schedule()) + list(schedule(True)), help='仅补采这一对，两臂一起重跑')
     args = parser.parse_args()
-    if args.action in ('install', 'restore') and not args.conditions:
-        parser.error('--conditions is required for installation or restoration')
+    if args.action != 'summary' and not args.conditions:
+        parser.error('设备操作需要 --conditions，离线 summary 可省略')
     here = Path(__file__).resolve().parent
     root = (args.package_dir or here).resolve()
     scripts = here.parent if here.name == 'scroll-ab' else here / 'scripts'
@@ -50,11 +57,31 @@ def main():
         raise ValueError('HAP digest mismatch')
     selection = dict(device=args.device, edition=edition, hap=str(hap), sha256=digest)
     if args.action in ('swipe', 'summary'):
-        selection.update(schema=3, earlyPairs=args.early_pairs, frameIds=args.frame_ids, pairs=schedule(args.early_pairs), fixtureSha256={name: hashlib.sha256((fixtures/name).read_bytes()).hexdigest()
+        selection.update(schema=4, earlyPairs=args.early_pairs, frameIds=args.frame_ids, pairs=schedule(args.early_pairs), fixtureSha256={name: hashlib.sha256((fixtures/name).read_bytes()).hexdigest()
                          for name in ('benchmark-launcher.html', 'navigation-comparison.html')})
     output = args.session.resolve() if args.session else Path(tempfile.mkdtemp(prefix=f'{edition}-{args.action}-', dir=root))
     print(output, flush=True)
     selection_path = output / 'selection.json'
+    if args.action != 'summary':
+        lock_path = root / ('scroll-device-' + hashlib.sha256(args.device.encode()).hexdigest() + '.lock')
+        device_lock = resources.enter_context(lock_path.open('a'))
+        fcntl.flock(device_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        gates = runpy.run_path(str(scripts / 'scroll_conditions.py'))
+        gate = gates['open_gate'](root, args.device, args.conditions)
+        evidence_dir = Path(tempfile.mkdtemp(prefix='gate-', dir=output))
+        (evidence_dir / 'idle-proof.json').write_bytes(args.conditions.read_bytes())
+        current = gates['checkpoint'](gate, evidence_dir / 'start.txt')
+        os.environ['OH_LADYBIRD_SCROLL_CONDITIONS'] = str(gate)
+        resources.callback(os.environ.pop, 'OH_LADYBIRD_SCROLL_CONDITIONS', None)
+        if args.action == 'swipe':
+            selection['brightness'] = current['brightness']
+    elif args.session:
+        recorded = json.loads(selection_path.read_bytes())
+        if recorded.get('schema') == 3:
+            selection['schema'] = 3
+            print('历史会话使用旧条件，汇总仅供回顾。', file=sys.stderr)
+        else:
+            selection['brightness'] = recorded['brightness']
     if args.session:
         if json.loads(selection_path.read_bytes()) != selection:
             raise ValueError('设备、HAP、页面或配对计划与会话不符')
@@ -62,6 +89,7 @@ def main():
         selection_path.write_text(json.dumps(selection, indent=2))
     if args.action in ('install', 'restore'):
         subprocess.run(['bash', scripts / 'install-browser-preserving-settings.sh', args.device, hap, args.conditions, output / 'receipt'], check=True)
+        gates['checkpoint'](gate, evidence_dir / 'end.txt')
         return
     states = [('off', 'off'), ('on', 'off'), ('off', 'on')]
     sequence = states + list(reversed(states))
@@ -71,11 +99,13 @@ def main():
         common.append('--frame-ids')
     if args.action == 'timeline':
         for index, (hint, copy) in enumerate(sequence):
+            gates['checkpoint'](gate, evidence_dir / f'{index}-before.txt')
             subprocess.run([sys.executable, scripts / 'collect-browser-performance.py', *common,
                             '--hap', hap, '--mode', 'quiet', '--workload', 'scroll', '--frame-timeline',
                             '--partial-repaint', 'on', '--page-gpu', page_gpu, '--gpu-image-sharing', 'off',
                             '--frame-scheduling', 'off', '--high-refresh', hint, '--stride-copy', copy,
                             '--output-dir', output / f'{index}-{hint}-{copy}'], check=True)
+            gates['checkpoint'](gate, evidence_dir / f'{index}-after.txt')
         return
     with (output / 'session.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -94,12 +124,15 @@ def swipe(output, scripts, fixtures, edition, common, pair):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             def capture(dest, hint, copy):
-                subprocess.run([sys.executable, scripts / 'collect-paired-navigation.py', *common,
+                capture_result = subprocess.run([sys.executable, scripts / 'collect-paired-navigation.py', *common,
                                 '--scroll', '--pairs', '1', '--port', str(server.server_port), '--results', results,
                                 '--ocr', output / 'ocr', '--painting', 'gpu' if edition == 'gpu' else 'high-refresh',
                                 '--high-refresh-window', hint, '--stride-copy', copy,
                                 '--early-vsync', 'on' if dest.name == 'early' else 'off',
-                                '--output-dir', dest], check=True)
+                                '--output-dir', dest])
+                if json.loads(Path(os.environ['OH_LADYBIRD_SCROLL_CONDITIONS']).read_bytes())['blocked']:
+                    raise InterruptedError(f'设备门槛中断，已停止后续配对，见 {dest}')
+                capture_result.check_returncode()
             collect_pairs(output, capture, pair)
             return summarize(output)
         finally:
