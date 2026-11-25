@@ -541,7 +541,7 @@ def run(args):
                 callbacks = []
                 if len(sync) == 1 and not (dest / 'audio.trace-error.txt').exists() and not re.search(r'LOST\s+\d+\s+EVENTS', audio, re.I):
                     offset = float(sync[0][0]) - int(sync[0][1]) / 1000
-                    for stamp, owner, event in re.findall(r'(\d+\.\d+): tracing_mark_write: B\|(\d+)\|([^\n|]*OnWriteData[^\n|]*)', audio):
+                    for stamp, owner, event in re.findall(r'(\d+\.\d+): tracing_mark_write: B\|(\d+)\|([^\n|]*\bOnWriteData\b[^\n|]*)', audio):
                         if int(owner) in owners and audio_begin / 1000 + offset <= float(stamp) <= audio_end / 1000 + offset:
                             callbacks.append(dict(seconds=float(stamp), pid=int(owner), uid=initial[int(owner)][1], event=event))
                 save(dest / 'audio-callbacks.json', dict(pid=pid, beginEpochMs=audio_begin, endEpochMs=audio_end, callbacks=callbacks))

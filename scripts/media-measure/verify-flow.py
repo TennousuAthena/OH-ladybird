@@ -92,6 +92,9 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
                 shutil.copyfileobj(source_file, stdout)
         else:
             stdout.write(' 111.000: tracing_mark_write: trace_event_clock_sync: realtime_ts=110000\n')
+            stdout.write(f' 103.000: tracing_mark_write: B|{child}|H:OnWriteDataTimeout\n')
+            stdout.write(f' 103.000: tracing_mark_write: B|999999|H:OnWriteData\n')
+            stdout.write(f' 111.999: tracing_mark_write: B|{child}|H:OnWriteData\n')
             if callbacks:
                 stdout.write(f' 103.000: tracing_mark_write: B|{child}|H:OnWriteData\n')
         stdout.flush()
@@ -112,7 +115,7 @@ def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', de
     observed = json.loads((folder / bundle / 'decoder.json').read_text())
     sample = json.loads((folder / 'summary.json').read_text())['measurements'][bundle]
     assert sample['decoderPath'] == observed['path'] and sample['cpuPercentOfDevice'] == 2
-    assert bool(sample['audioCallbacks']) == callbacks
+    assert sample['audioCallbacks'] == int(callbacks)
     if not fault:
         assert (sample['totalFrames'], sample['droppedFrames']) == (300, 2)
     if decoder == '<private>':
