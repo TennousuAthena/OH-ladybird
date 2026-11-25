@@ -1,5 +1,12 @@
 # HAD-W32 真机续跑：持机者四步手册
 
+**用户交机前只需完成四步**
+
+1. 解锁设备。
+2. 接上交流电源。
+3. 打开系统设置的「显示和亮度」，开启自动亮度。
+4. 确认附近耳机已关机或已断开连接，再把设备交给持机者。
+
 顺序为普通包程序化滚动五对、普通包 Speedometer 五对、GPU 包、JetStream 子集、MotionMark 入口检查和交还。从仓库根目录按块运行；除首次采样外，非零退出即停止计分，保留原件。时间为排班估值。
 
 | 步骤 | 持机者完成什么 | 时间依据 |
@@ -11,7 +18,7 @@
 
 ## 1. 用户交接、核包、进入外层主机台账
 
-先按[上次交还待办](delivery-d8ecca134.md)解锁、恢复自动亮度、辨认并关闭残留的单标签项目窗，恢复用户前台。接交流电，将设备交给唯一持机者，与旧只读轮询交接排他锁。不要使用历史无线地址、端口、窗口号或安装身份。交接和主机核包预留 5–10 分钟。
+唯一持机者与旧只读轮询交接排他锁，负责核窗和收尾，全程不操作蓝牙。按本次连接获取地址、端口、窗口身份和包身份。交接和主机核包预留 5–10 分钟。[上次交还待办](delivery-d8ecca134.md)
 
 在主机 Bash 先设置本次无线目标 DEVICE。绝对 HAP 路径从仓库物理路径生成，核对两份完整哈希后才继续。
 
@@ -40,15 +47,28 @@ snapshot() {
   mkdir "$d" && raw shell 'hidumper -s WindowManagerService -a -a' >"$d/windows" &&
   raw shell 'hidumper -s DisplayPowerManagerService -a -a' >"$d/display" && raw shell 'hidumper -s PowerManagerService -a -a' >"$d/power" &&
   raw shell 'hidumper -s BatteryService -a -i' >"$d/battery" && raw shell 'hidumper -s AudioPolicyService -a -d' >"$d/routes" &&
-  raw shell 'hidumper -s AudioPolicyService -a -v' >"$d/volume" && raw shell 'bm dump -n moe.kiwi.ladybird' >"$d/bundle" && raw fport ls >"$d/ports" &&
+  raw shell 'hidumper -s AudioPolicyService -a -v' >"$d/volume" && raw shell 'hidumper -s AudioPolicyService -a -s' >"$d/streams" &&
+  raw shell 'hidumper -s AudioPolicyService -a -d' >"$d/routes-confirm" && raw shell 'bm dump -n moe.kiwi.ladybird' >"$d/bundle" && raw fport ls >"$d/ports" &&
   raw shell 'param get hilog.flowctrl.proc.on' >"$d/flow-proc" && raw shell 'param get hilog.flowctrl.domain.on' >"$d/flow-domain" &&
   raw file recv -b moe.kiwi.ladybird /data/storage/el2/base/files/browser-experimental.json "$d/browser-experimental.json" &&
   raw file recv -b moe.kiwi.ladybird /data/storage/el2/base/files/browser-performance-options.json "$d/browser-performance-options.json"
 }
-snapshot "$RUN/entry"
+snapshot "$RUN/entry" || exit 1
+priority() { awk '/^Highest priority output device:/ {n++; if (NF==5) route=$5} END {if (n!=1 || (route!="SPEAKER" && route!="BLUETOOTH_A2DP")) exit 1; print route}' "$1"; }
+ENTRY_ROUTE=$(priority "$RUN/entry/routes") && CONFIRMED=$(priority "$RUN/entry/routes-confirm") && [[ "$ENTRY_ROUTE" == "$CONFIRMED" ]] || exit 1
 ~~~
 
-先检查入场原件齐备，再设置本次测量条件。
+持机者先核对入场窗口表。[上次交还](delivery-d8ecca134.md)记录原窗 605–610、原焦点 605，额外的 Mirror project 窗当时为 682。若只剩完整六窗，直接核对原焦点。若有第七窗，仅当六原窗完整、额外窗唯一，才从本次表取其 ID 为 WID。用以下命令留原件。核对 inspector 的 WinId、Pid 与该窗及浏览器进程相符，唯一标签为「Mirror project  第 1 项 共 1 项」。持机者置前该窗，复核焦点和标题后，仅点该窗自己的关闭按钮。关闭后再保存窗口表，确认六原窗 PID、ID、矩形均保全，焦点恢复 605。身份、数量或焦点无法核实时停在入场，不按历史坐标点窗，不强停浏览器。
+
+~~~bash
+# 仅在本次确有唯一额外窗、已填其 WID 时执行
+raw shell 'pidof com.huawei.hmos.browser' >"$RUN/entry/browser-pid"
+raw shell "hidumper -s WindowManagerService -a '-w $WID -inspector'" >"$RUN/entry/extra-inspector"
+# 手动核实、关闭后保存
+raw shell 'hidumper -s WindowManagerService -a -a' >"$RUN/entry/after-project-close-windows"
+~~~
+
+**按本次 AudioPolicy 原表分流。** 两次最高优先输出须唯一且一致。SPEAKER 可进入零命中测量；JetStream、视频、OHAudio 另须通过各自的全设备静音和流守卫，核对 MUSIC 有效静音及每个可用输出的独立静音凭证。JetStream 入口要求每路 MUSIC=0。全局 mute 或用户在场均不能放行两条 MUSIC=5 的蓝牙路由。BLUETOOTH_A2DP 只运行下文带零命中审计和运行时守卫的 Speedometer 及程序化滚动；跳过 JetStream、视频、OHAudio。未知或入场切换即停止。耳机确认及入场快照都不能代替每臂的实际校验。
 
 ## 2. 准入、安装普通包、建立本次独立窗口
 
@@ -167,18 +187,20 @@ parked && speed gpu-speed "$GPU" "$RUN/gpu/identity.json"
 python3 scripts/final-performance.py replay --archive "$RUN/gpu-speed" --final-hap "$GPU"
 ~~~
 
-核实 GPU 五对、六窗回执，关闭本次 Ladybird 项目窗并执行 **end_broker**。**JetStream** 再建项目窗，下例在当前 GPU 和系统浏览器各跑一臂。子集 CLI 无 HAP 参数，须将 GPU 安装回执与子集目录一同保存。每臂网页等待上限 **90 分钟**，两臂预留至 3 小时另加准备和交还；尚无本包完整子集耗时。默认要求全设备 MUSIC 静音、SPEAKER 和持续严格流守卫；用户本人在场接管时可在内层命令末尾加 --user-present，每臂输入其 runId。不能沿用零命中豁免。
+核实 GPU 五对、六窗回执，关闭本次 Ladybird 项目窗并执行 **end_broker**。A2DP 分支至此直接交还。仅 SPEAKER 分支为 **JetStream** 再建项目窗，在当前 GPU 和系统浏览器各跑一臂。子集 CLI 无 HAP 参数，须将 GPU 安装回执与子集目录一同保存。每臂网页等待上限 **90 分钟**，两臂预留至 3 小时另加准备和交还。沿用入口的全设备 MUSIC 静音、SPEAKER 和持续严格流守卫，本批不传在场接管参数。
 
 ~~~bash
-new_project gpu-jet-project
+if [[ "$ENTRY_ROUTE" == SPEAKER ]]; then new_project gpu-jet-project; fi
 # 按第二步打开本次两个 URL
 jet() { current && guarded "jet-$1" python3 scripts/run-jetstream-subset.py --device "$DEVICE" --hdc "$HDC" --project "$PROJECT" --browser "$1" --output "$RUN/jet-$1"; }
-parked && jet ladybird && jet system
+if [[ "$ENTRY_ROUTE" == SPEAKER ]]; then parked && jet ladybird && jet system; fi
 ~~~
 
-只接受 subset.json 中 completed=true、projectReturned=true 和 60 项分数；成绩只作[自选 60/64 项诊断](jetstream-audio-38.md#持机者执行一臂诊断)。**MotionMark 1.2**：CLI 接受冷测 --case MotionMark1.2，暖项目参数会被拒绝，冷路径可能 force-stop 系统浏览器。当前保留六窗条件下无安全的五对命令，跳过、耗时 0、计入 0 对。
+只接受 subset.json 中 completed=true、projectReturned=true 和 60 项分数；成绩只作[自选 60/64 项诊断](jetstream-audio-38.md#持机者执行一臂诊断)。
 
-**交还**预留 5–10 分钟。JetStream 仅回停项目页，持机者核对唯一项目标签后关闭两侧本次窗口，恢复原六窗及焦点，再执行 **end_broker**。按本次入场原件恢复包、设置、显示、保活和流控；若入场为 GPU 且已由本次安装身份验证，无需重复覆盖安装。断电时停止计分，未完成的交还项按入场、异常时、交还后三列记录；可用路由集合变化单列，不修改蓝牙。退出台账前结束所有本次后台工作。
+**MotionMark 1.2 成绩栏留空（本批 0/5 有效对，不填 0 分）。** 现有冷测入口接受 --case MotionMark1.2，暖项目参数会被拒绝。系统臂与六个用户原窗共享浏览器进程，冷路径强停该进程会波及全部六窗。本批跳过此项。
+
+**交还**预留 5–10 分钟。若建了 JetStream 项目窗，持机者核对唯一项目标签后关闭两侧本次窗口，恢复原六窗及焦点，再执行 **end_broker**。A2DP 分支沿用 GPU 批末已完成的关窗和 broker 收尾。按本次入场原件恢复包、设置、显示、保活和流控；若入场为 GPU 且已由本次安装身份验证，无需重复覆盖安装。断电时停止计分，未完成的交还项按入场、异常时、交还后三列记录；可用路由集合变化单列，不修改蓝牙。退出台账前结束所有本次后台工作。
 
 ~~~bash
 snapshot "$RUN/returned"
