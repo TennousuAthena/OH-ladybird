@@ -80,6 +80,28 @@ hiperf record -e sw-cpu-clock --clockid monotonic -m 64 -f 99 -d 10 -p "$pid_csv
 
 pid_csv 是本轮核验的数字 PID 列表，run_perf 是本次 runId 的新输出路径。附加前、结束后各用一次批量读取留存这些 PID 的 /proc/PID/stat（第 22 字段 starttime）、名称和 UID；保留原始失败输出与 lost 计数。沿用原 trace 锚点，离线对单份 perf 按 SAMPLE 的 PID/TID、MMAP2 与时间拆分，原来的逐 PID 文件解析入口需相应适配。只有同一页面窗口三角色各有正样本、文件与身份核对通过、无丢样才列为完整三角色排名。若仍失败，保留本批；下一独立批可仅降低 -m（例如 64→16，另报 lost），不要拼批或宣称已证实锁页额度不足。
 
+### 053222 普通包滚动：同一窗口的三角色样本
+
+模拟器普通默认包，SHA-256 与文首普通包相同。runId 为 `55ea7332562e41d8be7718fce1bc3b14`；可信点击后第 30 至 210 帧，单调时钟窗口 [117.143750, 120.144750) 秒。此轮 compare 仍是五个并发的逐 PID record，未启用调用栈。四份成功的 perf 均报告零丢样。按原始 SAMPLE 的时间、PID、TID、PC 和 period 对账，得到同一窗口内 172 个已观测叶样本，每个 period 均为 10,101,010 ns。此批独立列示，不并入 051814、052114 的汇总。
+
+| 角色及覆盖 | 本角色窗内分母 | 角色内叶样本数（并列保留） |
+| --- | ---: | --- |
+| Browser 3104 | 99 | 内核未解析 41，memcpy 26，qt_memfill32 22。QtMainThread 4242 占 98 个，另一个线程占 1 个。 |
+| Compositor 4257 | 66 | Skia 的 neon::rect_memset32 13，neon::lowp::load_8888_dst 10，neon::lowp::load_8888 9。 |
+| WebContent，实际样本来自 4373 | 7 | 内核未解析 2；其余五项各 1：ProvisionalTransitions::take、Document::body、Document::update_style、EventHandler::Target 析构、WebContentCompositorHost::compositor_connection。 |
+
+WebContent 4351 成功录制，十秒内确有零个 SAMPLE；4316 并发 mmap 失败，窗内计数缺测。7 仅是已采得的 WebContent 叶样本数，无法估计 4316 的贡献；172 也只覆盖成功录制的 PID。这一轮不能据以计算全页面 CPU 构成或断言 WebContent 的主要热点。
+
+同一 PID 4316 在并发前、并发后、单独重试后的 /proc/4316/stat 第 22 字段均为 **11161 ticks**。并发日志报 mmap EPERM；随后同事件、频率、64 页参数的两秒单独录制成功，记录 1,407 条非样本记录、零条 SAMPLE。可排除本例由 PID 更换或该 PID 始终不能映射导致；单独重试发生在页面窗口结束后。现场 shell 的锁页软硬限均为 65,536 字节，perf_event_mlock_kb 读取被拒，缺少失败时内核实际记账，具体限额或策略仍未决。
+
+[最小归档](evidence/hiperf-64/compare-053222.zip)含四份并发 perf、各 PID 采集回执、失败 PID 的 solo 回执、三次进程表、页面和时钟锚点、resolver 的逐样本符号结果及输入摘要。仓库根运行以下命令即可离线复算计数及角色内排名。第二条命令用于有完整原件与构建目录的原主机，重新验证符号映射。
+
+~~~sh
+python3 -B docs/evidence/hiperf-64/replay-compare.py
+r=build/emulator-stack-65/run-053222; out=$(mktemp -d)
+python3 docs/evidence/hiperf-64/resolve.py "$r" build/release58.WJ3dbzYU /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native/llvm/bin "$out" "$r/normal/compare" && unzip -p docs/evidence/hiperf-64/compare-053222.zip samples.tsv.gz | cmp - "$out/samples.tsv.gz"
+~~~
+
 ### Browser 的 QtMainThread
 
 按 COMM 的 TID 与 Browser PID 同时筛选，表中只列实际获得该线程样本的窗口。缺测时保留上一表标记。

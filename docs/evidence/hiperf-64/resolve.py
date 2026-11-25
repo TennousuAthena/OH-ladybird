@@ -78,8 +78,10 @@ def library(variant, name):
 
 
 def collect(folder):
-    variant,suite = folder.parts[-2:]
+    variant = folder.parent.name
     identity,case,result = [read(p) for p in (folder.parent/'identity.json',folder/'case.json',folder/'result.json')]
+    suite = case['suite']
+    assert folder.name==suite or (folder.name=='compare' and suite=='scroll')
     assert case['runId']==result['runId'] and case['sha256']==identity['sha256']==read(profile/variant/'identity.json')['sha256']
     check_hap(identity['hap'],identity['sha256'])
     loader=read(folder/'loader.json'); window=read(folder/'sample-window.json')
