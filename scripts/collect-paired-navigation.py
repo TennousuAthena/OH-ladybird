@@ -265,8 +265,13 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True):
                             hdc('file','recv','-b',bundle,'/data/storage/el2/base/files/browser-startup.log',log)
                             if any('WebContent process crashed!' in line and rid in line for line in log.read_text(errors='replace').splitlines()):
                                 row['error'] = '当前基准页的 WebContent 进程已终止'
+                                row.update(completed=False, valid=False)
+                                (directory/'crash.json').write_text(json.dumps(row, ensure_ascii=False, indent=2))
+                                (output/'summary.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2))
                                 archive_renderer_exit(directory, shell, hdc)
-                                break
+                                if after_result:
+                                    after_result(bundle, directory)
+                                return 1
                         next_probe = time.monotonic() + 90
                     capture(directory, 'suite-end')
                     if after_result:

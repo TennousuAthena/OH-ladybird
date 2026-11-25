@@ -1,0 +1,67 @@
+{
+  "source": "build/jetstream-0047-diagnosis/trace1",
+  "runUrl": "http://127.0.0.1:57907/0d8a9edbb03c4b9199acba0046714286/JetStream2.2/index.html",
+  "packageDigest": "3e612f90652811fd11f4e61c7031a7e990bd9bddf13eb67d25631cf39f4afb62",
+  "hilogSha256": "c184f91f13be00dc0a3ca0daf0f637f2d4bc20690ae93241fd24678966ae0acc",
+  "crashScreenshotSha256": "65134ccb465f45362b4b16b4e321b3861225e90e550c84b495a847336fff9617",
+  "phasesSha256": "8d52d14243bab45f9d0cd73698e308ce69a026595723730404297dd844265996",
+  "hilog": [
+    "11-25 13:44:43.237  3870 12094 I C02D11/DfxSignalHandler: DFX_SignalHandler :: signo(6), pid(3870), processName(moe.kiwi.ladybird:WebContent), threadName(WebWorker).",
+    "11-25 13:44:43.745   131   732 W C02D11/hiview/Faultlogger_Base: VerifyModule: Invalid module name moe.kiwi.ladybird:WebContent",
+    "11-25 13:44:43.774  3849  3849 W C02C11/nativespawn/APPSPAWN: [appspawn_service.c:140]moe.kiwi.ladybird with pid 3870 exit with signal:6"
+  ],
+  "browserCrash": [
+    "1443.228 .(3748): \u001b[31;1mWebContent process crashed!\u001b[0m Last page loaded: http://127.0.0.1:57907/0d8a9edbb03c4b9199acba0046714286/JetStream2.2/index.html"
+  ],
+  "processesAfter": [
+    "3850   3849 20020058 89928 moe.kiwi.ladybird:RequestServer",
+    "3909   3849 20110004 130656 moe.kiwi.ladybird:WebContent",
+    "3947   3849 20110005 139396 moe.kiwi.ladybird:WebContent",
+    "3968   3849 20020058 93228 moe.kiwi.ladybird:RequestServer",
+    "12176   3849 20110007 164628 moe.kiwi.ladybird:WebContent"
+  ],
+  "identities": [
+    {
+      "role": "RequestServer",
+      "pid": 3850,
+      "uid": 20020058,
+      "parentPid": 3748
+    },
+    {
+      "role": "WebContent",
+      "pid": 3870,
+      "uid": 20110002,
+      "parentPid": 3748
+    },
+    {
+      "role": "WebContent",
+      "pid": 3887,
+      "uid": 20110003,
+      "parentPid": 3748
+    },
+    {
+      "role": "WebContent",
+      "pid": 3909,
+      "uid": 20110004,
+      "parentPid": 3748
+    },
+    {
+      "role": "WebContent",
+      "pid": 3947,
+      "uid": 20110005,
+      "parentPid": 3748
+    },
+    {
+      "role": "RequestServer",
+      "pid": 3968,
+      "uid": 20020058,
+      "parentPid": 3748
+    },
+    {
+      "role": "WebContent",
+      "pid": 12176,
+      "uid": 20110007,
+      "parentPid": 3748
+    }
+  ]
+}

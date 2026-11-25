@@ -5,6 +5,7 @@ import json
 import runpy
 import shlex
 import subprocess
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -53,6 +54,7 @@ class Fixture:
         self.reader = None
         self.keys = []
         self.url = None
+        self.late_request = None
 
     def transport(self, argv, **kwargs):
         argv = list(map(str, argv))
@@ -74,7 +76,15 @@ class Fixture:
                 self.reader = command[3]
                 data = ''
             elif command[:2] == ['file','recv']:
-                Path(command[-1]).write_text('mock screenshot')
+                target = Path(command[-1])
+                if self.late_request and target.name == 'browser-startup.log':
+                    run_id = self.late_request.full_url.rsplit('/', 1)[1]
+                    target.write_text('WebContent process crashed! Last page loaded: ' + run_id)
+                    with urlopen(self.late_request, timeout=4) as reply:
+                        assert reply.status == 201
+                    self.late_request = None
+                else:
+                    target.write_text('mock screenshot')
                 data = ''
             else:
                 assert command[0] == 'shell'
@@ -121,6 +131,9 @@ class Fixture:
                 if self.fault == 'total' and suite == 'JetStream2.2':
                     payload['score'] = 2.51
                 request = Request(origin+'/results/'+rid, data=json.dumps(payload).encode(), headers={'Origin':origin,'Content-Type':'application/json'})
+                if self.fault == 'late' and suite == 'JetStream2.2':
+                    self.late_request = request
+                    return ''
                 with urlopen(request, timeout=4) as reply:
                     assert reply.status == 201
             return ''
@@ -141,13 +154,18 @@ class Fixture:
             return '123' if self.active == words[1] else ''
         elif words[:2] == ['rm','-f'] and words[2] == self.reader:
             self.reader = None
-        elif words[0] not in ('rm','chmod','snapshot_display'):
+        elif words[0] not in ('rm','chmod','snapshot_display','hilog','ps','ls'):
             raise AssertionError(words)
         return ''
 
     def exercise(self, output, pairs, browser=None):
         self.real_run = subprocess.run
-        with patch('subprocess.run', self.transport), patch('time.sleep', lambda _: None):
+        elapsed = 0
+        clock = time.monotonic
+        def advance(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+        with patch('subprocess.run', self.transport), patch('time.sleep', advance), patch('time.monotonic', lambda: clock() + elapsed):
             run = ['run','--device','host-fixture','--output',str(output),'--pairs',str(pairs)]
             if browser:
                 run.extend(['--browser', browser])
@@ -169,11 +187,15 @@ class Fixture:
                 self.fault = None
                 assert main(['restore','--output',str(output)]) == 0
             else:
-                assert main(run) == int(self.fault in ('invalid', 'partial', 'total'))
-                if self.fault in ('partial', 'total'):
+                assert main(run) == int(self.fault in ('invalid', 'partial', 'total', 'late'))
+                if self.fault in ('partial', 'total', 'late'):
                     report = json.loads((output/'summary.json').read_text())
                     assert not report['JetStream2.2']['complete'] and report['MotionMark1.2']['complete']
                     assert not (output/'JetStream2.2/paired.json').exists()
+                if self.fault == 'late':
+                    row, = json.loads((output/'JetStream2.2/summary.json').read_bytes())
+                    assert not row['valid'] and not row['completed'] and 'score' not in row
+                    assert (output/'results'/(row['runId']+'.json')).exists()
             assert main(['restore','--output',str(output)]) == 0
         assert self.keys == [22,22] and not self.muted and self.active is None and self.address is None and self.reader is None
         assert json.loads((output/'recovery.json').read_text())['finished']
@@ -193,7 +215,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     with TemporaryDirectory() as workspace:
         verify_exit_capture(Path(workspace) / 'renderer-exit')
-        for fault in (None, 'invalid', 'partial', 'total', 'interrupt', 'restore'):
+        for fault in (None, 'invalid', 'partial', 'total', 'late', 'interrupt', 'restore'):
             Fixture(args.evidence, fault).exercise(Path(workspace) / str(fault), 5 if fault is None else 1)
         Fixture(args.evidence).exercise(Path(workspace) / 'system-only', 5, 'system')
     print('双套件五对、错误回传、中断清理、断线重试与重复恢复均通过。')

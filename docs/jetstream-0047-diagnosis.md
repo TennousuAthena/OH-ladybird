@@ -4,6 +4,16 @@
 
 0047 的 Qt 崩溃页在浏览器自身标记内存超限时显示 `This tab ran out of memory`。通用标题不能区分 IPC 断开、进程故障和系统回收。发生崩溃后，正式采集器会归档当前 HiLog、进程表、faultlogger 目录以及与启动日志身份匹配的 cppcrash。模拟器的 cppcrash 文件名带 UID，报告头分别列出 PID 与 UID。判因时应再核对时间、进程名、Reason、Fault thread 和模块标识。读取失败会保留错误信息。
 
+## 独立模拟器实测
+
+同一签名包、3120 × 2080、原按钮点击时机。直接打开诊断页后，start 先于 fetch-complete 和 prepare-complete，首项 WSL 于 49 秒后返回。第 53 项 Box2D 返回，第 54 项 bomb-workers 在 13:44:42.766 进入。13:44:43.237，系统故障处理器记录 WebContent PID 3870、WebWorker TID 12094 收到信号 6。13:44:43.774，nativespawn 确认 PID 3870 以信号 6 退出。浏览器记录同一 URL，截图显示崩溃页，替代 WebContent PID 为 12176。两个原 RequestServer PID 3850 和 3968 当时均存活。
+
+从诊断页文档加载到该子项约 22 分 19 秒。原真机从页面 GET 到截图只经过 122 秒，两轮缺少可关联的进程故障签名。模拟器 Faultlogger 拒绝了独立 UID 的 WebContent 模块名；可读归档缺少该 PID 的故障栈，因此具体触发 abort 的代码位置仍待确认。主机 Chromium 使用初始化完成后的点击时机，记录到全部 64 项返回及 suite-complete。
+
+另外两轮从正式启动页进入，在独立模拟器写入原轮保存的两份浏览器设置并逐字节回读核验。旧时机的顺序是 start、fetch-complete、prepare-complete；新时机的顺序是 fetch-complete、prepare-complete、start。旧时机完成 WSL 并跨过原轮观测窗口后主动停止。新时机完成 WSL、UniPoker 后进入 uglify-js-wtb；其后截图采集超时，进程快照仍有 WebContent，缺少后续页面回执。可在本机目录 `build/jetstream-0047-diagnosis/{gate-button,trace2}/` 核对原始回执。
+
+本提交保留完整阶段回执和源自系统、父进程的退出证据摘录，可按 SHA-256 核对本机原始文件。见 [phases.jsonl](evidence/jetstream-0047/phases.jsonl) 和 [renderer-exit.json](evidence/jetstream-0047/renderer-exit.json)。
+
 ## 独立模拟器复测
 
 从仓库根目录运行。使用已安装 0047 签名包的独立 2in1 模拟器。原包 SHA-256 为 `3e612f90652811fd11f4e61c7031a7e990bd9bddf13eb67d25631cf39f4afb62`。每轮选新的输出目录和空闲端口。
