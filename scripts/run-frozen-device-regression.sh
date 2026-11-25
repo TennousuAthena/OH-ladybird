@@ -34,9 +34,11 @@ curl --silent --fail "http://127.0.0.1:$port/ime-acceptance.html" | cmp - "$outp
 for edition in "${editions[@]}"; do
     hap=$normal
     pages_args=()
+    webgl=off
     if [[ $edition == gpu ]]; then
         hap=$gpu
         pages_args+=(--expect-webgl)
+        webgl=on
     fi
     bash scripts/install-browser-preserving-settings.sh "$device" "$hap" "$conditions" "$output/$edition-install"
     common=(--device "$device" --conditions "$conditions" --hap "$hap")
@@ -45,4 +47,6 @@ for edition in "${editions[@]}"; do
     python3 scripts/collect-browser-https.py "${common[@]}" --ocr "$ocr" --output-dir "$output/$edition-https"
     python3 scripts/collect-chinese-input.py --device "$device" --port "$port" --results "$output/results" --ocr "$ocr" --output-dir "$output/$edition-ime"
     python3 scripts/collect-touch-gestures.py --device "$device" --output-dir "$output/$edition-touch"
+    python3 scripts/run-render-pixels.py "${common[@]}" --webgl "$webgl" --output-dir "$output/$edition-pixels"
+    python3 scripts/collect-navigation-tabs.py --device "$device" --ocr "$ocr" --new-tab --output-dir "$output/$edition-tabs"
 done
