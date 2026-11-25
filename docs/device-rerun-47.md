@@ -20,16 +20,19 @@
 
 唯一持机者与旧只读轮询交接排他锁，负责核窗和收尾，全程不操作蓝牙。按本次连接获取地址、端口、窗口身份和包身份。交接和主机核包预留 5–10 分钟。[上次交还待办](delivery-d8ecca134.md)
 
-在主机 Bash 先设置本次无线目标 DEVICE。绝对 HAP 路径从仓库物理路径生成，核对两份完整哈希后才继续。
+在主机 Bash 设置本次无线目标 DEVICE。以下命令绑定 #54 新签名双包，从仓库物理路径生成绝对 HAP 路径，核对两份完整哈希后才继续。
 
 ~~~bash
 test -n "$DEVICE" || exit 1
 export DEVICE ROOT="$(pwd -P)" SDK=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony
-export REAL_HDC="$SDK/toolchains/hdc" PAIR="$ROOT/build/final-release-24.GJOwYW/pair"
+export REAL_HDC="$SDK/toolchains/hdc" PAIR="$ROOT/build/release54.ROdAiDe4/pair"
 HAP_FILE=hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap
 export NORMAL="$PAIR/ohos-browser/$HAP_FILE" GPU="$PAIR/ohos-browser-webgl-shared-gpu/$HAP_FILE"
-export NORMAL_SHA=8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92
-export GPU_SHA=2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27
+export NORMAL_SHA=e36939d127dd23db73bd73799432f9773c1b412960d1548e1bf529e60ae8c520
+export GPU_SHA=96dad9bcebcf6538692e944eea371e2c8b7afa7f9a857ef54343f5cc3e014957
+export ENTRY_HAP="$ROOT/build/final-release-24.GJOwYW/pair/ohos-browser-webgl-shared-gpu/$HAP_FILE"
+export ENTRY_SHA=2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27
+echo "$ENTRY_SHA  $ENTRY_HAP" | shasum -a 256 -c - || exit 1
 { echo "$NORMAL_SHA  $NORMAL"; echo "$GPU_SHA  $GPU"; } | shasum -a 256 -c - || exit 1
 python3 -c 'import psutil,hashlib; assert hasattr(hashlib,"file_digest")' || exit 1
 export RUN=$(mktemp -d "$ROOT/build/holder-47.XXXXXXXX") OCR="$ROOT/build/read-device-screenshot"
@@ -37,7 +40,7 @@ if ! test -x "$OCR"; then export OCR="$RUN/read-device-screenshot"; xcrun swiftc
 python3 scripts/host_input_ledger.py run --output "$RUN/ledger" --hdc "$REAL_HDC" -- /bin/bash --noprofile --norc
 ~~~
 
-刚打开的 Bash 是外层持机驱动。在里面串起准备、broker、轮间等待、安装、逐臂守卫和交还。Shell 使用台账注入的 HDC，不另开终端操作设备。核实本次入场包及其可恢复签名 HAP（上次交还 GPU），留存原表。
+刚打开的 Bash 是外层持机驱动。最近一次真机交还原件记录的是旧 GPU（2b89d444…），上面的 ENTRY_HAP 专供恢复。以下先只读核对本次 BMS updateTime 与该次交还的安装回执；若不匹配，保全当前安装，取得与当前入场包相符的回执和恢复 HAP 后再安排换包。新普通包和新 GPU 均为拟装测试包。准备、安装、逐臂守卫和交还都使用同一台账注入的 HDC。
 
 ~~~bash
 set -o pipefail
@@ -54,6 +57,17 @@ snapshot() {
   raw file recv -b moe.kiwi.ladybird /data/storage/el2/base/files/browser-performance-options.json "$d/browser-performance-options.json"
 }
 snapshot "$RUN/entry" || exit 1
+cp "$ROOT/build/acceptance-24-holder/resume40/return44/returned-app.json" "$RUN/entry/last-returned-app.json" || exit 1
+python3 - "$RUN/entry" "$ENTRY_SHA" <<'PY' || exit 1
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1]); previous = json.loads((d/'last-returned-app.json').read_bytes())
+raw = (d/'bundle').read_text(); bundle = json.loads(raw[raw.index('{'):])
+if not (bundle['name'] == 'moe.kiwi.ladybird' and previous['inputSha256'] == sys.argv[2]
+        and bundle['updateTime'] == previous['updateTimeMs']
+        and previous['installStartNs'] <= bundle['updateTime'] * 1_000_000 <= previous['installEndNs']):
+    raise SystemExit('当前安装与上次交还身份不符，停止换包')
+PY
 priority() { awk '/^Highest priority output device:/ {n++; if (NF==5) route=$5} END {if (n!=1 || (route!="SPEAKER" && route!="BLUETOOTH_A2DP")) exit 1; print route}' "$1"; }
 ENTRY_ROUTE=$(priority "$RUN/entry/routes") && CONFIRMED=$(priority "$RUN/entry/routes-confirm") && [[ "$ENTRY_ROUTE" == "$CONFIRMED" ]] || exit 1
 ~~~
@@ -336,7 +350,14 @@ if [[ "$ENTRY_ROUTE" == SPEAKER ]]; then parked && jet ladybird && jet system; f
 
 **MotionMark 1.2 成绩栏留空（本批 0/5 有效对，不填 0 分）。** 现有冷测入口接受 --case MotionMark1.2，暖项目参数会被拒绝。系统臂与六个用户原窗共享浏览器进程，冷路径强停该进程会波及全部六窗。本批跳过此项。
 
-**交还**预留 5–10 分钟。若建了 JetStream 项目窗，持机者核对唯一项目标签后关闭两侧本次窗口，恢复原六窗及焦点，再执行 **end_broker**。A2DP 分支沿用 GPU 批末已完成的关窗和 broker 收尾。按本次入场原件恢复包、设置、显示、保活和流控；若入场为 GPU 且已由本次安装身份验证，无需重复覆盖安装。断电时停止计分，未完成的交还项按入场、异常时、交还后三列记录；可用路由集合变化单列，不修改蓝牙。退出台账前结束所有本次后台工作。
+**交还**预留 5–10 分钟。若建了 JetStream 项目窗，持机者核对唯一项目标签后关闭两侧本次窗口，恢复原六窗及焦点，再执行 **end_broker**。A2DP 分支沿用 GPU 批末已完成的关窗和 broker 收尾。按本次入场原件恢复包、设置、显示、保活和流控；仅在当前安装身份与入场 HAP 的完整 SHA-256 均核对一致时可跳过恢复安装。若入场是旧 GPU、结束时为新 GPU，须恢复已核实的旧 GPU HAP。断电时停止计分，未完成的交还项按入场、异常时、交还后三列记录；可用路由集合变化单列，不修改蓝牙。退出台账前结束所有本次后台工作。
+
+~~~bash
+# 本轮已换包：在恢复显示及保活设置前，用已核实的入场签名 HAP 还原
+install_arm "$ENTRY_HAP" "$ENTRY_SHA" "$RUN/handback-install" || exit 1
+~~~
+
+确认 handback-install/identity.json 对应入场哈希且两份设置与入场逐字节一致，再恢复入场显示及保活状态并留存最终快照。若整场未换包且当前 BMS 安装身份仍与入场回执一致，则跳过上面的安装命令。
 
 ~~~bash
 snapshot "$RUN/returned"
@@ -353,13 +374,15 @@ exit
 python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 ~~~
 
-## #54 新包构建已确定，产物与复核结果待补
+## #54 新包已验签，真机冷启与 Go 对照待测
 
-收到实际签名 HAP 后再核实其绝对路径、SHA-256 和安装身份，在新会话、新目录分别做 **Ladybird 冷启动呈现 5 次**（逐次留新 PID 与呈现回执）和 **Go 镜像页暖进程导航 5 对**（新项目页、同条件配对、保全系统原六窗）。两项分别报告有效次数与缺失回执。现有普通包数字仅归属步骤 1 中 SHA-256 以 `8efa6cab` 开头的旧包；欢迎页到达、可信点击与可核验的首帧呈现分别记录。取得新包前保留原哈希和路径，新包两项均留空。
+使用步骤 1 的新签名 HAP 和本次安装身份，在新会话、新目录分别做 **Ladybird 冷启动呈现 5 次**（逐次留新 PID 与呈现回执）和 **Go 镜像页暖进程导航 5 对**（新项目页、同条件配对、保全系统原六窗）。两项分别报告有效次数与缺失回执。欢迎页到达、可信点击与可核验的首帧呈现分别记录。新包冷启与 Go 实绩均留空，待取得对应哈希的真机原件后填写。
+
+旧真机回执仍按 `build/final-release-24.GJOwYW/pair` 的签名包归档：普通包 `8efa6cab4498428729ef447e0b704439f59c65a61394edc0c5cb9a333db97d92`，GPU 包 `2b89d4444397710e11082bfe58a977742000a191e134f8b2147467da46c1de27`。已归档的普通包 Go 五对和冷启动记录只归属该旧普通包。
 
 ## #56 HAD-W32 真机布局复核（新普通包、新 GPU 包均待测）
 
-在每个新签名包安装并核实身份后，于性能计时之外测一次。普通包对旧普通包（哈希前缀 `8efa6cab`），GPU 包对旧 GPU 包（`2b89d444`）。旧真机原件在 `build/acceptance-24-holder/live/functional/{normal,gpu}/geometry/`。两包的 `summary.json` 均记录下表五档实际尺寸，另有 780×360 vp 横屏。新包路径和哈希等产物落盘后绑定。模拟器按实例、密度和包另表记录，真机栏只填 HAD-W32 的原件。
+在每个新签名包安装并核实身份后，于性能计时之外测一次。普通包对旧普通包（哈希前缀 `8efa6cab`），GPU 包对旧 GPU 包（`2b89d444`）。旧真机原件在 `build/acceptance-24-holder/live/functional/{normal,gpu}/geometry/`。两包的 `summary.json` 均记录下表五档实际尺寸，另有 780×360 vp 横屏。新包专项各自绑定步骤 1 对应的完整哈希和本次安装身份。模拟器按实例、密度和包另表记录，真机栏只填 HAD-W32 的原件。
 
 | 真机对照尺寸（vp） | 同尺寸、同页面逐图核对 |
 |---|---|
