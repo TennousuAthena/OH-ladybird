@@ -12,6 +12,12 @@ import uuid
 from pathlib import Path
 
 
+def restore_prompt_visible(regions):
+    labels = {region['text'].strip() for region in regions}
+    return ('Ladybird quit unexpectedly' in labels or
+            ('Restore tabs' in labels and any(re.fullmatch(r'Restore the [0-9]+ tabs? you had open[?？]', label) for label in labels)))
+
+
 def visible_suite_crash(regions, port, run_id, suite):
     expected = f'127.0.0.1:{port}/{run_id}/{suite}/index.html'
     headings = [region for region in regions if ' '.join(region['text'].lower().split()) == 'this tab crashed']
@@ -254,12 +260,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
                 for attempt in range(8):
                     time.sleep(1)
                     gate = capture(directory, 'gate-' + str(attempt))
-                    if browser == 'ladybird' and any('Ladybird quit unexpectedly' in region['text'] for region in gate):
+                    if browser == 'ladybird' and restore_prompt_visible(gate):
                         dismiss = [region for region in gate if region['text'].strip() == 'Not now']
-                        if len(dismiss) == 1 and focus_rect(prefix):
+                        if len(dismiss) == 1:
+                            x, y, width, height = focus_rect(prefix)
                             left, top, right, bottom = dismiss[0]['bounds']
-                            shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
-                            continue
+                            if x <= left < right <= x+width and y <= top < bottom <= y+height:
+                                shell('uitest', 'uiInput', 'click', (left+right)//2, (top+bottom)//2)
+                        continue
                     trigger = next((r for r in gate if '开始本轮测量' in r['text'].replace(' ', '')), None)
                     if not trigger:
                         if attempt == 4 and browser == 'ladybird' and args.suite != 'navigation' and any(
