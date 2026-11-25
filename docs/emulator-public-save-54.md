@@ -107,3 +107,13 @@ d=$(mktemp -d) && tar -xzf docs/evidence/emulator-public-save-57-last.tar.gz -C 
 | StandardPaths 查询失败，断言来自 OHOS 0004 | `LibCore/StandardPaths.cpp:31` 对 API 返回码、路径长度范围和绝对路径首字符使用 VERIFY。0049 已使用 TempDir，0057 将 picker 暂存固定在私有目录；冻结版入口在 `FileDownloader.cpp:993`。0058 为非空原件新增一次 FilesDir 查询（`FileDownloader.cpp:1246`）。 | TempDir 异常可在选择目标身份采集前终止进程；FilesDir 异常可在私有暂存目录项已移除、尚未备份和写入公共目标时终止进程。两者都会中断保存，并绕过 0058 的中文失败提示。FilesDir 正常返回后，打开目录、创建或同步备份失败才进入可报告错误的路径。 |
 
 **验证范围。** 主机 `test-picker-replace-58.py` 的 late-close 只对所选公共 inode 的只写描述符注入 EIO，另有非空目标变更、换名及备份和恢复失败用例。上述测试未覆盖 Core::File 暂存析构、picker 选中空文件后换入另一空 inode、可续传暂存错误的实际 Paused 界面，或 OHOS 目录 API 失败。现有模拟器回执也没有注入这四种情形。最终普通/GPU 包的同 URI 非空替换、公共回读、实际失败正文与 hilog 均待实测；未触发的故障项继续保留为源码边界。
+## #62 最终包首轮采集（2026-11-26）
+
+主机对两个签名 HAP 执行 `shasum -a 256`，结果均与 `build/verified-59-035018/{normal,gpu}/identity.json` 对应。冻结修订为 `4d7ca76bf0c29ec8fc38cb3beb26f91f90157064`。普通包安装回执指向同一 HAP。
+
+| 最终签名包 SHA-256 | A 新建 | B 同名 Replace | C 选中原件 |
+| --- | --- | --- | --- |
+| normal `a5a8538805fc1941d7efa9f65d7dc3454bfaf09fc1323281e4793e7aff1ce8dc` | 未取得 A 回读 | 入场目录为空，未取得 Replace 点击 | 入场原件为空，未执行文件行选择 |
+| GPU `aaa8fc85cbc8be580e9edd1349f1c2948187dbe42b69ac7c0566b8a5c51a5b81` | 待原件 | 待原件 | 待原件，须与本包 A/B 回调同 URI |
+
+普通包原件在 `build/verified-59-035018/normal/duplicate`，run 为 `feda0e1b4283`。A 的 `ready3.json` 有 Get sample，关闭弹窗后 `context-a-0.json` 只识别到系统时钟与日期，动作表没有 A 长按。B 的 `b-before.json` 为空；唯一附件响应属于 B（24 字节），Save 后焦点回到窗口 75，采样时公共原名为零字节。C 的 `c-before.json` 仍为同一空 inode `2305843009214109469`，未达到选择非空原件的前提。此轮三阶段均无独立 URI 闭环，无法判定另名或暂存与备份清理；尚无产品 Replace 成败结论。
