@@ -30,6 +30,13 @@ def load_assets():
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
+        release = re.fullmatch('/return/([a-f0-9]{32})', path)
+        if release:
+            self.send_response(200)
+            self.send_header('Cache-Control','no-store')
+            self.end_headers()
+            self.wfile.write(b'return' if (self.server.results/('return-'+release[1])).is_file() else b'wait')
+            return
         data = self.server.assets.get(path)
         if data is None:
             return self.send_error(404)

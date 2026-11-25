@@ -21,6 +21,7 @@ window.addEventListener('load', () => setTimeout(async () => {
     const record = {browser: params.get('browser'), pair: params.get('pair'),
         page: location.pathname.slice(1, -5), api: entry ? 'L2' : (clock ? 'L1' : null),
         type, valid, timing, userAgent: navigator.userAgent, viewport: [innerWidth, innerHeight]};
+    if (params.has('run')) record.runId = params.get('run');
     try {
         const response = await fetch('/result', {method: 'POST',
             headers: {'Content-Type': 'application/json'}, body: JSON.stringify(record)});
@@ -28,5 +29,12 @@ window.addEventListener('load', () => setTimeout(async () => {
         document.title = (valid ? '已记录 · ' : '无效样本 · ') + document.title;
     } catch (error) {
         document.title = '记录失败 · ' + error.message;
+    }
+    if (params.get('warm') === '1' && /^[a-f0-9]{32}$/.test(record.runId)) {
+        for (let attempt = 0; attempt < 600; ++attempt) {
+            const reply = await fetch('/return/' + record.runId, {cache:'no-store'});
+            if (await reply.text() === 'return') { history.back(); break; }
+            await new Promise(resolve => setTimeout(resolve, 500));
+        }
     }
 }, 0), {once: true});
