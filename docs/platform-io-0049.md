@@ -20,6 +20,24 @@ uv run --isolated --with PySide6-Essentials==6.10.2 python scripts/test-platform
 
 ## 设备验收
 
+### #49 隔离模拟器文件复测
+
+#47 的普通与 GPU 原件分别位于 `build/emulator-functional-47/normal/files.json` 与 `build/emulator-functional-47/gpu/files.json`，旁边的 files.log 保留首次失败。两轮 actions、page、downloads 均为空，采集器在准备公共目录时退出。旧日志只记了目录名，无法追溯当时的 errno；其中的 sha256 是服务端期望值。产品下载、DocumentViewPicker 保存和选择在这两轮均无回执。
+
+由模拟器独占者关闭宿主剪贴板同步、核实安装包身份，按普通、GPU 顺序在各自已安装时分别执行。参数中的版本名仅用于归档，安装回执和 HAP SHA 由持机者关联；脚本会检查目标为本地回环、型号 emulator、类型 2in1。
+
+~~~sh
+bash scripts/platform-io-emulator-files.sh normal 127.0.0.1:15285
+# 在 GPU 包独立安装并核实之后
+bash scripts/platform-io-emulator-files.sh gpu 127.0.0.1:15285
+~~~
+
+每轮输出一个新的 build/files-49-handoff 子目录。mkdir.stdout、mkdir.stderr、mkdir-hdc-status 分别保存 shell 输出和 HDC 状态，LB_MKDIR_RC 表示远端命令退出状态。SDK 探针在同一模拟器、同一路径另作一次 mkdir 系统调用，把返回值、数值 errno、strerror 写到 errno.stdout；执行失败另见 errno.stderr。探针对自己创建的空目录立即调用 rmdir。诊断使用 shell 身份，系统选择器的授权需以 GUI 操作验证。
+
+在同一回环页面点两次下载，随后对该链接执行 Save Link As…，在系统保存器的「下载」或其本轮专用子目录保留随机原名。打开文件输入并取消一次，再选回刚保存的文件。在保存器、选择器与页面状态分别截图，完成需要的页面操作后提交。files.json 的 selected=match 证明所选文件名、大小及全部字节匹配，cancel=cancel 单列；两份编号下载还须文件原件、downloads.sha256 和 JSON 中的 downloadSha256 均符合该轮 payload。若另存或选取失败，提交已有回执并记录具体阶段。仅测试文件时查看单项，保留整套退出状态。
+
+### HAD-W32 自动采集
+
 HAD-W32 的下载、选文件和权限拒绝可由持有设备独占权的主代理一键采集。使用包含 0049 的可调试包和已编译的主机 OCR 程序。
 
 ~~~sh

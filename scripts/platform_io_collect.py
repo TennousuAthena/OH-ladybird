@@ -8,7 +8,7 @@ import time
 from pathlib import Path, PurePosixPath
 
 
-def collect(server, hdc, ocr, picker_directory, report, timeout):
+def collect(server, hdc, raw_hdc, ocr, picker_directory, report, timeout):
     if not ocr.is_file():
         raise ValueError('缺少主机 OCR 程序 ' + str(ocr))
     token = server.prefix.strip('/')
@@ -74,8 +74,14 @@ def collect(server, hdc, ocr, picker_directory, report, timeout):
         local = Path(temporary) / server.filename
         local.write_bytes(server.payload)
         local_image = Path(temporary) / 'view.jpeg'
-        if hdc('shell', 'mkdir ' + shlex.quote(str(folder)) + ' && echo CREATED').strip() != 'CREATED':
-            raise RuntimeError('无法创建本轮专用选择目录 ' + str(folder))
+        mkdir = 'mkdir ' + shlex.quote(str(folder)) + '; rc=$?; echo LB_MKDIR_RC=$rc; exit "$rc"'
+        reply = raw_hdc('shell', mkdir)
+        marker = re.search(r'^LB_MKDIR_RC=([0-9]+)$', reply.stdout, re.M)
+        receipt = report['pickerMkdir'] = dict(command=mkdir, path=str(folder), hdcStatus=reply.returncode,
+                                             remoteStatus=int(marker[1]) if marker else None,
+                                             stdout=reply.stdout, stderr=reply.stderr)
+        if reply.returncode or receipt['remoteStatus'] != 0 or '[Fail]' in reply.stdout + reply.stderr:
+            raise RuntimeError('无法创建本轮专用选择目录，见 pickerMkdir 原始输出 ' + str(folder))
         report['pickerSample'] = str(seed)
         try:
             hdc('file', 'send', str(local), str(seed))

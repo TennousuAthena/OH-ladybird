@@ -80,8 +80,12 @@ def main():
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
 
+    def raw_hdc(*command):
+        return subprocess.run([args.hdc, '-t', args.device, *command], capture_output=True, text=True, timeout=30)
+
     def hdc(*command):
-        reply = subprocess.run([args.hdc, '-t', args.device, *command], capture_output=True, text=True, timeout=30, check=True)
+        reply = raw_hdc(*command)
+        reply.check_returncode()
         if '[Fail]' in reply.stdout + reply.stderr:
             raise RuntimeError('HDC failed: ' + command[0])
         return reply.stdout
@@ -124,7 +128,7 @@ def main():
             print(url, flush=True)
             if args.device and args.collect:
                 from platform_io_collect import collect
-                collect(server, hdc, args.ocr, args.picker_directory, report, args.timeout)
+                collect(server, hdc, raw_hdc, args.ocr, args.picker_directory, report, args.timeout)
             if not server.finished.wait(args.timeout):
                 raise TimeoutError('no final page receipt')
             if args.device:
@@ -137,7 +141,9 @@ def main():
                         while True:
                             try:
                                 hdc('file', 'recv', '-b', BUNDLE, remote, str(path))
-                                if path.read_bytes() == server.payload:
+                                downloaded = path.read_bytes()
+                                report.setdefault('downloadSha256', {})[filename] = hashlib.sha256(downloaded).hexdigest()
+                                if downloaded == server.payload:
                                     report['downloads'][filename] = 'match'
                                     break
                             except (RuntimeError, OSError, subprocess.SubprocessError):

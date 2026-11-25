@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 ENTRY = Path(__file__).with_name('check-platform-io-0049.py')
 
 
-def replay(root, mismatch):
+def replay(root, mismatch=False, mkdir_failure=False):
     stage = 0
     url = token = filename = ''
     seed = None
@@ -52,7 +52,9 @@ def replay(root, mismatch):
                 with urlopen(url+filename) as response:
                     assert response.read() == ('Ladybird-'+token+'\n').encode()
             elif words[0] == 'mkdir':
-                output = 'CREATED'
+                if mkdir_failure:
+                    return subprocess.CompletedProcess(argv, 1, 'LB_MKDIR_RC=1\n', 'mkdir: Permission denied\n')
+                output = 'LB_MKDIR_RC=0'
             elif words[0] == 'rmdir':
                 cleaned = True
                 output = 'CLEAN'
@@ -82,17 +84,29 @@ def replay(root, mismatch):
                               dict(text='File acceptance '+token[:6], bounds=[5,5,40,40]),
                               dict(text='send you notifications', bounds=[110,100,220,130])])).encode()
 
-    output = root / ('bad.json' if mismatch else 'ok.json')
+    output = root / ('mkdir.json' if mkdir_failure else 'bad.json' if mismatch else 'ok.json')
     argv = [str(ENTRY), '--device','offline','--hdc','fixture','--collect','--ocr',str(ENTRY),'--output',str(output)]
     clock = iter(range(100000))
     with patch.object(sys,'argv',argv), patch('subprocess.run',transport), patch('subprocess.check_output',ocr), patch('time.sleep'), patch('time.monotonic',side_effect=lambda: next(clock)*.1):
-        status = runpy.run_path(str(ENTRY))['main']()
+        try:
+            status = runpy.run_path(str(ENTRY))['main']()
+        except RuntimeError as error:
+            assert mkdir_failure and 'pickerMkdir' in str(error)
+            report = json.loads(output.read_text())
+            receipt = report['pickerMkdir']
+            assert receipt['hdcStatus'] == receipt['remoteStatus'] == 1
+            assert receipt['stdout'] == 'LB_MKDIR_RC=1\n' and receipt['stderr'] == 'mkdir: Permission denied\n'
+            assert not forwarded and not cleaned and not report['passed'] and not report['actions']
+            return
     report = json.loads(output.read_text())
     assert cleaned and not forwarded and report['passed'] == (not mismatch) and status == int(mismatch)
     assert len(report['actions']) == 12 and len(report['downloads']) == 2
+    assert len(report['downloadSha256']) == 2
+    assert all((digest == report['sha256']) == (not mismatch) for digest in report['downloadSha256'].values())
 
 
 with tempfile.TemporaryDirectory() as workspace:
     for mismatch in (False, True):
         replay(Path(workspace), mismatch)
+    replay(Path(workspace), mkdir_failure=True)
 print('自动采集主机回放通过，覆盖正常回执、错误下载内容及清理。')
