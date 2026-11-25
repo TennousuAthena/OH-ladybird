@@ -1,0 +1,572 @@
+diff --git a/Libraries/LibJS/Runtime/VM.cpp b/Libraries/LibJS/Runtime/VM.cpp
+index 6e6fa9a..b430d32 100644
+--- a/Libraries/LibJS/Runtime/VM.cpp
++++ b/Libraries/LibJS/Runtime/VM.cpp
+@@ -20,6 +20,22 @@
+ #include <LibJS/ScriptAndModuleABIConversions.h>
+ #include <LibJS/SourceTextModule.h>
+ 
++#ifdef __OHOS__
++#    include <JsJitDiagnostic.h>
++extern "C" int js_ohos_prepare_jit();
++extern "C" bool js_ohos_install_allowed();
++extern "C" JS_API char const* LadybirdConfigureJsJit(bool requested, int* error);
++extern "C" bool js_ohos_install_allowed()
++{
++    return Ladybird::OHOS::JsJit::denial_reason() == nullptr;
++}
++extern "C" JS_API char const* LadybirdConfigureJsJit(bool requested, int* error)
++{
++    using namespace Ladybird::OHOS::JsJit;
++    return configure(requested, *error, denial_reason, js_ohos_prepare_jit);
++}
++#endif
++
+ namespace JS {
+ 
+ using namespace EmbeddingABI;
+diff --git a/Libraries/LibJS/Rust/src/jit/entry_exit.rs b/Libraries/LibJS/Rust/src/jit/entry_exit.rs
+index ebe3df3..65be2d6 100644
+--- a/Libraries/LibJS/Rust/src/jit/entry_exit.rs
++++ b/Libraries/LibJS/Rust/src/jit/entry_exit.rs
+@@ -29,6 +29,10 @@ use crate::layout::value::Value;
+ ///
+ /// NB: Debuggers step through bytecode, so frames run in the interpreter while one is attached.
+ pub fn can_enter_jit_code(vm: &Vm, executable: &Executable) -> bool {
++    #[cfg(target_env = "ohos")]
++    if !super::executable_memory::active() {
++        return false;
++    }
+     executable.jit_compile_state() == CompileState::Installed && !vm.debugging_enabled()
+ }
+ 
+@@ -61,6 +65,11 @@ fn enter_from_native_code(vm: &Vm, frame: NonNull<ExecutionContext>, entry: JitE
+     let trampoline = vm.jit.entry_trampoline();
+     // SAFETY: The entry is for the frame's executable, whose frame is fully built and running.
+     let result = unsafe { trampoline(core::ptr::from_ref(vm), frame.as_ptr(), entry) };
++    #[cfg(target_env = "ohos")]
++    {
++        static EXECUTED: std::sync::Once = std::sync::Once::new();
++        EXECUTED.call_once(|| eprintln!("OHLadybird.LibJsJit event=first-js-entry-returned"));
++    }
+     frame_ref.runs_jit_code.set(false);
+     result
+ }
+diff --git a/Libraries/LibJS/Rust/src/jit/entry_table.rs b/Libraries/LibJS/Rust/src/jit/entry_table.rs
+index c1ac273..fd6f877 100644
+--- a/Libraries/LibJS/Rust/src/jit/entry_table.rs
++++ b/Libraries/LibJS/Rust/src/jit/entry_table.rs
+@@ -63,7 +63,7 @@ pub struct JitEntryTable {
+ }
+ 
+ impl JitEntryTable {
+-    pub fn new(not_compiled_entry: *const c_void) -> Self {
++    pub fn new(not_compiled_entry: *const c_void) -> Option<Self> {
+         #[cfg(not(windows))]
+         // SAFETY: A fresh anonymous mapping, which no one else uses. Its pages read as zeroes until written: no owner
+         //         and no code in every slot.
+@@ -76,7 +76,17 @@ impl JitEntryTable {
+                 -1,
+                 0,
+             );
+-            assert!(base != libc::MAP_FAILED, "mapping the JIT entry table failed");
++            if base == libc::MAP_FAILED {
++                #[cfg(target_env = "ohos")]
++                super::executable_memory::stop(std::io::Error::last_os_error().raw_os_error().unwrap_or(libc::ENOMEM));
++                return None;
++            }
++            if base.is_null() {
++                libc::munmap(base, JIT_ENTRY_TABLE_SIZE);
++                #[cfg(target_env = "ohos")]
++                super::executable_memory::stop(libc::ENOMEM);
++                return None;
++            }
+             base.cast::<u8>()
+         };
+         // NB: Pages read as zeroes once committed: no owner and no code in every slot.
+@@ -101,7 +111,7 @@ impl JitEntryTable {
+         unsafe {
+             __lsan_register_root_region(table.code_start(), JIT_ENTRY_TABLE_SIZE - JIT_ENTRY_TABLE_CODE_OFFSET);
+         }
+-        table
++        Some(table)
+     }
+ 
+     /// Commits the next `SLOTS_COMMITTED_AT_ONCE` slots from `slot`, a multiple of that, in all three arrays. Returns
+diff --git a/Libraries/LibJS/Rust/src/jit/mod.rs b/Libraries/LibJS/Rust/src/jit/mod.rs
+index bd46cb0..e29a2d4 100644
+--- a/Libraries/LibJS/Rust/src/jit/mod.rs
++++ b/Libraries/LibJS/Rust/src/jit/mod.rs
+@@ -12,11 +12,13 @@ pub mod allocation;
+ pub mod calls;
+ pub mod code;
+ pub mod compile_queue;
++#[cfg_attr(target_env = "ohos", path = "ohos_data_memory.rs")]
+ pub mod data_memory;
+ pub mod dependencies;
+ pub mod dispatch_tables;
+ pub mod entry_exit;
+ pub mod entry_table;
++#[cfg_attr(target_env = "ohos", path = "ohos_executable_memory.rs")]
+ pub mod executable_memory;
+ pub mod feedback_dump;
+ pub mod helper_calls;
+@@ -48,8 +50,11 @@ use code::DetachedJitCode;
+ use code::EntryTrampoline;
+ use code::SnapshotExecutable;
+ use compile_queue::{CompileQueue, CompileResult};
++#[cfg(not(target_env = "ohos"))]
+ use data_memory::DataAllocator;
+-use executable_memory::{CodeAllocator, ExecutableMemory};
++use executable_memory::CodeAllocator;
++#[cfg(not(target_env = "ohos"))]
++use executable_memory::ExecutableMemory;
+ use options::Options;
+ 
+ /// Whether this build has the JIT (see `disabled.rs` for builds without it).
+@@ -190,6 +195,7 @@ pub struct JitState {
+     /// The memory the VM's JIT code lives in.
+     code_allocator: Rc<RefCell<CodeAllocator>>,
+     /// The memory the tables of the VM's JIT code live in.
++    #[cfg(not(target_env = "ohos"))]
+     data_allocator: Rc<RefCell<DataAllocator>>,
+     /// The compile threads, started by the first asynchronous compile job.
+     compile_queue: OnceCell<CompileQueue>,
+@@ -199,11 +205,14 @@ pub struct JitState {
+     /// The addresses of the runtime functions JIT code calls, looked up the first time a compile job needs them.
+     runtime_function_addresses: OnceCell<runtime_info::RuntimeFunctionAddresses>,
+     /// How native code enters JIT code, generated the first time it does.
++    #[cfg(not(target_env = "ohos"))]
+     entry_trampoline: OnceCell<(ExecutableMemory, EntryTrampoline)>,
+     /// The call stub JIT code shares (see `libjs_jit::codegen::generate_call_stub()`), generated the first time a
+     /// compile job needs it, if there is one.
++    #[cfg(not(target_env = "ohos"))]
+     call_stub: OnceCell<Option<ExecutableMemory>>,
+     /// The construct stub JIT code shares (see `libjs_jit::codegen::generate_construct_stub()`).
++    #[cfg(not(target_env = "ohos"))]
+     construct_stub: OnceCell<Option<ExecutableMemory>>,
+     /// The installed code that depends on things staying as they are.
+     pub(crate) dependents: dependencies::Dependents,
+@@ -220,15 +229,18 @@ impl JitState {
+     )]
+     pub fn new(options: Options) -> Self {
+         translate::RegisterDump::assert_layout();
++        let entry_table = options
++            .enabled
++            .then(|| entry_table::JitEntryTable::new(not_compiled_call_entry()))
++            .flatten();
++        let mut options = options;
++        options.enabled &= entry_table.is_some();
+         let warming_up_dispatch_table = options
+             .collects_feedback()
+             .then(dispatch_tables::warming_up_dispatch_table);
+         let unprofiled_dispatch_table = options
+             .collects_feedback()
+             .then(dispatch_tables::unprofiled_dispatch_table);
+-        let entry_table = options
+-            .enabled
+-            .then(|| entry_table::JitEntryTable::new(not_compiled_call_entry()));
+         let stress_random = StressRandom::new(options.seed);
+         let stress_invalidation_countdown = Cell::new(options.stress_invalidate);
+         let stress_exit_countdown = Box::new(Cell::new(0));
+@@ -249,13 +261,17 @@ impl JitState {
+             entry_table,
+             function_environment_free_lists: allocation::FunctionEnvironmentFreeLists::default(),
+             code_allocator: Rc::default(),
++            #[cfg(not(target_env = "ohos"))]
+             data_allocator: Rc::default(),
+             compile_queue: OnceCell::new(),
+             jobs: RefCell::default(),
+             next_job_id: Cell::new(1),
+             runtime_function_addresses: OnceCell::new(),
++            #[cfg(not(target_env = "ohos"))]
+             entry_trampoline: OnceCell::new(),
++            #[cfg(not(target_env = "ohos"))]
+             call_stub: OnceCell::new(),
++            #[cfg(not(target_env = "ohos"))]
+             construct_stub: OnceCell::new(),
+             dependents: dependencies::Dependents::default(),
+             next_code_id: Cell::new(1),
+@@ -420,6 +436,7 @@ impl JitState {
+         &self.code_allocator
+     }
+ 
++    #[cfg(not(target_env = "ohos"))]
+     pub(crate) fn data_allocator(&self) -> &Rc<RefCell<DataAllocator>> {
+         &self.data_allocator
+     }
+@@ -463,6 +480,12 @@ impl JitState {
+     }
+ 
+     /// The entry trampoline (see `libjs_jit::codegen::generate_entry_trampoline()`).
++    #[cfg(target_env = "ohos")]
++    pub(crate) fn entry_trampoline(&self) -> EntryTrampoline {
++        executable_memory::trampoline()
++    }
++
++    #[cfg(not(target_env = "ohos"))]
+     pub(crate) fn entry_trampoline(&self) -> EntryTrampoline {
+         self.entry_trampoline
+             .get_or_init(|| {
+@@ -487,6 +510,7 @@ impl JitState {
+     }
+ 
+     /// The address of the call stub for code with this runtime info (whose call stub address is not set yet), or 0.
++    #[cfg(not(target_env = "ohos"))]
+     pub(crate) fn call_stub(&self, runtime: &libjs_jit::snapshot::RuntimeInfo) -> u64 {
+         self.call_stub
+             .get_or_init(|| {
+@@ -505,6 +529,7 @@ impl JitState {
+     }
+ 
+     /// The address of the construct stub for code with this runtime info, or 0.
++    #[cfg(not(target_env = "ohos"))]
+     pub(crate) fn construct_stub(&self, runtime: &libjs_jit::snapshot::RuntimeInfo) -> u64 {
+         self.construct_stub
+             .get_or_init(|| {
+diff --git a/Libraries/LibJS/Rust/src/jit/ohos_data_memory.rs b/Libraries/LibJS/Rust/src/jit/ohos_data_memory.rs
+new file mode 100644
+index 0000000..4408766
+--- /dev/null
++++ b/Libraries/LibJS/Rust/src/jit/ohos_data_memory.rs
+@@ -0,0 +1,16 @@
++use core::cell::Cell;
++
++pub struct DataMemory(Vec<Cell<u32>>);
++
++impl DataMemory {
++    pub fn try_allocate(words: &[u32]) -> Option<Self> {
++        let mut cells = Vec::new();
++        cells.try_reserve_exact(words.len()).ok()?;
++        cells.extend(words.iter().copied().map(Cell::new));
++        Some(Self(cells))
++    }
++
++    pub fn words(&self) -> &[Cell<u32>] {
++        &self.0
++    }
++}
+diff --git a/Libraries/LibJS/Rust/src/jit/ohos_executable_memory.rs b/Libraries/LibJS/Rust/src/jit/ohos_executable_memory.rs
+new file mode 100644
+index 0000000..d4672e1
+--- /dev/null
++++ b/Libraries/LibJS/Rust/src/jit/ohos_executable_memory.rs
+@@ -0,0 +1,154 @@
++use super::code::EntryTrampoline;
++use core::cell::RefCell;
++use core::ptr::NonNull;
++use core::sync::atomic::{AtomicI32, Ordering};
++use libjs_jit::artifact::Patch;
++use std::rc::Rc;
++use std::sync::OnceLock;
++
++unsafe extern "C" {
++    fn js_ohos_install_allowed() -> bool;
++    fn __clear_cache(start: *mut u8, end: *mut u8);
++}
++
++static TRAMPOLINE: OnceLock<EntryTrampoline> = OnceLock::new();
++static FAILURE: AtomicI32 = AtomicI32::new(0);
++
++pub(super) fn stop(error: i32) -> i32 {
++    if FAILURE
++        .compare_exchange(0, error, Ordering::AcqRel, Ordering::Acquire)
++        .is_ok()
++    {
++        eprintln!("OHLadybird.LibJsJit requested=true active=false reason=code-install-failed errno={error}");
++    }
++    error
++}
++
++pub fn active() -> bool {
++    TRAMPOLINE.get().is_some() && FAILURE.load(Ordering::Acquire) == 0 && authorized()
++}
++
++fn authorized() -> bool {
++    if unsafe { js_ohos_install_allowed() } {
++        return true;
++    }
++    stop(libc::EACCES);
++    false
++}
++
++pub fn trampoline() -> EntryTrampoline {
++    *TRAMPOLINE.get().expect("VM activation requires a published trampoline")
++}
++
++#[unsafe(no_mangle)]
++pub extern "C" fn js_ohos_prepare_jit() -> i32 {
++    if !authorized() {
++        return libc::EACCES;
++    }
++    let failure = FAILURE.load(Ordering::Acquire);
++    if failure != 0 || TRAMPOLINE.get().is_some() {
++        return failure;
++    }
++    let Ok(code) = libjs_jit::codegen::generate_entry_trampoline::<libjs_jit::asm::MacroAssembler>() else {
++        return stop(libc::ENOTSUP);
++    };
++    let memory = match ExecutableMemory::install(&code) {
++        Ok(memory) => memory,
++        Err(error) => return stop(error),
++    };
++    let entry = unsafe { core::mem::transmute::<*const u8, EntryTrampoline>(memory.address()) };
++    if TRAMPOLINE.set(entry).is_ok() {
++        // Every VM uses this immutable trampoline until process exit.
++        core::mem::forget(memory);
++    }
++    0
++}
++
++#[derive(Default)]
++pub struct CodeAllocator;
++
++pub struct ExecutableMemory {
++    start: NonNull<u8>,
++    size: usize,
++}
++
++impl ExecutableMemory {
++    fn install(code: &[u8]) -> Result<Self, i32> {
++        if code.is_empty() {
++            return Err(libc::EINVAL);
++        }
++        if !authorized() {
++            return Err(libc::EACCES);
++        }
++        let size = code.len();
++        let failure = FAILURE.load(Ordering::Acquire);
++        if failure != 0 {
++            return Err(failure);
++        }
++        let raw = unsafe {
++            libc::mmap(
++                core::ptr::null_mut(),
++                size,
++                libc::PROT_READ | libc::PROT_WRITE,
++                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
++                -1,
++                0,
++            )
++        };
++        if raw == libc::MAP_FAILED {
++            return Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(libc::EIO));
++        }
++        let Some(start) = NonNull::new(raw.cast::<u8>()) else {
++            unsafe { libc::munmap(raw, size) };
++            return Err(libc::ENOMEM);
++        };
++        let memory = Self { start, size };
++        unsafe { core::ptr::copy_nonoverlapping(code.as_ptr(), start.as_ptr(), size) };
++        if !authorized() {
++            return Err(libc::EACCES);
++        }
++        if unsafe { libc::mprotect(raw, size, libc::PROT_READ | libc::PROT_EXEC) } != 0 {
++            return Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(libc::EIO));
++        }
++        unsafe { __clear_cache(start.as_ptr(), start.as_ptr().add(size)) };
++        Ok(memory)
++    }
++
++    pub fn allocate(_: &Rc<RefCell<CodeAllocator>>, codes: &[&[u8]], _: &[&str], _: bool) -> Vec<Self> {
++        let mut memories = Vec::new();
++        if codes.is_empty() || !active() {
++            return memories;
++        }
++        if memories.try_reserve_exact(codes.len()).is_err() {
++            stop(libc::ENOMEM);
++            return memories;
++        }
++        for code in codes {
++            match Self::install(code) {
++                Ok(memory) => memories.push(memory),
++                Err(error) => {
++                    stop(error);
++                    return Vec::new();
++                }
++            }
++        }
++        memories
++    }
++
++    pub fn address(&self) -> *const u8 {
++        self.start.as_ptr()
++    }
++    pub fn size(&self) -> usize {
++        self.size
++    }
++
++    pub fn patch(&self, patches: &[Patch]) {
++        assert!(patches.is_empty(), "OHOS installs only immutable artifacts");
++    }
++}
++
++impl Drop for ExecutableMemory {
++    fn drop(&mut self) {
++        unsafe { libc::munmap(self.start.as_ptr().cast(), self.size) };
++    }
++}
+diff --git a/Libraries/LibJS/Rust/src/jit/runtime_info.rs b/Libraries/LibJS/Rust/src/jit/runtime_info.rs
+index 14aec0b..cb0a8aa 100644
+--- a/Libraries/LibJS/Rust/src/jit/runtime_info.rs
++++ b/Libraries/LibJS/Rust/src/jit/runtime_info.rs
+@@ -518,7 +518,7 @@ pub fn runtime_info(
+         bigint: string(strings.bigint),
+         function: string(strings.function),
+     };
+-    let mut info = RuntimeInfo {
++    let info = RuntimeInfo {
+         no_htmldda_objects: !vm.jit.htmldda_objects_exist(),
+         slow_paths: addresses.slow_paths,
+         jit_call: jit_function_address!(super::calls::libjs_jit_call),
+@@ -580,8 +580,13 @@ pub fn runtime_info(
+         layout,
+         dynamic_calls: dynamic_call_layout(vm),
+     };
+-    info.dynamic_calls.call_stub = vm.jit.call_stub(&info);
+-    info.construct_stub = vm.jit.construct_stub(&info);
++    #[cfg(not(target_env = "ohos"))]
++    let info = {
++        let mut info = info;
++        info.dynamic_calls.call_stub = vm.jit.call_stub(&info);
++        info.construct_stub = vm.jit.construct_stub(&info);
++        info
++    };
+     info
+ }
+ 
+diff --git a/Libraries/LibJS/Rust/src/jit/tier_up.rs b/Libraries/LibJS/Rust/src/jit/tier_up.rs
+index a039085..1718ec5 100644
+--- a/Libraries/LibJS/Rust/src/jit/tier_up.rs
++++ b/Libraries/LibJS/Rust/src/jit/tier_up.rs
+@@ -342,6 +342,10 @@ pub fn tier_up_check(vm: &Vm, encoded_pc: u64) -> i64 {
+ /// the snapshot was taken is not installed; the executable may be compiled again with what it learned.
+ fn should_install(vm: &Vm, result: &CompileResult) -> bool {
+     result.as_ref().is_ok_and(|compiled| {
++        #[cfg(target_env = "ohos")]
++        if !super::executable_memory::active() || compiled.artifact().invalidation_patches().next().is_some() {
++            return false;
++        }
+         compiled
+             .artifact()
+             .dependencies()
+@@ -367,10 +371,18 @@ fn install(
+         })
+         .collect();
+     let id = vm.jit.next_code_id();
++    let words = &compiled.words[..compiled.layout.kept_len()];
++    #[cfg(target_env = "ohos")]
++    let Some(data) = DataMemory::try_allocate(words) else {
++        super::executable_memory::stop(libc::ENOMEM);
++        return;
++    };
++    #[cfg(not(target_env = "ohos"))]
++    let data = DataMemory::allocate(vm.jit.data_allocator(), words);
+     let mut code = JitCode::new(
+         memory,
+         compiled.entry_offset,
+-        DataMemory::allocate(vm.jit.data_allocator(), &compiled.words[..compiled.layout.kept_len()]),
++        data,
+         compiled.layout,
+         embedded_cells,
+         snapshot,
+@@ -429,6 +441,11 @@ fn finish_compile(
+         }
+     };
+     vm.jit.count_coverage("compile");
++    #[cfg(target_env = "ohos")]
++    if !super::executable_memory::active() || compiled.artifact().invalidation_patches().next().is_some() {
++        refuse_jit_compile(vm, &executable);
++        return;
++    }
+     for key in compiled.coverage() {
+         vm.jit.count_coverage(key);
+     }
+@@ -462,6 +479,11 @@ fn compile(
+     sync: bool,
+ ) {
+     assert_eq!(executable.jit_compile_state(), CompileState::None);
++    #[cfg(target_env = "ohos")]
++    if !super::executable_memory::active() {
++        refuse_jit_compile(vm, &executable);
++        return;
++    }
+     executable.set_jit_compile_state(CompileState::Queued);
+ 
+     // NB: Asking the realm watches its intrinsics anew with new sets where the old ones fired, which allocates, so it
+@@ -486,7 +508,7 @@ fn compile(
+         // NB: Nothing collects garbage while compiling on this thread, so the snapshot's cells stay alive.
+         let result = super::compile_queue::compile(&snapshot);
+         super::compile_queue::give_back_snapshot(snapshot);
+-        let memory = should_install(vm, &result).then(|| {
++        let memory = should_install(vm, &result).then_some(()).and_then(|()| {
+             let code = &result.as_ref().expect("the compile succeeded").code;
+             let name = super::describe_executable(&executable);
+             ExecutableMemory::allocate(
+@@ -496,7 +518,6 @@ fn compile(
+                 vm.jit.options.perf_map,
+             )
+             .pop()
+-            .expect("one code was allocated")
+         });
+         finish_compile(
+             vm,
+@@ -613,7 +634,7 @@ fn install_compile_results(vm: &Vm, results: Vec<(u64, CompileResult)>, defer_gc
+         ExecutableMemory::allocate(vm.jit.code_allocator(), &codes, &name_views, vm.jit.options.perf_map).into_iter();
+ 
+     for ((job, result), install) in finished.into_iter().zip(verdicts) {
+-        let memory = install.then(|| memories.next().expect("there is memory for each installed code"));
++        let memory = install.then(|| memories.next()).flatten();
+         finish_compile(
+             vm,
+             job.executable,
+diff --git a/Libraries/LibJS/Rust/src/jit_options.rs b/Libraries/LibJS/Rust/src/jit_options.rs
+index 4e7c600..55e52e5 100644
+--- a/Libraries/LibJS/Rust/src/jit_options.rs
++++ b/Libraries/LibJS/Rust/src/jit_options.rs
+@@ -380,25 +380,28 @@ impl Options {
+     /// these, or not written as one, is rejected: the process exits with a message that says why. With "help", the
+     /// options are listed on stderr.
+     pub fn from_environment() -> Self {
+-        if cfg!(target_env = "ohos") {
+-            // The JSVM ACL has no documented path for LibJS's anonymous code allocator.
+-            // Never let an inherited developer option enable it, even after a successful probe.
+-            return Self { enabled: false, ..Self::default() };
+-        }
+-
+-        let Ok(value) = std::env::var("LIBJS_JIT") else {
+-            return Self::default();
++        #[cfg(all(target_env = "ohos", not(test)))]
++        return Self {
++            enabled: crate::jit::executable_memory::active(),
++            ..Self::default()
+         };
+-        match Self::parse(&value) {
+-            Ok(options) => {
+-                if options.help {
+-                    eprint!("{}", options.help_text());
++
++        #[cfg(any(not(target_env = "ohos"), test))]
++        {
++            let Ok(value) = std::env::var("LIBJS_JIT") else {
++                return Self::default();
++            };
++            match Self::parse(&value) {
++                Ok(options) => {
++                    if options.help {
++                        eprint!("{}", options.help_text());
++                    }
++                    options
++                }
++                Err(error) => {
++                    eprintln!("LIBJS_JIT: {error} (LIBJS_JIT=help lists the options)");
++                    std::process::exit(1);
+                 }
+-                options
+-            }
+-            Err(error) => {
+-                eprintln!("LIBJS_JIT: {error} (LIBJS_JIT=help lists the options)");
+-                std::process::exit(1);
+             }
+         }
+     }

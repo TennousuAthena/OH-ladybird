@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-source_dir=$(cd "${1:?supply a Ladybird source tree with 0052 applied}" && pwd)
+source_dir=$(cd "${1:?supply a Ladybird source tree with 0052 and 0056 applied}" && pwd)
 tests=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -14,15 +14,26 @@ cmake -DSOURCE="$source_dir" -DCMAKE_SYSTEM_NAME=Linux -DENABLE_JS_JIT=OFF \
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror "$tests/test-probe.cpp" -o "$scratch/test-probe"
 "$scratch/test-probe"
 
-rustc --edition=2024 --crate-name=jit_options --crate-type=rlib --cfg 'target_env="ohos"' \
-    -Aexplicit_builtin_cfgs_in_flags "$source_dir/Libraries/LibJS/Rust/src/jit_options.rs" -o "$scratch/libjit_options.rlib"
-rustc --edition=2024 --extern "jit_options=$scratch/libjit_options.rlib" -o "$scratch/check-vm" - <<'RUST'
-fn main() {
-    let options = jit_options::Options::from_environment();
-    assert!(!options.enabled && !options.collects_feedback());
-}
-RUST
+cat > "$scratch/Cargo.toml" <<EOF
+[package]
+name = "ohos-installer-test"
+version = "0.1.0"
+edition = "2024"
+[[bin]]
+name = "check"
+path = "main.rs"
+[dependencies]
+libc = "0.2"
+libjs_jit = { path = "$source_dir/Libraries/LibJS/JIT/Rust" }
+EOF
+cp "$tests/test-installer.rs" "$scratch/main.rs"
+cp "$source_dir/Libraries/LibJS/Rust/src/jit/ohos_executable_memory.rs" "$scratch/allocator.rs"
+cp "$source_dir/Libraries/LibJS/Rust/src/jit_options.rs" "$scratch/options.rs"
+(cd "$source_dir" && cargo rustc --offline --manifest-path "$scratch/Cargo.toml" -- --cfg 'target_env="ohos"' -Aexplicit_builtin_cfgs_in_flags)
 for setting in off on invalid; do
-    LIBJS_JIT="$setting" "$scratch/check-vm"
+    LIBJS_JIT="$setting" "$scratch/target/debug/check" disabled
+done
+for scenario in denied mmap protect rollback success; do
+    LIBJS_JIT=on "$scratch/target/debug/check" "$scenario"
 done
 echo 'PASS: crate features, WebContent policy and LibJS VM options'

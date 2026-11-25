@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ServiceContext.h"
 #ifdef OHOS_SANDBOX_RENDERER
-#    include "JsJitDiagnostic.h"
+extern "C" char const* LadybirdConfigureJsJit(bool requested, int* error);
 #endif
 #include "ServicePolicy.h"
 #include "NativeCompositorIpc.h"
@@ -309,12 +309,13 @@ static ErrorOr<int> service_main(NativeChildProcess_Args args)
     JsonObject startup;
 #ifdef OHOS_SANDBOX_RENDERER
     bool requested = object.get_bool("jsJitRequested"sv).value_or(false);
-    auto result = Ladybird::OHOS::JsJit::configure(requested);
+    int error = 0;
+    auto* reason = LadybirdConfigureJsJit(requested, &error);
     JsonObject jit;
     jit.set("requested"sv, requested);
-    jit.set("active"sv, result.active);
-    jit.set("reason"sv, StringView { result.reason, strlen(result.reason) });
-    jit.set("errno"sv, result.error);
+    jit.set("active"sv, strcmp(reason, "active") == 0);
+    jit.set("reason"sv, StringView { reason, strlen(reason) });
+    jit.set("errno"sv, error);
     startup.set("libJsJit"sv, move(jit));
 #endif
     startup.set("role"sv, service_role);

@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cassert>
+#include <cstring>
 #include <dlfcn.h>
 #include "JsJitDiagnostic.h"
 #include "ServicePolicy.h"
@@ -83,9 +84,11 @@ int main(int argc, char** argv)
     using namespace Ladybird::OHOS;
     LadybirdSetWebContentReadyObserver(receive_jit_status);
     auto requested = qgetenv("OH_LADYBIRD_JS_JIT_REQUESTED") == "1";
-    auto denied = JsJit::evaluate(requested, [] { return 0; }, [] { return 0; }, mmap, munmap,
-        []() -> JsJit::Result { std::abort(); });
-    QJsonObject jit {{"requested", requested}, {"active", denied.active}, {"reason", denied.reason}, {"errno", denied.error}};
+    int error = 0;
+    auto reason = JsJit::configure(requested, error, [] {
+        return JsJit::check([] { return 0; }, [] { return 0; }, [] { return true; });
+    }, []() -> int { std::abort(); });
+    QJsonObject jit {{"requested", requested}, {"active", !std::strcmp(reason, "active")}, {"reason", reason}, {"errno", error}};
     QJsonObject ready {{"role", "WebContent"}, {"pid", 71}, {"libJsJit", jit}};
     LadybirdReportWebContentReady(QJsonDocument(ready).toJson(QJsonDocument::Compact).constData());
     app.processEvents();

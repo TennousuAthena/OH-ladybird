@@ -129,6 +129,8 @@ if(OH_LADYBIRD_ENABLE_IPC_PROBE)
                 set_property(TARGET ${library} PROPERTY SOVERSION)
             endforeach()
             add_library(ohos_js_probe SHARED js.cpp)
+            target_include_directories(LibJSObjects PRIVATE "${probe_root}/platform/ohos"
+                "${CMAKE_SYSROOT}/../../../hms/native/sysroot/usr/include")
             target_link_libraries(ohos_js_probe PRIVATE AK LibCore LibGC LibJS LibCrypto OpenSSL::SSL OpenSSL::Crypto)
             option(OH_LADYBIRD_ENABLE_GFX "Build the complete compression/graphics slice" OFF)
             if(OH_LADYBIRD_ENABLE_GFX)
