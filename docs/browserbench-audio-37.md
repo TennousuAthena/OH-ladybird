@@ -82,6 +82,8 @@ PY
 
 ## JetStream 2.2
 
+本节保留 #37 的固定串命中记录。JetStream 当前按 #38 的实际调用判据排队，60 项可在 renderer 守卫下作非官方子集，四项排除。详见[传递依赖与清单](jetstream-audio-38.md)。
+
 归属按 JetStreamDriver.js 的浏览器 testPlans 和 preload 核对。行 1302–1317 的两个 inspector 子项读压缩负载，行 1363–1374、1441–1444、1503–1505 标明 Octane 和 float-mm 输入，行 1742–1757 的九个 WTB 子项共用 browser.js。cli.js 属于命令行分支，inspector-payload.js 是未被这两项选择的非压缩副本。两者的命中保留在全树计数里。按浏览器计划归属的命中是静态资源证据。
 
 | 默认子项 | 含命中的运行资源 | 七式次数 |
