@@ -12,6 +12,7 @@ import re
 import shlex
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -19,6 +20,8 @@ import uuid
 from urllib.parse import parse_qs, urlsplit
 
 SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+from ladybird_focus import focused_window
 SDK = Path(os.environ.get('OHOS_SDK_ROOT', '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony'))
 BUNDLE = 'moe.kiwi.ladybird'
 PRIVATE = '/data/storage/el2/base/files/'
@@ -251,60 +254,79 @@ class Device:
         report = self.wait(run, lambda r: r.get('javascriptJitConsentConfirmed') is True and r.get('performanceOptionsRestartRequired') is True, 180)
         write(self.out/'confirmed.json', report)
 
-    def focused_rect(self, pid):
-        dump = self.shell('hidumper', '-s', 'WindowManagerService', '-a', '-a')
-        focus = re.search(r'^Focus window: *(\d+)', dump, re.M)
-        for line in dump.splitlines():
-            columns = line.split()
-            if focus and len(columns) > 9 and columns[0].startswith('ladybird') and columns[2:4] == [str(pid), focus[1]]:
-                start = columns.index('[') + 1
-                return tuple(map(int, columns[start:start + 4]))
-        raise ValueError('Ladybird 当前 PID 的窗口未获得焦点')
-
     def click_settings(self, stage, stack):
         report = read(self.out/stage/REPORT)
         pid = report['pid']
         run = report['diagnosticRunId']
-        left, top, width, height = self.focused_rect(pid)
+        initial = focused_window(self.shell, pid)
+        require(initial, 'Ladybird 当前 PID 的窗口未获得焦点')
+        left, top, width, height = initial[1]
         scale = next(w for w in report['windows'] if w.get('class') == 'Ladybird::BrowserWindow')['devicePixelRatio']
         clicks = dict(pid=pid, run=run, events=[])
 
-        def click(control, x, y):
-            rect = self.focused_rect(pid)
+        def click(control, x, y, observed):
+            current = focused_window(self.shell, pid)
+            if current != observed:
+                with (self.out/'focus-retries.jsonl').open('a') as log:
+                    print(json.dumps(dict(control=control, pid=pid, run=run, observed=observed, current=current)), file=log)
+                return False
+            rect = observed[1]
             require(rect[0] <= x < rect[0]+rect[2] and rect[1] <= y < rect[1]+rect[3], '点击超出焦点窗口')
             self.shell('uitest', 'uiInput', 'click', str(round(x)), str(round(y)))
-            clicks['events'].append(dict(control=control, point=[round(x), round(y)], focusedRect=rect))
+            clicks['events'].append(dict(control=control, point=[round(x), round(y)], focusedRect=rect, windowId=observed[0]))
             write(self.out/(stage + '-clicks.json'), clicks)
+            return True
 
         def screen(label, anchor, press=False):
             image = self.out/(label + '.jpeg')
             remote = '/data/local/tmp/jit-ui-' + run + '-' + label + '.jpeg'
             stack.callback(self.shell, 'rm', '-f', remote)
-            for _ in range(8):
+            for attempt in range(8):
                 time.sleep(.5)
+                observed = focused_window(self.shell, pid)
+                if not observed:
+                    continue
+                left, top, width, height = observed[1]
                 self.shell('snapshot_display', '-f', remote)
                 self.hdc('file', 'recv', remote, image)
                 data = json.loads(subprocess.check_output([self.args.ui_ocr, image], timeout=30))
                 write(self.out/(label + '.json'), data)
+                (self.out/f'{label}-attempt-{attempt}.jpeg').write_bytes(image.read_bytes())
+                write(self.out/f'{label}-attempt-{attempt}.json', data)
                 matches = []
+                visible = []
                 for row in data['regions']:
                     x1, y1, x2, y2 = row['bounds']
-                    if (anchor in ''.join(row['text'].split()) and left <= x1 <= x2 <= left + width
-                            and top <= y1 <= y2 <= top + height):
+                    if not (left <= x1 < x2 <= left + width and top <= y1 < y2 <= top + height):
+                        continue
+                    word = ''.join(row['text'].split())
+                    visible.append(word)
+                    matched = anchor in word
+                    if label == 'settings-off':
+                        matched = re.fullmatch(r'[•·]?Java(?:Script|seript)即时编译[（(](?:JIT|JT|uT)[）)]', word) is not None
+                    elif label == 'jit-consent':
+                        matched = word == anchor
+                    if matched:
                         matches.append(((x1 + x2)/2, (y1 + y2)/2))
+                words = ''.join(visible)
+                if label == 'settings-off' and not all(term in words for term in ('性能优化（实验性）', '本次启动请求关闭')):
+                    continue
+                if label == 'jit-consent' and not all(term in words for term in ('可执行内存','风险','签名权限','取消')):
+                    continue
                 if len(matches) == 1:
-                    if press:
-                        click(label, *matches[0])
-                    return
+                    if press and click(label, *matches[0], observed):
+                        return
+                    if not press and focused_window(self.shell, pid) == observed:
+                        return
             raise ValueError(label + ' 未找到唯一控件或状态 ' + anchor)
 
-        click('toolbar', left + 32 * scale, top + 20 * scale)
+        require(click('toolbar', left + 32 * scale, top + 20 * scale, initial), '打开菜单前焦点窗口已变化')
         screen('menu-open' if stage == 'off' else 'menu-restarted', '性能优化（实验性）', True)
         if stage == 'on':
             screen('settings-requested', '网页进程缺少可执行内存权限')
             return
         screen('settings-off', 'JavaScript即时编译', True)
-        write(self.out/'dialog.json', self.wait(run, consent_visible))
+        write(self.out/'dialog.json', self.wait(run, lambda r: r.get('pid') == pid and consent_visible(r)))
         screen('jit-consent', '确认开启', True)
         (self.out/'consent.jpeg').write_bytes((self.out/'jit-consent.jpeg').read_bytes())
         write(self.out/'confirmed.json', self.wait(run, lambda r: r.get('javascriptJitConsentConfirmed') is True

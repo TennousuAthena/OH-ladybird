@@ -163,6 +163,58 @@ class Acceptance(unittest.TestCase):
         self.check_menu_gate(False)
 
 
+@unittest.skipUnless(os.environ.get('JIT_FINAL_PAIR_EVIDENCE'), '需要最终双包失败轮截图')
+class FinalPairScreens(unittest.TestCase):
+    def exercise(self, edition, focus_loss):
+        archive = Path(os.environ['JIT_FINAL_PAIR_EVIDENCE'])/edition/'jit'
+        with tempfile.TemporaryDirectory() as scratch, ExitStack() as cleanup:
+            out = Path(scratch)
+            device = accept.Device(SimpleNamespace(output=out, ui_ocr=accept.SCRIPTS.parent/'build/read-device-screenshot'))
+            (out/'off').mkdir()
+            report = accept.read(archive/'off'/accept.REPORT)
+            accept.write(out/'off'/accept.REPORT, report)
+            pid = report['pid']
+            clicks = []
+            captures = []
+            lost = False
+
+            def shell(*args):
+                nonlocal lost
+                if args[0] == 'hidumper':
+                    if captures and captures[-1] == 'settings-off' and focus_loss and (focus_loss == 'permanent' or not lost):
+                        lost = True
+                        return 'Focus window: 7'
+                    return f'ladybird0 0 {pid} 31 1 102 0 1 0 [ 0 75 2280 1710 ]\nFocus window: 31'
+                if args[:3] == ('uitest', 'uiInput', 'click'):
+                    clicks.append(tuple(map(int, args[3:])))
+
+            def recv(*args):
+                name = args[-1].stem
+                captures.append(name)
+                shutil.copyfile(archive/(name+'.jpeg'), args[-1])
+
+            with patch.object(device, 'shell', side_effect=shell), patch.object(device, 'hdc', side_effect=recv), patch.object(accept.time, 'sleep'), patch.object(device, 'wait', side_effect=StopIteration):
+                if focus_loss == 'permanent':
+                    with self.assertRaisesRegex(ValueError, 'settings-off'):
+                        device.click_settings('off', cleanup)
+                    self.assertEqual(len(clicks), 2)
+                else:
+                    with self.assertRaises(StopIteration):
+                        device.click_settings('off', cleanup)
+                    self.assertEqual(len(clicks), 3)
+                    self.assertEqual(clicks[-1], (952, 1140) if edition == 'normal' else (954, 1176))
+                    self.assertEqual(captures.count('settings-off'), 2 if focus_loss else 1)
+
+    def test_normal_real_pixels(self):
+        self.exercise('normal', None)
+
+    def test_gpu_focus_returns_requires_new_capture(self):
+        self.exercise('gpu', 'transient')
+
+    def test_gpu_focus_stays_elsewhere_no_click(self):
+        self.exercise('gpu', 'permanent')
+
+
 @unittest.skipUnless(os.environ.get('JIT0052_MANUAL_EVIDENCE'), '需要指定手工真机证据目录')
 class ManualArchive(unittest.TestCase):
     def setUp(self):
