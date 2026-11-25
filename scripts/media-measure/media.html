@@ -31,7 +31,9 @@ document.querySelector('button').onclick = async function () {
         video.currentTime = target;
         await sought;
         const landed = video.currentTime;
-        await post(params.get('seek'), {target, landed, steadyEnd});
+        await post(params.get('seek'), {target, landed, steadyEnd,
+            total: after && before ? after.totalVideoFrames - before.totalVideoFrames : null,
+            dropped: after && before ? after.droppedVideoFrames - before.droppedVideoFrames : null});
         for (let tries = 0; tries < 300 && !(visibility.some(item => item.state === 'hidden') && visibility.at(-1)?.state === 'visible'); tries++) await delay(100);
         const resumedAt = video.currentTime;
         if (video.paused) await video.play();

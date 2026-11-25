@@ -43,7 +43,7 @@ class StopAfterMute(Exception):
     pass
 
 
-def exercise(entry, initially_muted, directory):
+def exercise(entry, initially_muted, directory, matrix=False):
     level, muted = 11, initially_muted
     keys = []
 
@@ -53,6 +53,14 @@ def exercise(entry, initially_muted, directory):
         data = ''
         if len(argv) > 1 and Path(argv[1]).name == 'measure.py':
             assert '--reader' not in argv and '--volume-backend' in argv
+            if matrix and '--browser' in argv:
+                folder = Path(argv[argv.index('--output') + 1])
+                folder.mkdir()
+                (folder/'volume-session.json').write_text(json.dumps(dict(status='restored')))
+                status = int(folder.name == 'ladybird-off-h264')
+                missing = ['首帧与前后台模拟失败'] if status else []
+                (folder/'summary.json').write_text(json.dumps(dict(missing=missing)))
+                return subprocess.CompletedProcess(argv, status)
             with patch.object(sys, 'argv', argv[1:]):
                 try:
                     runpy.run_path(argv[1], run_name='__main__')
@@ -78,7 +86,10 @@ def exercise(entry, initially_muted, directory):
                     muted = level == 0
             elif command[0] == 'rport':
                 assert level == 0 and keys == [17]*11
-                raise StopAfterMute
+                if not matrix:
+                    raise StopAfterMute
+            elif command[:2] == ['fport', 'rm']:
+                assert matrix
             else:
                 assert command == ['fport', 'ls'], command
         return subprocess.CompletedProcess(argv, 0, data, '')
@@ -88,7 +99,8 @@ def exercise(entry, initially_muted, directory):
     try:
         with patch('subprocess.run', transport), patch('time.sleep'), patch.object(sys, 'argv', [str(script), *argv, '--samples', str(args.samples)]):
             if entry == 'suite.py':
-                runpy.run_path(str(script))['main']()
+                status = runpy.run_path(str(script))['main']()
+                assert matrix and status == 1
             else:
                 main = runpy.run_path(str(script))['main']
                 with patch.dict(main.__globals__, preflight=lambda *args: None):
@@ -96,7 +108,12 @@ def exercise(entry, initially_muted, directory):
     except StopAfterMute:
         pass
     else:
-        raise AssertionError('未到达静音后的采集入口')
+        assert matrix
+        rows = json.loads((directory/'results-summary.json').read_text())
+        assert [row['status'] for row in rows] == [1] + [0]*8
+        assert [(row['browser'], row['hardware'], row['codec']) for row in rows] == [
+            (browser, hardware, codec) for codec in ('h264', 'hevc', 'av1')
+            for browser, hardware in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
     log = json.loads((directory/'volume/volume-session.json').read_text())
     assert log['status'] == 'restored' and log['silentState']['level'] == 0
     assert log['original'] == json.loads((directory/'volume/restored.json').read_text())
@@ -138,6 +155,7 @@ def verify_recovery_failures(directory):
 
 with TemporaryDirectory() as workspace:
     verify_recovery_failures(workspace)
+    exercise('suite.py', False, Path(workspace)/'matrix', matrix=True)
     for entry in ('suite.py', 'quiet-browserbench.py'):
         for muted in (False, True):
             exercise(entry, muted, Path(workspace) / (entry + str(muted)))

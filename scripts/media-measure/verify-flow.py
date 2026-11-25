@@ -13,11 +13,11 @@ from urllib.parse import parse_qs, urlsplit
 from measure import run
 
 
-def replay(evidence, browser, callbacks, workspace):
-    folder = workspace / (browser + str(callbacks))
+def replay(evidence, browser, callbacks, workspace, fault=None, codec='h264', decoder='h264_ohcodec'):
+    folder = workspace / (browser + str(callbacks) + str(fault) + codec + decoder)
     args = SimpleNamespace(output=folder, results=workspace, device='fixture', reader='/reader', policy_arg='-v', routes_arg='-d',
                            action='measure', page='http://localhost/media.html', source='http://localhost/h264.mp4', hdc='offline',
-                           hardware='on' if browser == 'ladybird' else None, browser=browser, codec='h264', codec_service=None, volume_method='toggle')
+                           hardware='on' if browser == 'ladybird' else None, browser=browser, codec=codec, codec_service=None, volume_method='toggle')
     bundle = 'moe.kiwi.ladybird' if browser == 'ladybird' else 'com.huawei.hmos.browser'
     root = bundle.split('.')[-1] + '0'
     previous = evidence / 'scroll-ladybird-trace'
@@ -40,7 +40,7 @@ def replay(evidence, browser, callbacks, workspace):
                 path.write_text(json.dumps(dict(pid=pid, diagnosticRunId=parse_qs(urlsplit(url).query)['run'][0], hardwareVideoDecodeCommandLineOverride=True,
                                                 performanceOptionsRequested={'hardwareVideoDecode':True}, performanceOptionsActive={'hardwareVideoDecode':True})))
             else:
-                path.write_text('OHLadybird.NativeReady ' + json.dumps(dict(role='MediaServer', parentPid=pid, pid=child, startupTokenVerified=True)))
+                path.write_text('OHLadybird.NativeReady ' + json.dumps(dict(role='MediaServer', parentPid=pid, pid=child, uid=812, startupTokenVerified=True)))
             return subprocess.CompletedProcess(argv, 0, '', '')
         cmd = argv[-1]
         words = shlex.split(cmd)
@@ -48,9 +48,11 @@ def replay(evidence, browser, callbacks, workspace):
                   'hidumper -s AudioPolicyService -a -d':(evidence/'audio-routes-readonly.txt').read_text(), '/reader':json.dumps(dict(level=11, muted=muted)),
                   'pidof '+bundle:str(pid), 'hidumper -s RenderService -a RSTree':f'SURFACE_NODE[{node}], hasRenderNode: 1, Name [{root}], hasConsumer: 1',
                   'hidumper -s WindowManagerService -a -a':f'Focus window: 7\n{root} 0 {pid} 7 [ 0 0 800 600 ]',
-                  'ps -A -o PID,PPID,UID,NAME':f'{pid} 1 150 {bundle}\n{child} {pid} 150 helper',
+                  'ps -A -o PID,PPID,UID,NAME':f'{pid} 1 150 {bundle}\n{child} {pid} 812 helper',
                   'hidumper -ls':'AVCodecService', 'date +%s%3N':str(100000 if not ticks else 105000),
                   "date '+%m-%d %H:%M:%S.%3N'":'11-25 01:02:00.000' if not ticks else '11-25 01:03:00.000'}
+        if fault == 'frame-and-background' and cmd in ('hidumper -s RenderService -a RSTree', 'uitest uiInput keyEvent 1'):
+            raise RuntimeError('模拟取证失败')
         if cmd in static:
             data = static[cmd]
         elif cmd == 'uitest uiInput keyEvent 22':
@@ -75,7 +77,7 @@ def replay(evidence, browser, callbacks, workspace):
             post('run', dict(start=0, steadyEnd=9.9, visibility=[{'state':'hidden'},{'state':'visible'}], end=18, resumedAt=17, source=source, width=640, muted=False, volume=1, total=300, dropped=2))
             data = ''
         elif cmd == 'hilog -x -T OHVideoDecode':
-            data = '\n'.join(f'11-25 01:02:01.000 {child} 56 I A00000/OHVideoDecode: event={event} id=2 decoder=h264_ohcodec decoded={count} output={count}' for event,count in [('open',0),('frame',120)])
+            data = '\n'.join(f'11-25 01:02:01.000 812 {child} 56 I A00000/OHVideoDecode: event={event} id=2 decoder={decoder} decoded={count} output={count}' for event,count in [('open',0),('frame',120)])
         elif cmd in ('aa force-stop '+bundle,'pidof '+bundle+' || true','uitest uiInput keyEvent 1'):
             data = ''
         else:
@@ -96,9 +98,21 @@ def replay(evidence, browser, callbacks, workspace):
             post('seek', dict(target=16, landed=16, steadyEnd=10))
     with patch('measure.subprocess.run',command), patch('measure.subprocess.Popen',trace), patch('measure.time.sleep',seek_after_cpu):
         status = run(args)
-    assert status == int(not callbacks) and not muted
+    assert status == int(not callbacks or bool(fault)) and not muted
+    if fault == 'frame-and-background':
+        dest = folder / bundle
+        assert 'error' in json.loads((dest/'first-frame.json').read_text())
+        assert json.loads((dest/'cpu.json').read_text())['browserCpuPercentOfDevice'] == 2
+        assert json.loads((dest/'audio-callbacks.json').read_text())['callbacks']
+        assert len(json.loads((folder/'summary.json').read_text())['missing']) >= 2
     assert json.loads((folder / bundle / 'media.json').read_text())['browserCpuPercentOfDevice'] == 2
-    assert json.loads((folder / bundle / 'decoder.json').read_text())['producing']
+    observed = json.loads((folder / bundle / 'decoder.json').read_text())
+    if decoder == '<private>':
+        assert not observed['producing'] and observed['diagnostics']['queries'][0]['status'] == 'redacted'
+    else:
+        assert observed['producing']
+    if codec == 'av1':
+        assert observed['path'] == 'software-output' and not observed['ohcodecOutputObserved']
     assert json.loads((folder / 'volume-session.json').read_text())['status'] == 'restored'
 
 
@@ -109,4 +123,8 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as workspace:
         for browser, callbacks in [('ladybird', True), ('system', True), ('ladybird', False)]:
             replay(args.evidence, browser, callbacks, Path(workspace))
-    print('两浏览器模拟通过，缺少音频回调的负例返回非零，三个用例均恢复原值。')
+        replay(args.evidence, 'ladybird', True, Path(workspace), 'frame-and-background')
+        replay(args.evidence, 'ladybird', True, Path(workspace), codec='av1', decoder='libdav1d')
+        replay(args.evidence, 'ladybird', True, Path(workspace), 'fallback', decoder='h264')
+        replay(args.evidence, 'ladybird', True, Path(workspace), 'private', decoder='<private>')
+    print('主机回放通过：两浏览器、私密占位、解码回退、首帧及前后台失败、独立采样与恢复。')

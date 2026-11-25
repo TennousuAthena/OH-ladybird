@@ -35,8 +35,11 @@ def main():
     for codec in ('h264', 'hevc', 'av1'):
         if hashlib.sha256((samples / (codec + '.mp4')).read_bytes()).hexdigest() != clips[codec]['sha256']:
             raise ValueError('样本校验失败 ' + codec)
-    if (samples / 'media.html').read_bytes() != (HERE / 'media.html').read_bytes():
-        raise ValueError('样本目录中的页面与当前脚本不匹配')
+    pages = out / 'pages'
+    pages.mkdir()
+    (pages / 'media.html').write_bytes((HERE / 'media.html').read_bytes())
+    for codec in ('h264', 'hevc', 'av1'):
+        (pages / (codec + '.mp4')).symlink_to(samples / (codec + '.mp4'))
     cases = [dict(browser=browser, hardware=mode, codec=codec) for codec in ('h264','hevc','av1')
              for browser, mode in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
     write_record(out / 'plan.json', dict(samples=clips, cases=cases))
@@ -60,7 +63,7 @@ def main():
     results = out / 'results'
     rows = []
     hold_reader = False
-    with server(samples, results) as http:
+    with server(pages, results) as http:
         port = http.server_port
         address = f'tcp:{port}'
         url = f'http://127.0.0.1:{port}'
@@ -98,7 +101,9 @@ def main():
                     if journal.exists() and json.loads(journal.read_text())['status'] != 'restored':
                         subprocess.run(recovery, check=True)
                     hold_reader = False
-                    rows.append(dict(**case, status=status, directory=folder.name))
+                    summary = folder / 'summary.json'
+                    missing = json.loads(summary.read_text())['missing'] if summary.exists() else ['见 ' + folder.name + '.log']
+                    rows.append(dict(**case, status=status, directory=folder.name, missing=missing))
                     write_record(out / 'results-summary.json', rows)
                     if not journal.exists():
                         raise RuntimeError('音频预检失败，见本轮日志')

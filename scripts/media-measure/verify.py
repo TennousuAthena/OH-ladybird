@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from measure import first_frame, run, snapshot
 from volume import VolumeSession
-from decoder import output_instances
+from decoder import output_instances, read_decoder_log, service_instances
 
 parser = argparse.ArgumentParser(description='离线回放 HAD-W32 音频快照和已有显示栅栏样本')
 parser.add_argument('evidence', type=Path)
@@ -125,10 +125,21 @@ with TemporaryDirectory() as temporary, patch('volume.time.sleep'):
         raise AssertionError('未传播失败')
     assert not current['muted'] and json.loads(session.path.read_text())['status'] == 'restored'
 
+with TemporaryDirectory() as temporary:
+    with patch('decoder.subprocess.run', side_effect=[subprocess.CompletedProcess([], 0, 'Invalid combination of options', ''),
+                                                     subprocess.CompletedProcess([], 1, '', 'permission denied')]) as query:
+        contents, attempts = read_decoder_log(['fake'], Path(temporary))
+        assert not contents and [entry['status'] for entry in attempts] == ['query-error']*2
+        assert [call.args[0][-1] for call in query.call_args_list] == ['hilog -x -T OHVideoDecode', 'hilog -z 5000 -T OHVideoDecode']
+    assert 'permission denied' in (Path(temporary)/'hilog-z.txt').read_text()
+block = 'Client PID: 100\nInstance ID: 8\nCodec Name: OH.Audio.Decoder.AAC\nOutput Frames: 41'
+assert not service_instances(block, {100}, 'h264')
+assert not service_instances(block.replace('Audio.Decoder.AAC', 'Video.Decoder.HEVC'), {100}, 'av1')
 prefix = '11-25 01:02:03.000 100 123 I A00000/OHVideoDecode: '
 log = '\n'.join(prefix + f'event={event} id=5 decoder=h264_ohcodec decoded={count} output={count}' for event, count in [('open',0),('frame',120)])
 assert output_instances(log, {100}, '11-25 01:00', '11-25 02:00')[0]['output'] == 120
 assert not output_instances(log, {200}, '11-25 01:00','11-25 02:00')
+assert not output_instances(log.replace(' 100 123 ', ' 880 100 123 '), {100:881}, '11-25 01:00','11-25 02:00')
 assert not output_instances(log, {100}, '11-25 04:00','11-25 05:00')
 assert not output_instances(log.splitlines()[1], {100}, '11-25 01:00','11-25 02:00')
 print(json.dumps(dict(original=original, replayFence=frame['first']['fence'], simulatedRecovery=True, verified=True)))

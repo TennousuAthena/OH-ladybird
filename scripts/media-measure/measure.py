@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 from volume import VolumeSession
-from decoder import output_instances, service_instances
+from decoder import output_instances, read_decoder_log, service_instances
 
 HERE = Path(__file__).resolve().parent
 BROWSERS = [('moe.kiwi.ladybird', 'QAbility'), ('com.huawei.hmos.browser', 'MainAbility')]
@@ -165,13 +165,23 @@ def run(args):
     @contextmanager
     def trace(path, duration, tags):
         with path.open('w') as output:
-            proc = subprocess.Popen([*prefix, f'hitrace --text -b 65536 -t {duration} {tags}'], stdout=output, stderr=output)
+            try:
+                proc = subprocess.Popen([*prefix, f'hitrace --text -b 65536 -t {duration} {tags}'], stdout=output, stderr=output)
+            except OSError as error:
+                path.with_suffix('.trace-error.txt').write_text(str(error))
+                yield
+                return
             try:
                 time.sleep(1)
                 yield
             finally:
-                if proc.wait(timeout=duration + 15):
-                    raise RuntimeError('HiTrace 采集失败')
+                try:
+                    if proc.wait(timeout=duration + 15):
+                        path.with_suffix('.trace-error.txt').write_text('HiTrace 采集失败')
+                except subprocess.TimeoutExpired as error:
+                    proc.kill()
+                    proc.wait()
+                    path.with_suffix('.trace-error.txt').write_text(str(error))
 
     if shell('param', 'get', 'const.product.model') != 'HAD-W32':
         raise ValueError('设备型号不匹配')
@@ -242,19 +252,24 @@ def run(args):
                 with trace(dest / 'startup.trace', 12, 'graphic window'):
                     launch = command('date +%s%3N && ' + shlex.join(start))
                     (dest / 'launch.txt').write_text(launch)
-                    epoch = int(launch.splitlines()[0])
+                    epoch_text = launch.splitlines()[:1]
                 pid = int(shell('pidof', bundle))
-                tree = shell('hidumper', '-s', 'RenderService', '-a', 'RSTree')
-                (dest / 'tree.txt').write_text(tree)
                 root = bundle.rsplit('.', 1)[1] + '0'
-                content = 'Surface' if ability == 'QAbility' else 'RosenWeb'
-                nodes = re.findall(r'SURFACE_NODE\[(\d+)\], hasRenderNode: 1, [^\n]*?Name \[(?:' + root + '|' + content + r')\], hasConsumer: 1', tree)
                 try:
+                    if not epoch_text or not epoch_text[0].isdecimal():
+                        raise ValueError('首帧缺少启动时间戳')
+                    epoch = int(epoch_text[0])
+                    if (dest / 'startup.trace-error.txt').exists():
+                        raise ValueError('启动 HiTrace 采集失败')
+                    tree = shell('hidumper', '-s', 'RenderService', '-a', 'RSTree')
+                    (dest / 'tree.txt').write_text(tree)
+                    content = 'Surface' if ability == 'QAbility' else 'RosenWeb'
+                    nodes = re.findall(r'SURFACE_NODE\[(\d+)\], hasRenderNode: 1, [^\n]*?Name \[(?:' + root + '|' + content + r')\], hasConsumer: 1', tree)
                     owned = {int(item) for item in nodes if int(item) >> 32 == pid}
                     if not owned:
                         raise ValueError('渲染树没有目标应用表面')
                     frame = first_frame(dest / 'startup.trace', owned, epoch)
-                except ValueError as error:
+                except (ValueError, IndexError, KeyError, OSError, RuntimeError, subprocess.SubprocessError) as error:
                     frame = dict(error=str(error))
                 save(dest / 'first-frame.json', frame)
                 if ability == 'QAbility':
@@ -271,7 +286,11 @@ def run(args):
                         raise ValueError('0046 启动覆盖回执不匹配')
                 service = None
                 if ability != 'QAbility':
-                    listing = shell('hidumper', '-ls')
+                    try:
+                        listing = shell('hidumper', '-ls')
+                    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                        listing = ''
+                        (dest / 'services-error.txt').write_text(str(error))
                     (dest / 'services.txt').write_text(listing)
                     names = set(re.findall(r'\b\w*(?:AVCodec|CodecServer|CodecService)\w*\b', listing, re.I))
                     if args.codec_service or len(names) == 1:
@@ -279,7 +298,11 @@ def run(args):
                 def codec_dump(label):
                     if not service:
                         return ''
-                    data = shell('hidumper', '-s', service)
+                    try:
+                        data = shell('hidumper', '-s', service)
+                    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                        (dest / (label + '-error.txt')).write_text(str(error))
+                        return ''
                     (dest / (label + '.txt')).write_text(data)
                     return data
                 receipt(ready_id, url, 20)
@@ -314,53 +337,99 @@ def run(args):
                         if counts.keys() != initial.keys() or cpu.split()[0] != 'cpu':
                             raise ValueError('CPU 采样缺进程或系统总量')
                         return counts, sum(map(int, cpu.split()[1:9]))
-                    before = counters('cpu-start')
+                    cpu = {}
+                    def sample_cpu(label):
+                        try:
+                            return counters(label)
+                        except (ValueError, IndexError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+                            cpu['error'] = label + ': ' + str(error)
+                            return None
+                    before = sample_cpu('cpu-start')
                     time.sleep(4)
-                    after = counters('cpu-end')
+                    after = sample_cpu('cpu-end')
                     audio_end = int(shell('date', '+%s%3N'))
                     last_dump = codec_dump('codec-after')
                     final = family('processes-end')
                     owners = {owner for owner in initial if initial[owner] == final.get(owner)}
-                    if (args.results / (seek_id + '.json')).exists() or (args.results / (run_id + '.json')).exists():
-                        raise ValueError('CPU 窗口已超出播放区间')
-                    if final != initial or after[1] <= before[1] or any(before[0][owner][0] != after[0][owner][0] or before[0][owner][1] > after[0][owner][1] for owner in initial):
-                        raise ValueError('CPU 样本无效')
-                    seek = receipt(seek_id, url, 20)
-                    save(dest / 'seek.json', seek)
-                    if abs(seek['landed'] - 16) > .5 or seek['steadyEnd'] < 5:
-                        raise ValueError('播放进度或 seek 落点不匹配')
-                    shell('uitest', 'uiInput', 'keyEvent', '1')
-                    time.sleep(2)
-                    (dest / 'background-windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
-                    shell('aa', 'start', '-b', bundle, '-a', ability)
-                    result = receipt(run_id, url, 24)
-                    if result.get('error'):
-                        raise ValueError(result['error'])
-                    states = [item['state'] for item in result['visibility']]
-                    if 'hidden' not in states or states[-1] != 'visible' or result['end'] <= result['resumedAt'] or shell('pidof', bundle) != str(pid):
-                        missing.append(bundle + ': 未验证同页前后台恢复播放')
+                    try:
+                        if before is None or after is None:
+                            raise ValueError(cpu['error'])
+                        if (args.results / (seek_id + '.json')).exists() or (args.results / (run_id + '.json')).exists():
+                            raise ValueError('CPU 窗口已超出播放区间')
+                        if final != initial or after[1] <= before[1] or any(before[0][owner][0] != after[0][owner][0] or before[0][owner][1] > after[0][owner][1] for owner in initial):
+                            raise ValueError('CPU 样本无效')
+                        cpu['cpuPercentOfDevice'] = {owner: 100 * (after[0][owner][1] - before[0][owner][1]) / (after[1] - before[1]) for owner in initial}
+                        cpu['browserCpuPercentOfDevice'] = sum(cpu['cpuPercentOfDevice'].values())
+                    except ValueError as error:
+                        cpu['error'] = str(error)
+                        missing.append(bundle + ': ' + str(error))
+                    save(dest / 'cpu.json', cpu)
+                    result = {}
+                    seek = {}
+                    try:
+                        seek = receipt(seek_id, url, 20)
+                        save(dest / 'seek.json', seek)
+                        if abs(seek['landed'] - 16) > .5 or seek['steadyEnd'] < 5:
+                            raise ValueError('播放进度或 seek 落点不匹配')
+                        shell('uitest', 'uiInput', 'keyEvent', '1')
+                        time.sleep(2)
+                        (dest / 'background-windows.txt').write_text(shell('hidumper', '-s', 'WindowManagerService', '-a', '-a'))
+                        shell('aa', 'start', '-b', bundle, '-a', ability)
+                        result = receipt(run_id, url, 24)
+                        if result.get('error'):
+                            raise ValueError(result['error'])
+                        states = [item['state'] for item in result['visibility']]
+                        if 'hidden' not in states or states[-1] != 'visible' or result['end'] <= result['resumedAt'] or shell('pidof', bundle) != str(pid):
+                            missing.append(bundle + ': 未验证同页前后台恢复播放')
+                    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+                        result['error'] = str(error)
+                        missing.append(bundle + ': seek/前后台 ' + str(error))
                     result['uiPid'] = pid
-                    result['cpuPercentOfDevice'] = {owner: 100 * (after[0][owner][1] - before[0][owner][1]) / (after[1] - before[1]) for owner in initial}
-                    result['browserCpuPercentOfDevice'] = sum(result['cpuPercentOfDevice'].values())
+                    if 'error' not in cpu:
+                        result.update(cpu)
                     save(dest / 'media.json', result)
                 log_end = shell('date', '+%m-%d %H:%M:%S.%3N')
+                diagnostics = {}
                 if ability == 'QAbility':
                     native_log = dest / 'browser-startup.log'
-                    subprocess.run([args.hdc, '-t', args.device, 'file', 'recv', '-b', bundle,
-                                    '/data/storage/el2/base/files/browser-startup.log', str(native_log)], capture_output=True, check=True)
-                    ready = [json.loads(line.split('OHLadybird.NativeReady ', 1)[1]) for line in native_log.read_text(errors='replace').splitlines() if 'OHLadybird.NativeReady ' in line]
-                    media_owners = {item['pid'] for item in ready if item.get('role') == 'MediaServer' and item.get('parentPid') == pid and item.get('startupTokenVerified') is True}
-                    decoder_log = shell('hilog', '-x', '-T', 'OHVideoDecode')
+                    decoder_log, diagnostics['queries'] = read_decoder_log(prefix, dest)
                     (dest / 'decoder.hilog').write_text(decoder_log)
-                    instances = output_instances(decoder_log, owners & media_owners, log_start, log_end)
+                    media_owners = {}
+                    try:
+                        subprocess.run([args.hdc, '-t', args.device, 'file', 'recv', '-b', bundle,
+                                        '/data/storage/el2/base/files/browser-startup.log', str(native_log)], capture_output=True, check=True, timeout=30)
+                        for line in native_log.read_text(errors='replace').splitlines():
+                            if 'OHLadybird.NativeReady ' not in line:
+                                continue
+                            item = json.loads(line.split('OHLadybird.NativeReady ', 1)[1])
+                            owner = item.get('pid')
+                            if (item.get('role') == 'MediaServer' and item.get('parentPid') == pid and owner in owners
+                                    and item.get('uid') == initial[owner][1] and item.get('startupTokenVerified') is True):
+                                media_owners[owner] = item['uid']
+                    except (ValueError, OSError, subprocess.SubprocessError) as error:
+                        diagnostics['identityError'] = str(error)
+                    diagnostics.update(mediaServiceUids=media_owners, privatePlaceholders=decoder_log.lower().count('<private>'))
+                    instances = output_instances(decoder_log, media_owners, log_start, log_end)
                 else:
-                    earlier = service_instances(first_dump, owners)
-                    later = service_instances(last_dump, owners)
+                    diagnostics.update(service=service, privatePlaceholders=(first_dump + last_dump).lower().count('<private>'))
+                    earlier = service_instances(first_dump, owners, args.codec)
+                    later = service_instances(last_dump, owners, args.codec)
                     instances = [dict(pid=owner, id=number, decoder=name, output=later[key]-earlier[key])
                                  for key in earlier.keys() & later.keys() for owner, number, name in [key]
                                  if later[key] > earlier[key]]
                 evidence = [row['decoder'] for row in instances if row['output'] > 0]
-                save(dest / 'decoder.json', dict(start=log_start, end=log_end, instances=instances, producing=evidence))
+                if not evidence:
+                    observed = 'unverified'
+                elif ability != 'QAbility':
+                    observed = 'system-video-decoder'
+                elif all(name.endswith('_ohcodec') for name in evidence):
+                    observed = 'ohcodec'
+                elif any(name.endswith('_ohcodec') for name in evidence):
+                    observed = 'mixed-output'
+                else:
+                    observed = 'software-output' if set(evidence) <= {'av1', 'libdav1d', 'libaom-av1', 'hevc', 'h264'} else 'other-decoder'
+                save(dest / 'decoder.json', dict(start=log_start, end=log_end, instances=instances, producing=evidence, path=observed,
+                                                 diagnostics=diagnostics, ohcodecOutputObserved=any(name.endswith('_ohcodec') for name in evidence)))
                 if not evidence:
                     missing.append(bundle + ': 缺少可归属的解码器出帧证据')
                 elif args.hardware and args.codec:
@@ -370,21 +439,22 @@ def run(args):
                 audio = (dest / 'audio.trace').read_text(errors='replace')
                 sync = re.findall(r'(\d+\.\d+): tracing_mark_write: trace_event_clock_sync: realtime_ts=(\d+)', audio)
                 callbacks = []
-                if len(sync) == 1:
+                if len(sync) == 1 and not (dest / 'audio.trace-error.txt').exists() and not re.search(r'LOST\s+\d+\s+EVENTS', audio, re.I):
                     offset = float(sync[0][0]) - int(sync[0][1]) / 1000
                     for stamp, owner, event in re.findall(r'(\d+\.\d+): tracing_mark_write: B\|(\d+)\|([^\n|]*OnWriteData[^\n|]*)', audio):
                         if int(owner) in owners and audio_begin / 1000 + offset <= float(stamp) <= audio_end / 1000 + offset:
-                            callbacks.append(dict(seconds=float(stamp), pid=int(owner), event=event))
+                            callbacks.append(dict(seconds=float(stamp), pid=int(owner), uid=initial[int(owner)][1], event=event))
                 save(dest / 'audio-callbacks.json', dict(pid=pid, beginEpochMs=audio_begin, endEpochMs=audio_end, callbacks=callbacks))
                 if not callbacks:
                     missing.append(bundle + ': 没有可归属到浏览器进程树的写回调')
                 if 'error' in frame:
                     missing.append(bundle + ': ' + frame['error'])
-                if not (type(result['total']) is int and type(result['dropped']) is int and 0 <= result['dropped'] <= result['total'] and result['total'] > 0):
+                counts = result if 'total' in result else seek
+                if not (type(counts.get('total')) is int and type(counts.get('dropped')) is int and 0 <= counts['dropped'] <= counts['total'] and counts['total'] > 0):
                     missing.append(bundle + ': 视频帧计数不可用')
                 silent(bundle + '-end')
-                if result['source'] != args.source or result['end'] <= result['start'] or not result['width'] or result['muted'] or result['volume'] <= 0:
-                    raise ValueError('视频或有声音轨的播放条件未满足')
+                if result.get('source') != args.source or result.get('end', 0) <= result.get('start', 0) or not result.get('width') or result.get('muted') or result.get('volume', 0) <= 0:
+                    missing.append(bundle + ': 视频或有声音轨的播放条件未满足')
             finally:
                 shell('aa', 'force-stop', bundle)
     finally:
