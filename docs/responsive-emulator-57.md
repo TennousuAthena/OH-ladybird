@@ -30,6 +30,26 @@
 
 持有者只需用同包、同窗复跑 592/608 两侧，查询数字 74063，页面恰有三处。保留窗口原图、控件边界、逐次点击、命中加一再减一和关闭回执。共享交接文件为 build/tablet-appearance-coordination/to-avicenna-57-retry.md。采集命令为 python3 build/verified-57-run/find-only.py normal gpu，主机回放为 python3 scripts/responsive-56/find.py find-replay 本轮目录。逐包原件指纹见 docs/evidence/responsive-emulator-57.sha256。
 
+## #59 主机单元测试
+
+2026-11-26 在 Qt 6.12.0 offscreen 平台编译并运行。每组固定一个 ratio（Qt 逻辑像素/vp），对同一组控件实际切宽。工具栏取 contentsRect 宽度，整窗另留左右各 8 个逻辑像素；查找栏取内容视图宽度，父窗口固定为 1450。表中为两个生产布局入口的实际逻辑宽度。
+
+| ratio | 紧凑工具栏、查找分行 | 等号：完整工具栏、查找同行 | 等号以上：完整工具栏、查找同行 |
+| --- | ---: | ---: | ---: |
+| 0.5 | 299 | 300 | 301 |
+| 1.5 | 899 | 900 | 901 |
+| 2.0 | 1199 | 1200 | 1201 |
+
+九组均通过。工具栏检查折叠菜单和前进、刷新按钮的可见性。查找栏检查输入区与四个按钮的实际分行或同行、左右次序、边界和中心命中对象。等号落在完整工具栏、查找同行一侧。独立临时副本分别把生产判断改为小于等于、去掉 ratio 乘数，两次均在 ratio 0.5、宽 300 的等号样本拒收。
+
+**地址栏可证的范围。** 生产 update_field_panel 放置收起态面板，夹具中承担编辑的是 QLineEdit。九组的编辑框高度均为 23 Qt 逻辑像素，矩形在占位区内且不与可见导航按钮相交。每组从窗口坐标点击左右端内一像素、上沿和下沿中央，共 36 次均命中编辑框并获焦。上、下沿各向外一像素的 18 次均未命中编辑框或使其获焦。这里没有运行完整 LocationEdit 的内嵌站点信息、翻译等按钮，实际地址栏全控件是否具备 48 vp 可点击高度仍未验证。0042 中的按钮目标尺寸不能当作地址栏热区高度。
+
+固定上游 UI/Qt/WindowToolbar.cpp 的 WindowToolbar::eventFilter 在展开态处理面板外点击，并在移动、缩放时刷新面板几何。UI/Qt/LocationEdit.cpp 的 LocationEdit::eventFilter 处理弹层与子按钮悬停时的焦点策略。在这两条生产路径未发现将编辑框上下外沿点击转发给编辑框的命中代理。上述上下沿结果只来自离屏夹具。
+
+**复跑与来源。** 在仓库根目录运行 `python3 scripts/responsive-56/test_geometry.py`。脚本从 d8ecca134 的两份源文件顺序应用仓库相关补丁，编译原函数体 WindowToolbar::update_ohos_layout、size_navigation_buttons、update_field_panel、FindInPageWidget::reposition 及其查找栏构造布局，包含当前 OhosToolbarMetrics.h；注入密度和窗口依赖。既有 settings-geometry 独立重编并通过 1/1，覆盖设置对话框及少数策略值。正常原件在 build/responsive-59-host.log，设置测试在 build/responsive-59-settings/Testing/Temporary/LastTest.log。数字查找留给最终双包。
+
+**另外观察到的动态切换。** 在已显示夹具上同时将 ratio 从 0.5 切到 1.5、将内容宽改为 899，只调用一次生产 reposition 后，查找栏高为 110、布局 sizeHint 高为 158，上一个按钮底部超出栏边界。原件在 build/responsive-59-diagnostic.log。正式九组各自在固定 ratio 下完成显示布局，再逐宽采样。生产 showEvent 和开场动画还会调用 reposition；单次调用的记录不足以判定实包切换密度后的最终画面。
+
 ## 首轮失败与重采条件
 
 1. owner.py 使用“设备名-包名-时间戳”作为启动 ID。冻结源码 probes/browser/main.cpp 在解析 --diagnostic-run-id 时要求恰好 32 位小写十六进制。二合一普通包 density.log 停在 PID 断言。两包 matrix/before-windows.txt 的焦点均为 browser0（PID 6455、窗口 86），首轮没有采到项目窗口尺寸。此前同一包在另一专项得到的 DPR 单列为补充证据。
