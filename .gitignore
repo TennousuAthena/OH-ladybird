@@ -1,6 +1,7 @@
 .DS_Store
 build/
 .local/
+/.hvigor/
 CMakeUserPresets.json
 *.p12
 *.p7b
