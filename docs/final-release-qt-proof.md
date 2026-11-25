@@ -29,4 +29,6 @@ Qt 工具包从固定 qtbase 提交 025bdad181de241e81bf853c8a2d7bf3d19261a9 开
 
     python3 scripts/test-release-qt-proof.py build/final-pair-host/qt-e64516a-01 build/jit15-loader.SnlqoGQF/0052-menu-ordinary-signed.hap build/jit15-loader.SnlqoGQF/stage/entry
 
+上例使用项目提交 `3face39` 的校验脚本与同名补丁集。Qt 的两份滚动补丁在 `e942d5f` 改名为 0007、0008，当前校验器会拒绝旧工具包的补丁清单。复验历史证据时，在 3face39 的独立检出中调用该脚本，三个参数均使用历史产物的绝对路径。2026-11-25 的主机复跑核对了旧签名包成员、两种有效成员形式和四个反例，输出在 `build/qt-proof-replay.RIKuTWna/replay.log`。
+
 最终修复合入后才运行正式两包入口。此次没有启动普通或 GPU 浏览器构建，最终 HAP 哈希与设备功能回归仍待届时采集。
