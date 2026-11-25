@@ -2,6 +2,7 @@
 """主机回归。实际使用锁定资源、采集器、HTTP 服务、汇总器和音频日志，替换设备传输与 OCR 回执。"""
 import argparse
 import json
+import os
 import runpy
 import shlex
 import subprocess
@@ -56,6 +57,9 @@ class Fixture:
         self.url = None
         self.late_request = None
         self.power_reads = 0
+        self.refresh = 70916094
+        self.guard_aborted = False
+        self.guard_active = False
 
     def transport(self, argv, **kwargs):
         argv = list(map(str, argv))
@@ -89,7 +93,7 @@ class Fixture:
                 data = ''
             else:
                 assert command[0] == 'shell'
-                data = self.shell(shlex.split(command[1]))
+                data = self.shell(shlex.split(command[1]) if len(command) == 2 else command[1:])
         elif Path(argv[0]).name == 'read-device-screenshot':
             data = json.dumps(dict(regions=[dict(text='开始本轮测量',bounds=[100,100,200,150])])).encode()
         elif Path(argv[0]).name in ('git','aarch64-unknown-linux-ohos-clang','xcrun') or Path(argv[1]).name == 'prepare-browserbench-run.py':
@@ -151,14 +155,15 @@ class Fixture:
             if service == 'AudioPolicyService':
                 return self.policy if words[-1] == '-v' else self.routes
             if service == 'PowerManagerService':
-                self.power_reads += 1
+                if self.muted and not self.guard_active:
+                    self.power_reads += 1
             if service == 'WindowManagerService':
                 header = 'WindowName DisplayId Pid WinId Type\nFocus window: 5\n'
                 if self.active:
                     name = 'ladybird0' if self.active == 'moe.kiwi.ladybird' else 'browser0'
                     return header + name + ' 0 123 5 1 [0 0 3120 2080]'
                 return header
-            refresh = 70916095 if self.fault == 'external-input' and self.power_reads >= 3 else 70916094
+            refresh = self.refresh + int(self.fault == 'external-input' and self.power_reads >= 3)
             return {'PowerManagerService':chr(10).join(['Current State: AWAKE','ScreenOffTime: Timeout=-1ms','Last Screen Off: 23440592', f'Last Refresh: {refresh}']), 'BatteryService':chr(10).join(['pluggedType: 1','temperature: 275']),
                     'DisplayPowerManagerService':'DeviceBrightness=2'}[service]
         if words[:2] == ['aa','start']:
@@ -178,12 +183,39 @@ class Fixture:
 
     def exercise(self, output, pairs, browser=None, suite_name=None):
         self.real_run = subprocess.run
+        real_load = runpy.run_path
+        def guard_request(action, *, device, **fields):
+            assert device == 'host-fixture'
+            if action == 'begin':
+                assert not self.guard_active and fields['command'][:2] == ['uitest','uiInput']
+                self.guard_active = True
+            elif action == 'end':
+                assert self.guard_active
+                self.refresh += 100
+            elif action == 'settle':
+                self.refresh += 1000
+                return dict(pulses=[self.refresh-1000, self.refresh])
+            elif action == 'checkpoint':
+                self.guard_active = False
+            elif action == 'failed':
+                self.guard_active = False
+                self.guard_aborted = True
+            elif action == 'restore-status':
+                return dict(aborted=self.guard_aborted)
+            else:
+                raise AssertionError(action)
+        def load_fixture(path, *args, **kwargs):
+            namespace = real_load(path, *args, **kwargs)
+            if Path(path).name == 'input_guard.py':
+                namespace['guarded_input'].__globals__['request'] = guard_request
+                namespace['request'] = guard_request
+            return namespace
         elapsed = 0
         clock = time.monotonic
         def advance(seconds):
             nonlocal elapsed
             elapsed += seconds
-        with patch('subprocess.run', self.transport), patch('time.sleep', advance), patch('time.monotonic', lambda: clock() + elapsed):
+        with patch.dict(os.environ, OH_LADYBIRD_INPUT_GUARD='host-fixture'), patch('runpy.run_path',load_fixture), patch('subprocess.run', self.transport), patch('time.sleep', advance), patch('time.monotonic', lambda: clock() + elapsed):
             run = ['run','--device','host-fixture','--output',str(output),'--pairs',str(pairs)]
             if browser:
                 run.extend(['--browser', browser])
