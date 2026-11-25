@@ -28,3 +28,4 @@ if grep -Eq '/liblagom-js.so($|\.)' "$evidence/entries.txt"; then
 fi
 "$java_home/bin/java" -jar "$sdk/toolchains/lib/hap-sign-tool.jar" verify-app -inFile "$hap" -outCertChain "$evidence/chain.cer" -outProfile "$evidence/profile.p7b" > "$evidence/signature.log" 2>&1
 grep -F 'verify-app success' "$evidence/signature.log"
+node "$scripts/verify-jit-signing.cjs" package "$evidence/profile.p7b" "$hap" > "$evidence/jit-signing.json"
