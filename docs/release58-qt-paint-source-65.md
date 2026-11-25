@@ -1,6 +1,6 @@
 # #65.2　最终包 Qt 窗口绘制与软件提交的源码核对
 
-**普通包的 FP 栈确认了两个独立的填充来源。** 10 个样本经过 Ladybird 的 BrowserWindow 背景填充，另 10 个经过 Qt 的 raster backing store 清理。还有 3 个经过 BrowserWindow 的圆角绘制。页面控件即使声明不透明，也不能据此消除全部 23 个样本。当前源码不足以保证每次页面绘制都以不透明像素覆盖整个损伤区。最小候选应先限于窗口自身可证重复的同色填充，保留页面、暴露和平台提交的回退。
+**#67 正式定性（选择 2）：未验证全部覆盖场景，不推荐采用，仅作分析。** 普通包的 FP 栈中，10 个样本经过 Ladybird 的 BrowserWindow 背景填充，另 10 个经过 Qt 的 raster backing store 清理，还有 3 个经过 BrowserWindow 的圆角绘制。实际候选缩小了第一项的预填范围。其依据是同一窗口稍后的圆角填充，见文末对交付补丁的核对。
 
 ## 本次普通包的调用栈
 
@@ -39,10 +39,14 @@ FP 展开可略过内联或没有帧指针的函数。这里按原件实际显�
 2. **Qt backing store → 原生缓冲。** Qt plugins/platforms/ohos/qohosplatformintegration.cpp:252–280 按窗口 surface、共享图像及 GL 配置选实现。软件路径的 qohosplatformbackingstore.cpp:316–351、362–369、517–577 合并多次 flush 的脏区及特定 buffer handle 自上次提交以来的历史；新 handle 或历史超出队列时复制可见区域。112–146 在源/目标裁剪后按行复制，仅在显式 stride 开关和连续整行条件满足时合并 memcpy。render/qohossurface.cpp:232–265 检查 handle、映射及 fence。仅 NativeWindowFlushBuffer 成功后记入 handle 历史。FP 的 21 条栈确认这一层，不能据此删除跨缓冲补拷。
 3. **复用旧像素另有条件。** Qt widgets/kernel/qwidgetrepaintmanager.cpp:459–512 仅对适合的非重叠、不透明控件尝试 blt，成功后缩小暴露区。qohosplatformbackingstore.cpp:459–474 与 gui/painting/qbackingstore.cpp:305–350 做缓存图像移位；不同方向和重叠关系会用 memcpy 或 memmove。#64/#65 页夹具调用 window.scrollTo；这次 32 个 memcpy 叶均归于前两层。UI/Qt/WebContentView.cpp:1481–1486 另有明确的旧像素反例：崩溃复核界面的半透明子控件滚动时可能留下旧文字，因此其内容控件关闭自动填背景。
 
-## 可以安全收窄的候选
+## #67 对交付候选的核对
 
-**优先考察窗口自身圆角路径的重复着色。** 仅在 BrowserWindow 确实执行过本次不透明底色填充、brush 是同一不透明纯色、普通 SourceOver 且 opacity 为 1 时，评估省去圆角内部重复的同色 brush，仅保留原 mask、底色、抗锯齿边线及裁剪。无边框分支只见一次显式填充，保留原行为。更换 brush 会涉及抗锯齿边缘的混色和栅格化规则，必须逐像素比对边、角和 inset；FP 的 3 个圆角样本只说明到达该路径，不能估计可节省的比例。这一候选保留页面下方的底色，无图像和部分渲染仍有定义。
+此前草案讨论过保留整窗预填、删减第二次圆角填色。已签 B 包实际缩小**第一次**填色，**第二次**圆角的笔、刷和几何均保留。主机将归档补丁应用到冻结普通包 A 的源码并把输出逐字节与 B 的编译输入比较，一致。补丁 SHA-256 为 `127d2aa54a5661322d661c6f386a00817d7b8a882b0fea57f5bd2306c076a54f`；B 的 `build/paint65-candidate/src/UI/Qt/BrowserWindow.cpp` 为 `69ad643b82dca2ca596fc0aaa6ddc4047ab28261856e155282cf295e8528cb4e`。[实际补丁](perf-candidates/65-rounded-window-prefill.patch) · [签名包身份](perf-candidates/65-rounded-window-prefill.md)
 
-若进一步考虑从父窗口填充区中扣掉页面，必须能在**同一轮 QWidget 重绘**证明子控件随后会以不透明像素覆盖所扣区域。至少需确认可见且无覆盖层、当前 CPU front 可读且尺寸/DPR 匹配、无 backup 或恢复、实际损伤与系统 clip 一致，以及减区坐标包含分数 DPR 的边缘误差。仅凭有 front、GPU 包型、上一帧成功或当前导航已完成都不足。缺任一条件执行原窗口填充；不可直接给 WebContentView 全局设 WA_OpaquePaintEvent / WA_NoSystemBackground，也不可删去整个顶层 backing store 的 alpha 清理。
+B 的 BrowserWindow.cpp:2119–2152 中，操作顺序如下。
 
-验证候选时，应与未改包比较相同窗口位置、像素格式和 DPR 下的颜色及 alpha，覆盖首次显示无帧、局部 damage、旧尺寸 backup、缩放/旋转与分数 DPR、遮挡后暴露、回切、透明 overlay、圆角/最大化切换、共享图像恢复及原生队列轮转。只有像素一致、呈现栅栏未退步且目标栈用时下降，才支持收益结论。本项只读源码和现有主机原件，未运行候选、模拟器或设备。
+1. 先调 QMainWindow::paintEvent。若无需绘制窗口边框，OHOS 仍按原路径整窗填底并返回。圆角分支要求无框、非全屏且非最大化。
+2. 圆角分支内，只有 WA_OpaquePaintEvent 为真才执行预填。OHOS 快速路径还要求按半径 6 加 2 个逻辑像素内缩后中央非空、DPR ≥ 1、Raster 画引擎、单位 worldTransform、opacity 为 1、SourceOver、窗口 brush 为 alpha 255 的纯色。全部满足才用该 brush 填“整窗减中央”的外围带；额外条件失配则整窗预填。opaque 属性为假时沿用原有行为，跳过此次预填。
+3. 随后仍在**同一次 BrowserWindow::paintEvent、同一个 QPainter** 中开启抗锯齿，设置 1 像素宽的轮廓笔，重新从同一调色板角色取 `palette().window()` 设为 brush，再执行原来的 `drawRoundedRect`。快速路径依靠这次同色填充覆盖系统裁剪内的中央，外围保留原来的两次绘制。没有删掉中央的最终背景，也没有把中央交给 WebContentView 或下一帧补画。若另行提出扣除子视图面积，那才需要证明本轮子视图在无图、旧帧、透明或部分重绘时仍能完整覆盖；B 没有实施这项改动。
+
+**覆盖边界。** 主机 QImage 光栅对照 165 组通过，其中 40 组进入快速分支，125 组回退，比较包含 alpha。普通包模拟器十个有效 A/B 对在稳定滚动终点的正文、四角和四条边带逐像素一致。模拟器没有逐臂快速分支命中记录；终点合成 PNG 也无法分离应用缓冲 alpha。首次显示、遮挡后暴露、缩放或最大化切换时的部分损伤、分数 DPR 边缘及缓冲复用过渡，仍缺实际窗口的逐帧覆盖证据。这是保留分析、不给出采用建议的原因；现有证据也没有显示 B 在这些场景已经发生漏绘。[主机光栅对照](perf-candidates/65-prefill-raster.md) · [模拟器终点与失效样本](perf-candidates/65-window-edge-results.md)
