@@ -123,7 +123,7 @@ HAD-W32 接电、固定亮度 73。0047 签名普通包 `3e612f90` 与系统浏�
 
 逐轮数值见 `build/device-batch-scroll-baseline/summary.json`。同目录的 `paired-stats.json` 保存未舍入的中位数、范围及配对比值，可用 `python3 scripts/summarize-paired-benchmark.py build/device-batch-scroll-baseline/summary.json` 复算。
 
-## 三个真实站点的本地镜像
+## 三个真实站点的本地镜像（0047，旧夹具）
 
 同一 0047 HAP、设备及外窗条件下，两端均用 Navigation Timing Level 2 回传 loadEventEnd。下列数值为五轮中位数（最小–最大），单位 ms。镜像使用锁定的文档正文与本地静态资源，结果适用于这三份页面。
 
@@ -201,6 +201,8 @@ Speedometer 沿用持机者的严格静音流程。先在同一签名安装回�
     python3 scripts/report-parser-0054-pairs.py build/parser-0054-control/packages.json without with0054 > parser-0054-pairs.json
 
 ## #30 最终包三镜像实测（2026-11-25）
+
+本批采用夹具提交 43576cb。每次导航携带唯一 runId，暖进程测量完成后通过该 runId 确认返回项目页。仓库中的镜像目录树为 1ccc7d1f64c04d8bb7f7102bbcd2721d0d95f442，启动页 Git 对象为 8662cdbc56fe5a252eed3bffe6f6865568fc0f66。两端使用同版夹具，逐项记录实际工作负载 SHA-256。旧夹具的 Go 699.2 ms、Lua 879.1 ms、Python 627.1 ms 仅供查阅历史结果。
 
 ### Go 规范：最终 GPU 版与 0047
 
