@@ -39,18 +39,12 @@ function readProfile(filename) {
     }
 }
 
-function main() {
-    const [mode, input, hap] = process.argv.slice(2);
-    if (!input || !['configure', 'package'].includes(mode) || (mode === 'package' && !hap))
-        throw new Error('用法：configure 构建签名配置，或 package 已验签的内嵌profile 签名HAP');
-    const variant = mode === 'configure' || Boolean(process.env.OH_LADYBIRD_JIT_SIGNING_PROFILE);
-    const profile = readProfile(mode === 'configure' ? profileForProduct(input) : input);
+function checkVariant(variant, profile, manifest) {
     const granted = (profile.acls?.['allowed-acls'] || []).includes(permission);
     if (variant && !granted)
         throw new Error('当前签名 profile 未授权 JIT 所需 ACL');
     let declared = null;
-    if (mode === 'package') {
-        const manifest = JSON.parse(execFileSync('unzip', ['-p', hap, 'module.json'], { encoding: 'utf8' }));
+    if (manifest) {
         const permissions = (manifest.module.requestPermissions || []).map(entry => entry.name);
         if (permissions.includes('ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY') || permissions.includes('ohos.permission.kernel.ALLOW_USE_JITFORT_INTERFACE'))
             throw new Error('LibJS 变体清单含无关的 JitFort 权限');
@@ -61,12 +55,22 @@ function main() {
         if (manifest.app.bundleName !== bundle || declared !== variant)
             throw new Error('签名包的包名或权限声明与选定变体不符');
     }
-    console.log(JSON.stringify({ bundle, variant, granted, declared }));
+    return { bundle, variant, granted, declared };
 }
 
-try {
-    main();
-} catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+if (require.main === module) {
+    try {
+        const [mode, input, hap] = process.argv.slice(2);
+        if (!input || !['configure', 'package'].includes(mode) || (mode === 'package' && !hap))
+            throw new Error('用法：configure 构建签名配置，或 package 已验签的内嵌profile 签名HAP');
+        const variant = mode === 'configure' || Boolean(process.env.OH_LADYBIRD_JIT_SIGNING_PROFILE);
+        const profile = readProfile(mode === 'configure' ? profileForProduct(input) : input);
+        const manifest = mode === 'package' ? JSON.parse(execFileSync('unzip', ['-p', hap, 'module.json'], { encoding: 'utf8' })) : null;
+        console.log(JSON.stringify(checkVariant(variant, profile, manifest)));
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+    }
 }
+
+module.exports = { checkVariant };
