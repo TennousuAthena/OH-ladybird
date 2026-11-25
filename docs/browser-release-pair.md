@@ -10,7 +10,9 @@ bash scripts/build-browser-release-pair.sh "$PWD/build/final-release-01"
 
 双包入口会在 .local/src 下创建独立的空源码目录，从远端取冻结提交，再重放补丁。bootstrap.log 记录实际源码目录与提交。upstream-tracked.diff 保存已跟踪文件的差异，upstream-additions.txt 列出未跟踪的新文件，conflict-markers.txt 记录冲突标记检查。两种配置分别在开始时复核补丁 SHA-256。
 
-两种正式启动器均使用 SDK Release 并生成 DWARF。默认引擎继续使用 RelWithDebInfo 动态库，可用作独立 ThinLTO 实验的回退。Smoke 预设沿用 Debug。
+双包入口为两版引擎选择 Release，对直接构建的 C/C++ 共享库启用 ThinLTO。链接器取自固定 Rust 工具链，复制到本轮 llvm 目录并记录版本。每版 engine.json 记录带 ThinLTO 的编译单元数、LibWeb、LibWebView 和 LibMedia 的实际链接命令、编译数据库摘要及目标 Cargo release 规则数。启动器和入口使用 SDK Release 优化并保留包外 DWARF。GPU 版编入可选实现；用户可见优化的默认值由本轮已提交的设置代码决定。
+
+已提前构建独立 Qt 时，将其目录作为第二个参数，例如 `bash scripts/build-browser-release-pair.sh "$PWD/build/final-24-pair" "$QT_KIT"`。入口比对两次提交的 Qt 构建输入并复核该 kit 的证明，普通和 GPU 两版各自在打包后验证同一插件来源。第一个参数仍须为新目录。
 
 正式包中的 C++ 和 Rust 工具链探针也随各版单独重建。C++ 使用本轮引擎源码的 AK 头文件；Rust 使用 Cargo release 并生成可单独归档的符号。实际 profile 和源码目录见各版 hap/toolchain-probe/CMakeCache.txt 与构建日志。
 
