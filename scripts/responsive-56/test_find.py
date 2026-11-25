@@ -8,6 +8,18 @@ import find
 
 
 class Replay(unittest.TestCase):
+    def test_mark_waits_for_visible_controls(self):
+        rect = (0,0,600,800)
+        def frame(*labels):
+            return dict(regions=[dict(text=s,bounds=[10,20,160,45]) for s in labels])
+        overlay = frame('Ladybird quit unexpectedly','Restore the 2 tabs you had open?', 'Not now')
+        self.assertEqual(find.restore_prompt(overlay,rect),[10,20,160,45])
+        with self.assertRaises(ValueError): find.mark_ready(overlay,rect,'narrow')
+        with self.assertRaises(ValueError): find.restore_prompt(frame('Ladybird quit unexpectedly','Not now'),rect)
+        find.mark_ready(frame('Q Find in page','Aa'),rect,'narrow')
+        find.mark_ready(frame('2 of 3','Aa'),rect,'wide')
+        with self.assertRaises(ValueError): find.mark_ready(frame('2 of 3'),rect,'wide')
+
     def test_two_sides_and_actual_click(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

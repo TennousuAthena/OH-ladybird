@@ -68,6 +68,12 @@ def controls(boxes, rect, side):
         check(field[2]<=prev[0] and max(b[1] for b in boxes.values())<min(b[3] for b in boxes.values()) and center(close)[0]>rect[0]+rect[2]/2 and center(close)[1]<rect[1]+rect[3]/2,'宽窗未在右上方单行')
 
 
+def observed_layout(boxes, rect):
+    side = 'narrow' if boxes['field'][3] <= boxes['previous'][1] else 'wide'
+    controls(boxes, rect, side)
+    return side
+
+
 def content_vp(data,rect,density):
     width,ratio = match(data,rect,r'VIEW56\s+(\d+)\s*[x×]\s*(\d+(?:\.\d+)?)')
     return int(width)*float(ratio)/density
@@ -81,6 +87,24 @@ def view(data,rect,density,side):
 
 def count(data,rect):
     return int(match(data,rect,r'\b([123])\s*of\s*3\b'))
+
+
+def mark_ready(data, rect, side):
+    if side == 'narrow':
+        match(data, rect, r'\bFind in page\b')
+    else:
+        count(data, rect)
+    match(data, rect, r'\bAa\b')
+
+
+def restore_prompt(data, rect):
+    rows = regions(data, rect)
+    if not any('ladybird quit unexpectedly' in r['text'].casefold() for r in rows):
+        return None
+    match(data, rect, r'\bRestore the \d+ tabs? you had open')
+    buttons = [r['bounds'] for r in rows if r['text'].strip().casefold() == 'not now']
+    check(len(buttons) == 1, '恢复提示中的 Not now 不唯一')
+    return buttons[0]
 
 
 def hdc(*args):
@@ -145,6 +169,20 @@ def live(out):
         return json.loads(raw)
     def key(label,rect,*codes):
         act(label,rect,'uitest','uiInput','keyEvent',*codes)
+    def visible_frame(label, rect, verify):
+        for index in range(8):
+            sample = f'{label}-wait-{index}'
+            frame = shot(sample, rect)
+            try:
+                value = verify(frame)
+            except ValueError:
+                if index == 7:
+                    raise
+                time.sleep(.5)
+                continue
+            for suffix in ('.jpeg','.json','.windows','-after.windows'):
+                (out/(label+suffix)).hardlink_to(out/(sample+suffix))
+            return value
     def click(label,rect,bounds):
         act(label,rect,'uitest','uiInput','click',*center(bounds))
     def query(label,rect):
@@ -158,8 +196,7 @@ def live(out):
             target = round(width*density)
             for attempt in range(3):
                 rect = resize(f'{side}-resize-{attempt}',target,original[3])
-                trial = shot(f'{side}-trial-{attempt}',rect)
-                actual = content_vp(trial,rect,density)
+                actual = visible_frame(f'{side}-trial-{attempt}',rect,lambda frame: content_vp(frame,rect,density))
                 reached = 596<=actual<600 if side=='narrow' else 600<=actual<=604
                 if reached:
                     break
@@ -168,6 +205,13 @@ def live(out):
             view(data,rect,density,side)
             if side=='narrow':
                 match(data,rect,r'\bWAIT56\b')
+                dismiss = restore_prompt(data, rect)
+                if dismiss:
+                    click('dismiss-restore',rect,dismiss)
+                    time.sleep(.5)
+                    data = shot('probe-ready', rect)
+                    check(restore_prompt(data,rect) is None,'恢复提示仍遮挡查找栏')
+                    view(data,rect,density,side)
                 hits = [r['bounds'] for r in regions(data,rect) if r['text'].strip().lower()=='probe here']
                 check(len(hits)==1,'未识别唯一网页输入框')
                 click('probe',rect,hits[0]); time.sleep(.6)
@@ -175,9 +219,11 @@ def live(out):
                 key('open',rect,2072,2022); time.sleep(.5)
             else:
                 count(data,rect)
-            shot(side+'-mark',rect)
+            visible_frame(side+'-mark',rect,lambda frame: mark_ready(frame,rect,side))
             print(f'{out}/{side}-mark.jpeg：按全屏原图输入 JSON，field/previous/next/close 各填 [左,上,右,下]。',flush=True)
-            boxes = json.loads(input()); write(out/(side+'-boxes.json'),boxes); controls(boxes,rect,side)
+            boxes = json.loads(input()); write(out/(side+'-boxes.json'),boxes)
+            actual_layout = observed_layout(boxes,rect)
+            write(out/(side+'-layout.json'),dict(expected=side,observed=actual_layout))
             click(side+'-field',rect,boxes['field']); query(side+'-query',rect)
             for stage in ('typed','next','previous','close'):
                 if stage!='typed':
@@ -220,10 +266,16 @@ def replay(out):
         rect = rect_for(side+'-arrive')
         arrive = frame(side+'-arrive',rect)
         vp = view(arrive,rect,density,side)
-        boxes = read(out/(side+'-boxes.json')); controls(boxes,rect,side)
+        boxes = read(out/(side+'-boxes.json')); actual_layout = observed_layout(boxes,rect)
         mark = frame(side+'-mark',rect)
         if side=='narrow':
             match(arrive,rect,r'\bWAIT56\b')
+            if 'dismiss-restore' in indices:
+                dismiss = restore_prompt(arrive,rect)
+                check(dismiss is not None,'缺少与关闭操作对应的恢复提示')
+                click('dismiss-restore',rect,center(dismiss))
+                arrive = frame('probe-ready',rect)
+                check(restore_prompt(arrive,rect) is None,'恢复提示未关闭')
             hits = [r for r in regions(arrive,rect) if r['text'].strip().lower()=='probe here']
             check(len(hits)==1,'网页输入框命中歧义'); click('probe',rect,center(hits[0]['bounds']))
             receipt = frame('probe-hit',rect)
@@ -247,7 +299,8 @@ def replay(out):
         closed = frame(side+'-close',rect)
         check(not re.search(r'\b[123]\s*of\s*3\b|\bFind in page\b',' '.join(r['text'] for r in regions(closed,rect)),re.I),'点击关闭后查找栏仍在')
         view(closed,rect,density,side)
-        result[side] = dict(contentVp=vp,windowRect=rect,controls=boxes,matches=counts)
+        result[side] = dict(contentVp=vp,windowRect=rect,controls=boxes,matches=counts,observedLayout=actual_layout)
+    check(all(result[side]['observedLayout']==side for side in ('narrow','wide')),f'实际布局与断点不符，已回放点击与命中：{result}')
     return result
 
 
