@@ -36,6 +36,8 @@ for d in normal/jit5 gpu/jit4; do python3 scripts/libjs-jit-0052/accept.py repla
 
 ## 返回后如何取样
 
+后续在相同签名双包、同一二合一模拟器上分别验证了三种操作。每次最小化窗口和切换到另一标签，原文档均从 visible 变为 hidden，旧 sentinel 在清理前自动释放。唤回窗口或切回标签时，同一文档回到 visible，页面重新申请并取得新的 sentinel。Home 仅转移焦点的原轮始终报告 visible，缺返回后重新申请的回执。四轮补测在申请、离开、返回时都没有观测到归属该窗口的系统 SCREEN 锁，系统亮屏效果仍待真机验收。[逐轮事件与电源转储](emulator-functional-51.md)
+
 两包各自的 `wake2/` 留有网页回执、窗口和电源锁表。按 readyKey 汇总生命周期事件，每轮各有一个 document-start 和一个 pageshow，均为 visible。Home 后能确认系统切换焦点，但这些事件不足以证明网页收到了隐藏和恢复通知。原生手柄计数探针还遇到动态库加载错误，不能据此判定手柄数为零。
 
 两包的 `memory2/` 中，系统恢复原 PID 和窗口后，再由测试者点击页面中央。页面据此重新读出本页生成的文档 ID 与滚动位置，并切换测试色块。真实点击只驱动补充取样，没有伪造 visibilitychange。两份 `summary.json` 都保留完整专项的 `samePageRepaint=false` 与退出码 1。逐项复核可对照 `ready.jpeg`、`returned.jpeg`、两个阶段的随机 ID 页面回执、三级 PSS 和 cache trim 日志。窗口几何与标题按钮原件沿用各版 `window/`。
