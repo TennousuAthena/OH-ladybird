@@ -13,12 +13,44 @@
 
 | 用户目标 | 有证据的结果 | 交付前还缺什么 |
 | --- | --- | --- |
-| 对齐上游 | 主题补丁、上游删除文件的去向和逐库版本已归档。主机从冻结源码构建过签名双包。HAD-W32 的 `25344c0a` 和 `f3411f74` 各 10/10 次到达欢迎页，两份用户设置逐字节一致。 | 最终两版的 Qt 插件都与本次构建的 SDK strip 输出逐字节一致。待按最终哈希完成真机回归。交付时记录当时与 master 的差距。[迁移表](upstream-2026-11-25.md) · [依赖版本](upstream-dependencies-d8ecca134.md) · [双包真机记录](device-batch-regression.md) |
-| 鸿蒙接口和硬件 | 上述两包均通过 HTTPS 正负例、PDF、中文组合输入与失焦重入、单指和双指触控。媒体路径已接入 OHCodec 和 OHAudio。无 ACL 普通候选 `9c1009cd` 已验证手动确认框；0056 普通包 3544f092 已验证缺少正确 ACL 时网页继续执行。 | 最终包上采硬软解帧数、丢帧、CPU、静音回调、代理/直连唯一请求、文件选择与权限拒绝、网页亮屏、内存告警。JIT 授权正例需要具备自带引擎权限的签名。剪贴板人工项须保留用户原始内容。[能力矩阵](ohos-capability-matrix.md) · [JIT 实测](javascript-jit-settings.md) |
+| 对齐上游 | 主题补丁、上游删除文件的去向和逐库版本已归档。最终双包均从冻结源码构建，Qt 插件各自与 SDK strip 输出逐字节一致。最终普通版与 GPU 版在 HAD-W32 均 10/10 次到达欢迎页。 | 交付时记录与 master 的差距。[迁移表](upstream-2026-11-25.md) · [依赖版本](upstream-dependencies-d8ecca134.md) |
+| 鸿蒙接口和硬件 | 最终双包通过 PDF、触控、图像像素和标签导航。普通包通过中文输入，GPU 包通过 NativeImage 与 GPU 失效恢复。两包均观察到内存告警派发和缓存清理。 | 两例 HTTPS 缺请求级归因；其余未通过和待手工项按下方原件逐项列出。JIT 授权正例仍需要具备受限权限的签名。[能力矩阵](ohos-capability-matrix.md) · [JIT 实测](javascript-jit-settings.md) |
 | 性能与系统浏览器对照 | 0047 在同机五对滚动中的中位数为 43.87 FPS，帧间隔 P95 为 49.336 ms，系统浏览器分别为 113.20 FPS、8.665 ms。三份本地镜像已有逐轮 Navigation Timing。 | 固定亮度后完成候选 A/B。旧 MotionMark 第三对亮度漂移，JetStream 首轮网页进程退出，两项均无可用于正式对照的完整成绩。最终表仍缺同条件下的优化前后、最终包与系统浏览器两组对照。用户取消 Mac JIT 性能对比，收益留待用户获授权、手动启用后在鸿蒙设备评估。[逐项实测](ohos-performance-comparison.md) · [滚动帧归因](scroll-frame-identity.md) |
-| 响应式、平板与手机 | 主机 Qt 有多尺寸矩阵，HAD-W32 自由窗口验证六种几何。平板模拟器进入欢迎页，横竖屏切换保留进程。手机模拟器能安装并显示能力提示，当前手机镜像缺少网页服务所需的原生子进程能力。 | 最终包上复测窗口、标题栏、系统外观、避让区和旋转。手机网页浏览依赖替代进程架构，本轮已交付方案。[窗口设计](ohos-responsive-window.md) · [手机与平板实测及进程方案](mobile-adaptation-0045.md) · [2in1 模拟器外观](had-appearance-titlebar.md) |
+| 响应式、平板与手机 | 主机 Qt 有多尺寸矩阵，HAD-W32 自由窗口验证六种几何。平板模拟器进入欢迎页，横竖屏切换保留进程。手机模拟器能安装并显示能力提示，当前手机镜像缺少网页服务所需的原生子进程能力。 | 最终双包在 HAD-W32 已通过标题栏与六种自由窗口尺寸；本机系统外观待专项。手机网页浏览依赖替代进程架构，本轮已交付方案。[窗口设计](ohos-responsive-window.md) · [手机与平板实测及进程方案](mobile-adaptation-0045.md) · [2in1 模拟器外观](had-appearance-titlebar.md) |
 
 真机测试使用无线 HDC。接电、熄屏策略、媒体音量、亮度与前台在各轮记录中单独核对。最终交还需在所有设备测试退出后回读；之前的恢复回执只覆盖其所属轮次。[设备记录](device-acceptance-d8ecca134.md) · [恢复清单](closeout12-recovery.md)
+
+### 最终双包 HAD-W32 功能回归（2026-11-25）
+
+Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。以下路径均相对于该目录的 `normal/` 或 `gpu/`。主机复算了两份 `entry-default-signed.hap` 的完整 SHA-256，与本文开头的最终包、`install/package.sha256` 及汇总所列哈希相符。两次覆盖安装均成功。启动回执的 `installedHapVerified` 均为 false；设备侧受保护 HAP 的字节摘要未独立读出。
+
+| 功能回归汇总 | 通过 | 失败 | 待手工 | 待专项 |
+| --- | ---: | ---: | ---: | ---: |
+| 普通包 | 9 | 6 | 5 | 1 |
+| GPU 包 | 10 | 7 | 5 | 1 |
+
+合计 44 个包级项目。按主回归 `summary.json` 的判定计数；下表保留失败项目中已经观察到的结果。
+
+| 项目与原件 | 普通包 | GPU 包 |
+| --- | --- | --- |
+| 覆盖安装与冷启动（`install/`、`startup/summary.json`） | 安装通过，**10/10** 次新进程到达 Welcome，窗口标题及原生辅助进程就绪，两份设置前后逐字节一致。 | 安装通过，**10/10** 次满足相同条件，两份设置前后逐字节一致。两版的首次可交互耗时字段均为空。 |
+| 标题栏与布局（`titlebar/`、`geometry/`） | 标题栏最大化、还原、最小化和重新激活通过；六种窗口尺寸通过，覆盖 360×780 至 1500×950 及横向 780×360。 | 同样通过标题栏状态切换与六种尺寸；六次布局回读均为 PID 30687，普通版为 14560。 |
+| 上游网页与 PDF（`pages/summary.json`、`pages/pdf-viewer-check/`） | JS、WASM 陷阱、Canvas 像素通过。普通配置关闭 WebGL，两种 WebGL 上下文均未创建。PDF 渲染、放大通过，文字宽 469→522。 | JS、WASM、Canvas 及 WebGL 1/2 上下文均通过。PDF 渲染、放大通过，文字宽 522→576。 |
+| 字体与图像（`pixels.log`） | 中文字体、缺字回退及 JPEG、PNG、WebP、AVIF 像素均通过；确认 WebGL 关闭。 | 同四种图像及字体检查通过；GPU 实例化绘制和纹理采样通过。 |
+| GPU 专项（`native-image/acceptance.json`、`gpu-loss/acceptance.json`） | 普通版不适用。 | NativeImage 共享 22 项检查全部通过。注入 GPU loss 后，页面记录两组丢失/恢复计数各为 1，帧数继续增长，输入可用，未报网页错误。 |
+| 触摸与标签（`touch/summary.json`、`tabs/summary.json`） | 点击、拖动、快滑惯性、慢拖无惯性、长按、中断、双指平移和缩放、Qt 回退通过；地址导航、切换首标签再切回、新标签快捷键通过。 | 同一组触摸和标签检查全部通过。 |
+| 中文输入（`ime.log`） | 通过，网页回传输入框值「我我」「你好」及组合提交事件。 | 失败，采集器报「尚未找到测试页」，未进入组合输入判定。 |
+| HTTPS（`https/summary.json` 及六个站点子目录） | example、kiwi 两个可信页加载；四个坏证书页面均未加载。自签、主机名错误、不受信根明确显示证书验证拒绝；过期证书显示 `SSL handshake failed`。 | 两个可信页加载，四个坏证书页面均未加载。自签、过期、主机名错误明确显示证书验证拒绝；不受信根显示 `SSL handshake failed`。 |
+| JIT（`jit.log`、`jit/signing.json`、`jit/menu-report.json`） | WebContent PID 13957 报告未请求、实际关闭（disabled）。设置页 OCR 未唯一识别「JavaScript即时编译」，止于确认前。 | PID 29911 同样报告 disabled。当前 Ladybird PID 的窗口未取得焦点，未完成确认及重启验证。两包签名均未声明或获得受限权限。 |
+| 下载、文件选择与权限（`files.json`） | 无法在 Download 下创建本轮目录 LB-0a282fee，actions 为空。 | 同一步止于 LB-0aab06fd。两包均已读到未声明相机、麦克风及两种定位权限；网页拒绝、实际下载及选择文件交互未验证。 |
+| 媒体窗口与网页亮屏锁（`window/summary.json`、`web-wake-lock/summary.json`） | 两项均止于页面 ready 回执缺失，未到播放、切后台与返回，也未取得网页锁申请/释放记录。 | 同一步失败。两包另有本地手柄计数程序执行被拒的记录，无法从中取得实体手柄数。 |
+| 定向内存压力（`memory/summary.json`） | 页面 ready 与像素匹配；系统接受向 PID 21519 注入 level 0，本轮日志记录已派发 cache trim。取得通知前后 PSS，缺少返回页面回执，整项失败。 | 同样取得 ready、像素及通知前后 PSS；系统接受向 PID 38947 注入 level 0，日志记录已派发 cache trim。返回页面回执缺失，恢复验证未通过。 |
+
+**HTTPS 归因。** 按 James 对两份归档的复核，普通版 expired 与 GPU 版 untrusted-root 均只有通用握手失败文字，缺少对应 RequestServer 请求级错误码。这两例可以确认页面未加载，无法判定具体证书校验错误。两包的 HTTPS 专项因此均计失败；其余六个负例已有明确的证书拒绝结果。
+
+**手工与专项。** 两包各留五项手工验收：专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板，以及带解码与音频回调证据的媒体矩阵。媒体原值已有实测：本轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，原扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。以上状态限定于本次真机功能批次。
+
+后续持机复核的 `build/acceptance-24-holder/resume27/progress.json` 仍记录相同功能计数。定向启动 GPU 版后，系统面板 648 继续持有焦点，Ladybird 窗口 645 未获焦；六个系统浏览器窗口无法逐窗确认测试 URL，持机者保留了这些窗口，媒体有效对数为 0。
 
 ### 启动图标与重新打包
 
