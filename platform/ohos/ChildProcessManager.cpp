@@ -183,6 +183,8 @@ void ChildProcessManager::on_exit(int32_t pid, int32_t signal)
             self.m_early_exits.emplace(pid, ExitInfo { pid, signal });
     }
     self.m_changed.notify_all();
+    if (signal != 0)
+        fprintf(stderr, "OHLadybird.NativeExit parentPid=%d pid=%d signal=%d\n", static_cast<int>(getpid()), pid, signal);
 }
 
 int ChildProcessManager::terminate(int32_t pid)
