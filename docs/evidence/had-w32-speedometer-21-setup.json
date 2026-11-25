@@ -1,0 +1,24 @@
+{
+  "device": "HAD-W32",
+  "benchmark": "Speedometer3.1",
+  "packages": {
+    "install": "5a70c74b93f66ec0ac4c8daa2943b9729f57c61983600ac35530abe7a9a2bdd6",
+    "return-package": "9c1009cd0081855726c241d2346f759c030a54dfb725a35edb6b08e9503af73a"
+  },
+  "status": "aborted-before-measurement",
+  "observedRefresh": [
+    76847862,
+    76848863
+  ],
+  "observedAfterVerifiedMuteKey": 22,
+  "causality": "unattributed",
+  "score": null,
+  "volumeRestored": true,
+  "fullVolumeTableEqual": true,
+  "autoBrightness": "ON",
+  "returnedSceneBoardWindow": 7,
+  "settingsByteEqual": true,
+  "directory": "build/had-fixed16.qkvvEaA5",
+  "setupEvents": "21-speed-after-events.jsonl",
+  "muteEvents": "21-speed-after/speed-strict/input-events.jsonl"
+}
