@@ -17,6 +17,8 @@ sys.path.insert(0,str(SCRIPTS))
 from ladybird_focus import focused_window
 
 TARGET = '127.0.0.1:15285'
+QUERY = '74063'
+TARGET_WIDTHS = {'narrow': 592, 'wide': 608}
 HDC = '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc'
 OCR = SCRIPTS.parent / 'build/read-device-screenshot'
 
@@ -79,9 +81,12 @@ def content_vp(data,rect,density):
     return int(width)*float(ratio)/density
 
 
-def view(data,rect,density,side):
+def view(data,rect,density,side,legacy=False):
     vp = content_vp(data,rect,density)
-    check((596<=vp<600) if side=='narrow' else (600<=vp<=604),f'{side} 页面实宽 {vp:g} vp')
+    reached = abs(vp-TARGET_WIDTHS[side]) <= 2
+    if legacy:
+        reached = 596<=vp<600 if side=='narrow' else 600<=vp<=604
+    check(reached,f'{side} 页面实宽 {vp:g} vp')
     return vp
 
 
@@ -144,7 +149,7 @@ def live(out):
     display = shell('hidumper','-s','DisplayManagerService','-a','-a')
     (out/'display.txt').write_text(display)
     density = density_from(display)
-    write(out/'identity.json',dict(pid=pid,window=wid,target=TARGET))
+    write(out/'identity.json',dict(pid=pid,window=wid,target=TARGET,query=QUERY))
     log = []
     def act(label,rect,*args):
         check(current(label+'-before')==rect,'输入前窗口几何变化')
@@ -187,17 +192,17 @@ def live(out):
         act(label,rect,'uitest','uiInput','click',*center(bounds))
     def query(label,rect):
         key(label+'-select',rect,2072,2017)
-        for letter in 'birch':
-            code = 2017+ord(letter)-ord('a')
-            act(label+'-'+letter,rect,'uinput','-K','-d',code,'-u',code)
+        for digit in QUERY:
+            code = 2000 + int(digit)
+            act(label+'-'+digit,rect,'uinput','-K','-d',code,'-u',code)
         time.sleep(.8)
     try:
-        for side,width in [('narrow',599),('wide',601)]:
+        for side,width in TARGET_WIDTHS.items():
             target = round(width*density)
             for attempt in range(3):
                 rect = resize(f'{side}-resize-{attempt}',target,original[3])
                 actual = visible_frame(f'{side}-trial-{attempt}',rect,lambda frame: content_vp(frame,rect,density))
-                reached = 596<=actual<600 if side=='narrow' else 600<=actual<=604
+                reached = abs(actual-width) <= 2
                 if reached:
                     break
                 target = rect[2]+round((width-actual)*density)
@@ -240,6 +245,8 @@ def live(out):
 
 def replay(out):
     identity = read(out/'identity.json')
+    query = identity.get('query', 'birch')
+    check(query in (QUERY, 'birch'), '未知查找夹具')
     check(identity['target']==TARGET,'目标身份不符')
     density = density_from((out/'display.txt').read_text())
     def rect_for(label):
@@ -265,7 +272,7 @@ def replay(out):
     for side in ('narrow','wide'):
         rect = rect_for(side+'-arrive')
         arrive = frame(side+'-arrive',rect)
-        vp = view(arrive,rect,density,side)
+        vp = view(arrive,rect,density,side,legacy=query=='birch')
         boxes = read(out/(side+'-boxes.json')); actual_layout = observed_layout(boxes,rect)
         mark = frame(side+'-mark',rect)
         if side=='narrow':
@@ -285,20 +292,20 @@ def replay(out):
             carry = count(frame('carry',rect),rect)
         else:
             check(count(arrive,rect)==carry,'跨断点命中未保留')
-            crossing = actions[indices['carry-h']+1:indices['wide-field']]
+            crossing = actions[indices['carry-'+query[-1]]+1:indices['wide-field']]
             check(crossing and all(a['label'].startswith('wide-resize-') and a['args'][:3]==['uinput','-M','-g'] for a in crossing),'跨断点输入不符')
         left,top,right,bottom = boxes['field']; edit = (left,top,right-left,bottom-top)
-        match(mark,edit,r'\b(?:Find in page|Birch)\b')
+        match(mark,edit,rf'\b(?:Find in page|{query})\b')
         for action in ('field','next','previous','close'):
             click(side+'-'+action,rect,center(boxes[action]))
         order = [indices[side+'-'+a] for a in ('field','next','previous','close')]
         check(order==sorted(order),'查找控件点击顺序不符')
-        typed = frame(side+'-typed',rect); match(typed,edit,r'\bbirch\b')
+        typed = frame(side+'-typed',rect); match(typed,edit,rf'\b{query}\b')
         counts = [count(typed,rect)]+[count(frame(side+'-'+s,rect),rect) for s in ('next','previous')]
         check(counts[1]==counts[0]%3+1 and counts[2]==counts[0],'前后命中状态错误')
         closed = frame(side+'-close',rect)
         check(not re.search(r'\b[123]\s*of\s*3\b|\bFind in page\b',' '.join(r['text'] for r in regions(closed,rect)),re.I),'点击关闭后查找栏仍在')
-        view(closed,rect,density,side)
+        view(closed,rect,density,side,legacy=query=='birch')
         result[side] = dict(contentVp=vp,windowRect=rect,controls=boxes,matches=counts,observedLayout=actual_layout)
     check(all(result[side]['observedLayout']==side for side in ('narrow','wide')),f'实际布局与断点不符，已回放点击与命中：{result}')
     return result

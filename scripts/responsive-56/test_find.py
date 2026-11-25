@@ -35,10 +35,11 @@ class Replay(unittest.TestCase):
                 for x,y,text in lines:
                     draw.text((x,y),text,fill='black',font=font)
                 image.save(root/(label+'.jpeg'),quality=95)
-            find.write(root/'identity.json',dict(target=find.TARGET,pid='123',window=42))
+            self.assertEqual(Path(find.__file__).with_name('page.html').read_text().count(find.QUERY),3)
+            find.write(root/'identity.json',dict(target=find.TARGET,pid='123',window=42,query=find.QUERY))
             (root/'display.txt').write_text('DensityInCurResolution: 1.0')
             window('initial',700); window('restore-to',700)
-            for side,width in [('narrow',599),('wide',601)]:
+            for side,width in [('narrow',592),('wide',608)]:
                 geometry = [(20,330,f'VIEW56 {width} x 1.0000')]
                 y = 85 if side=='narrow' else 10
                 boxes = dict(field=[10,10,220,60],previous=[350,y,400,y+42],next=[410,y,460,y+42],close=[510,y,560,y+42])
@@ -48,18 +49,18 @@ class Replay(unittest.TestCase):
                     probe = next(r for r in data['regions'] if r['text'].lower()=='probe here');action('probe',width,'uitest','uiInput','click',*find.center(probe['bounds']))
                     shot('probe-hit',width,[(20,250,'Hit 24,26 Box 10,10,100,50')]); shot('carry',width,[(20,40,'1 of 3')])
                 else:
-                    action('wide-resize-0',599,'uinput','-M','-g',597,698,599,698,700)
+                    action('wide-resize-0',592,'uinput','-M','-g',590,698,606,698,700)
                     shot('wide-arrive',width,geometry+[(20,70,'1 of 3')])
-                shot(side+'-mark',width,[(20,15,'Find in page' if side=='narrow' else 'Birch')])
+                shot(side+'-mark',width,[(20,15,'Find in page' if side=='narrow' else find.QUERY)])
                 for stage in ('field','next','previous','close'):
                     action(side+'-'+stage,width,'uitest','uiInput','click',*find.center(boxes[stage]))
                 for stage,num in [('typed',1),('next',2),('previous',1)]:
-                    shot(side+'-'+stage,width,[(20,15,'Birch'),(240,15,f'{num} of 3')])
+                    shot(side+'-'+stage,width,[(20,15,find.QUERY),(240,15,f'{num} of 3')])
                 shot(side+'-close',width,geometry)
-                if side=='narrow': action('carry-h',width,'uinput','-K','-d',2024,'-u',2024)
+                if side=='narrow': action('carry-3',width,'uinput','-K','-d',2003,'-u',2003)
             find.write(root/'actions.json',actions)
             result = find.replay(root)
-            self.assertEqual(result['narrow']['matches'],[1,2,1]);self.assertEqual(result['wide']['contentVp'],601)
+            self.assertEqual(result['narrow']['matches'],[1,2,1]);self.assertEqual(result['wide']['contentVp'],608)
             actions[0]['args'][-1]+=40;find.write(root/'actions.json',actions)
             with self.assertRaisesRegex(ValueError,'点击记录'):
                 find.replay(root)
@@ -68,7 +69,8 @@ class Replay(unittest.TestCase):
         rect = (0,0,800,800)
         data = dict(regions=[dict(bounds=[0,0,250,40],text='VIEW56 600 x 2.0000')])
         with self.assertRaises(ValueError): find.view(data,rect,2,'narrow')
-        self.assertEqual(find.view(data,rect,2,'wide'),600)
+        with self.assertRaises(ValueError): find.view(data,rect,2,'wide')
+        self.assertEqual(find.view(data,rect,2,'wide',legacy=True),600)
         boxes = dict(field=[10,10,400,60],previous=[300,10,350,60],next=[360,10,410,60],close=[500,10,550,60])
         for side in ('narrow','wide'):
             with self.assertRaises(ValueError): find.controls(boxes,rect,side)
