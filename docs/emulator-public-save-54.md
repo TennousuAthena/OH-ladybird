@@ -147,3 +147,16 @@ B 的系统弹窗显示 “ladybird-3d67dbc8f915” already exists. / Replace it
 **清理范围。** 两包每阶段完成时，公共 Download 的同 token 条目都只有表中一个 24 字节文件，未见同 token 的另名、.download 或空文件。duplicate-restored.json 另记录两份 C 目标按表中 SHA 核对后移除。公共快照仅登记含 token 的名字，不能据此排除目录内全部无关或无 token 的条目。普通 retry61 三阶段各有 before-private.json 和 after-private.json，应用 temp 与 files 的六次采样均 RC=0、匹配集为空（筛选 token 或 Ladybird-Recovery-），覆盖成功路径的备份与同 token 暂存清理。GPU 本次 duplicate 缺同阶段的私有目录采样，app files/Ladybird-Recovery-* 与私有暂存清理**待补**。独立 save 用例的不同 token 仅作该用例证据。
 
 **错误界面。** 六次成功保存没有触发中文下载错误面板。最终两包缺少失败正文截图，中文原因、恢复失败时的备份位置仅有源码及主机离线故障用例支持。
+
+### #63 离线证据包
+
+[最终双包公共保存原件](evidence/emulator-public-save-63.tar.gz) 共 1,355,282 字节，含 109 份原件、逐文件校验清单及复算脚本。归档保留普通 retry61 和 GPU 各自的安装身份、三阶段期望及读回字节、HTTP 响应记录、picker 回调，以及 B 确认、C 选取与确认的原图、窗口和控件树。另含公共测试文件移除回执及普通包六次私有目录采样。GPU 同阶段私有目录补采仍待归档。
+
+在仓库根目录执行以下命令。归档 SHA-256、解包文件逐项校验均通过后，脚本会输出六行包型、载荷编号、实际 URI、inode、字节数及公共文件 SHA-256，并复核点击坐标、公共文件移除回执和普通包私有目录记录。全部断言通过时退出码为 0。
+
+```sh
+archive=docs/evidence/emulator-public-save-63.tar.gz
+printf '%s  %s\n' bdf95793cde60c3f714e80439c6a9cc7ddbeef9675867350ba35662fc13dc954 "$archive" | shasum -a 256 -c - &&
+d=$(mktemp -d) && tar -xzf "$archive" -C "$d" &&
+(cd "$d" && shasum -a 256 -c SHA256SUMS >/dev/null && python3 verify.py)
+```
