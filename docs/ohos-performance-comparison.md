@@ -156,6 +156,15 @@ HAD-W32 最终普通包五轮均取得首个应用缓冲区的呈现栅栏，**�
 
 原件位于 `build/acceptance-24-holder/resume35/cold-normal/`。逐轮核对 `capture/` 中的退出稳定回执，以 `launch.txt` 中 aa start 前的设备时间和 `startup.trace` 的 realtime 同步点定位启动时刻，再按 `tree.txt` 中新主 PID 的表面匹配首次 AcquireBuffer 与对应 PresentFence 等待结束。五次复算均与 `capture/summary.json` 一致。外层 `guard/events.jsonl` 中五个目标 PID 的输入均已结算，末条为 finished、returncode 0，批次 `exit.json` 状态为 0。此指标衡量应用表面首次呈现，网页内容绘制与首次可交互时间另计。
 
+## #39 最终普通包对系统浏览器：暖 Speedometer 与程序化滚动
+
+首轮固定亮度空闲检查未通过。两次采样相隔约 302 秒，设备均接电、保持唤醒、亮度读数均为 61，但 Last Refresh 从 103898831 变为 104069754，第二次回执的 ready 和 scrollReady 均为 false。活动来源未确认。
+
+| 项目 | 本次准入中断时的有效配对 | 原件与计分状态 |
+| --- | ---: | --- |
+| 暖 Speedometer 3.1 | 0/5 | `build/speedometer-audited-39.1h1kp5m7/admission-interruption.json` 记录 benchmarkStarted=false，两侧均无本次跑分。 |
+| 程序化滚动呈现 FPS、帧间隔 P95 | 0/5 | `build/acceptance-24-holder/programmatic37/priority39.json` 记录调度器已停、scoringStarted=false。同期 `queue39.json` 仅登记入口与项目目录，`fixed-idle/1795620596087/result.json` 记录准入失败。本次无完整测量臂。 |
+
 ## #36 视频与 OHAudio
 
 第 33 批交还和第 35 批进入时，系统均列出三个本地可用输出。最高优先级为 SPEAKER（id 1），进入时命名 MUSIC 为 11、mute 为 0。同一副 FreeClip 2 以 A2DP（id 8）和 SCO（id 6）两条路由出现，服务记录的 MUSIC 各为 5。路由可用性和音量表均无法证明每个设备已独立静音。单输出预检返回 `ready=false`，音量键计数为 0。
