@@ -27,7 +27,7 @@ def main():
     parser.add_argument('--routes-arg', default='-d')
     parser.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
     parser.add_argument('--codec-service')
-    parser.add_argument('--volume-method', choices=('toggle','levels'), default='toggle')
+    parser.add_argument('--volume-method', choices=('toggle',), default='toggle')
     parser.add_argument('--plan', action='store_true', help='只校验样本并写入矩阵')
     parser.add_argument('--rounds', type=int, choices=range(1, 11), default=1, help='完整媒体矩阵的轮数，偶数轮反转执行顺序')
     args = parser.parse_args()

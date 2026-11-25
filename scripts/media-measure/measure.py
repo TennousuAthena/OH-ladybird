@@ -185,7 +185,12 @@ def run(args):
 
     if shell('param', 'get', 'const.product.model') != 'HAD-W32':
         raise ValueError('设备型号不匹配')
-    session = VolumeSession(directory, args.device, state, lambda key: shell('uitest', 'uiInput', 'keyEvent', key))
+    def toggle_mute(key):
+        if key != '22':
+            raise RuntimeError('音量状态无法用静音键还原，请核查恢复记录')
+        shell('uitest', 'uiInput', 'keyEvent', key)
+
+    session = VolumeSession(directory, args.device, state, toggle_mute)
     if args.action == 'restore':
         original = json.loads(session.path.read_text())['original']
         if ('numericLevels' in original) != service_volume:
@@ -197,19 +202,19 @@ def run(args):
         if parent['device'] != args.device or parent['status'] != 'silent' or state('parent-check') != parent['silentState']:
             raise RuntimeError('主会话静音状态或路由已改变')
     if args.action == 'check':
-        if args.volume_parent and service_volume and parent['silentState']['level'] != 0:
-            raise RuntimeError('命名 MUSIC 尚未归零')
         if not args.volume_parent:
             raise ValueError('静音核验需要原会话日志')
+        if parent['silentState']['level'] and not parent['silentState']['muted']:
+            raise RuntimeError('MUSIC 尚未静音')
         return 0
-    baseline = session.begin('levels' if service_volume else args.volume_method)
+    baseline = session.begin('toggle')
     if args.action == 'mute':
         return 0
     missing = []
 
     def silent(label):
         value = state(label)
-        if (value['route'], value['deviceId']) != (baseline['route'], baseline['deviceId']) or (value['level'] and (service_volume or not value['muted'])):
+        if (value['route'], value['deviceId']) != (baseline['route'], baseline['deviceId']) or (value['level'] and not value['muted']):
             raise ValueError('未证实同路由媒体静音')
 
     def receipt(key, url, wait):
@@ -471,7 +476,7 @@ if __name__ == '__main__':
     parser.add_argument('--hardware', choices=('on','off'))
     parser.add_argument('--codec', choices=('h264','hevc','av1'))
     parser.add_argument('--codec-service', help='明确指定系统浏览器的活动解码实例服务名或编号')
-    parser.add_argument('--volume-method', choices=('toggle','levels'), default='toggle')
+    parser.add_argument('--volume-method', choices=('toggle',), default='toggle')
     parser.add_argument('--volume-parent', type=Path)
     parser.add_argument('--page')
     parser.add_argument('--source')

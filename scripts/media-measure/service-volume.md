@@ -1,6 +1,6 @@
 # HAD-W32 音频服务静音模式
 
-两个入口都接受 `--volume-backend service`，自动使用逐级减音量。默认 `--volume-backend sdk` 保留原读取器和旧恢复日志的行为。服务模式只通过系统自带的 hidumper 读状态，改变音量仍使用已记录的媒体键。主代理持有设备独占权后从仓库根目录串行调用，每个输出目录须为新路径。
+两个入口都接受 `--volume-backend service`，使用 hidumper 回读当前输出路由及 MUSIC 的静音位。默认 SDK 后端使用设备上的读取器。两种后端都只用键码 22 切换静音。原已静音或音量为零时保持原值。持有设备的执行者从仓库根目录串行调用，每个输出目录须为新路径。
 
 ~~~sh
 kit=scripts/media-measure
@@ -8,7 +8,7 @@ python3 "$kit/suite.py" --volume-backend service --device "$DEVICE" --samples "$
 python3 "$kit/quiet-browserbench.py" run --volume-backend service --device "$DEVICE" --output "$RUN/bench"
 ~~~
 
-开始播放或跑分前，当前本地输出的 MUSIC、Stream Volumes 的 MUSIC、数值流 1 的 level 须同时为零。数值流 1 的 mute 单独读取，允许设备在零级报告 0 或 1。每次发键前持久化状态，发键后重新读取。恢复核对所有命名流、数值流 level/mute、各设备流音量（含重复 UNKNOWN）、输出身份和铃声模式。路由变化、服务格式不完整或其他流未复原时返回失败，保留日志。当前解析器按本轮 HAD-W32 表结构检查，固件改变字段或缩减流表时需要重新验证。
+开始播放或跑分前，当前输出的 MUSIC、命名流及数值流 1 的音量必须一致。音量大于零时，还须读到数值流 1 的静音位为 1。每次切换前保存状态，切换后回读。恢复核对所有命名流、数值流 level/mute、各设备流音量、输出身份和铃声模式。路由变化、服务字段缺失或其他流未复原时返回失败并保留日志。
 
 普通退出或中断会尝试恢复。重试使用原输出目录，媒体矩阵若有未恢复的内层会话，先执行 current.json 中的 restore，再执行 recovery.json 中的 restore。浏览器基准的恢复入口从日志读取后端。
 

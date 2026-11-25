@@ -91,7 +91,7 @@ def exercise(entry, initially_muted, directory, matrix=False):
                     level += 1 if key == 16 else -1
                     muted = level == 0
             elif command[0] == 'rport':
-                assert level == 0 and keys == [17]*11
+                assert level == 11 and muted and keys == ([] if initially_muted else [22])
                 if not matrix:
                     raise StopAfterMute
             elif command[:2] == ['fport', 'rm']:
@@ -121,9 +121,9 @@ def exercise(entry, initially_muted, directory, matrix=False):
             (browser, hardware, codec) for codec in ('h264', 'hevc', 'av1')
             for browser, hardware in [('ladybird','off'), ('ladybird','on'), ('system',None)]]
     log = json.loads((directory/'volume/volume-session.json').read_text())
-    assert log['status'] == 'restored' and log['silentState']['level'] == 0
+    assert log['status'] == 'restored' and log['silentState']['muted']
     assert log['original'] == json.loads((directory/'volume/restored.json').read_text())
-    assert keys == [17]*11 + [16]*11 + ([22] if initially_muted else [])
+    assert keys == ([] if initially_muted else [22, 22])
 
 
 def verify_recovery_failures(directory):
@@ -165,4 +165,4 @@ with TemporaryDirectory() as workspace:
     for entry in ('suite.py', 'quiet-browserbench.py'):
         for muted in (False, True):
             exercise(entry, muted, Path(workspace) / (entry + str(muted)))
-print('服务回放通过。两入口均降至零后放行，中断后还原全部流及原静音位。')
+print('服务回放通过。两入口均回读 MUSIC 静音，结束后还原全部流及原静音位。')

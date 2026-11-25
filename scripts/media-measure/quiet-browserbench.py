@@ -240,7 +240,7 @@ def main(argv=None):
     run.add_argument('--suite', choices=TREES)
     run.add_argument('--pairs', type=int, choices=range(1,11), default=5)
     run.add_argument('--browser', choices=('ladybird', 'system'), help='每轮只测指定浏览器，结果作为独立样本')
-    run.add_argument('--volume-method', choices=('levels','toggle'), default='toggle')
+    run.add_argument('--volume-method', choices=('toggle',), default='toggle')
     run.add_argument('--volume-backend', choices=('sdk', 'service'), default='sdk')
     run.add_argument('--policy-arg', default='-v')
     run.add_argument('--routes-arg', default='-d')
