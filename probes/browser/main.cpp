@@ -97,16 +97,15 @@ static void observe_browser_window()
                 {"width", window->width()}, {"height", window->height()},
                 {"lineEdits", window->findChildren<QLineEdit*>().size()} };
             int content_views = 0;
-            for (auto* child : window->findChildren<QWidget*>())
-                if (QByteArray(child->metaObject()->className()).contains("WebContentView")) ++content_views;
-            item["webContentViews"] = content_views;
             QVariantMap touch_totals;
             for (auto* child : window->findChildren<QWidget*>()) {
                 if (!QByteArray(child->metaObject()->className()).contains("WebContentView")) continue;
+                ++content_views;
                 auto stats = child->property("ohosTouchStats").toMap();
                 for (auto it = stats.cbegin(); it != stats.cend(); ++it)
                     touch_totals[it.key()] = touch_totals.value(it.key()).toULongLong() + it.value().toULongLong();
             }
+            item["webContentViews"] = content_views;
             if (!touch_totals.isEmpty()) {
                 QJsonObject touch;
                 for (auto it = touch_totals.cbegin(); it != touch_totals.cend(); ++it)
