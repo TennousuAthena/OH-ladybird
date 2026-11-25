@@ -1,4 +1,5 @@
 """Run a named hot loop outside scoring and verify native compiler output in the same Qt bundle."""
+import argparse
 import functools
 from http.server import ThreadingHTTPServer
 import json
@@ -8,7 +9,6 @@ import re
 import runpy
 import signal
 import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -16,7 +16,12 @@ import uuid
 
 scripts = Path(__file__).resolve().parent
 root = scripts.parent
-folder = Path(sys.argv[1]).resolve() / 'hot-loop'
+parser = argparse.ArgumentParser()
+parser.add_argument('directory', type=Path)
+parser.add_argument('--binary', type=Path, default=root / 'build/speedometer-supervision11/Ladybird.app/Contents/MacOS/Ladybird')
+parser.add_argument('--qt-plugins', type=Path, default=root / 'build/host-qt-sdk/6.12.0/macos/plugins')
+args = parser.parse_args()
+folder = args.directory.resolve() / 'hot-loop'
 folder.mkdir()
 pages = folder / 'pages'
 pages.mkdir()
@@ -42,11 +47,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(handler, directory=
         for mode in ('on', 'off'):
             run_id = uuid.uuid4().hex
             env = {k: v for k, v in os.environ.items() if not k.startswith(('LIBJS_', 'LIBGC_', 'LIBWEB_', 'DYLD_', 'LADYBIRD_'))}
-            env.update(LIBJS_JIT=mode + ',help,dump-asm', QT_PLUGIN_PATH=str(root / 'build/host-qt-sdk/6.12.0/macos/plugins'))
+            env.update(LIBJS_JIT=mode + ',help,dump-asm', QT_PLUGIN_PATH=str(args.qt_plugins))
             receipt = folder / (run_id + '.json')
             path = folder / (mode + '.log')
             with path.open('w') as log:
-                proc = subprocess.Popen([root / 'build/speedometer-supervision11/Ladybird.app/Contents/MacOS/Ladybird',
+                proc = subprocess.Popen([args.binary,
                     '--temporary-profile', '--test-mode', f'http://127.0.0.1:{server.server_port}/index.html?{run_id}'],
                     env=env, stdout=log, stderr=log, start_new_session=True)
                 try:
