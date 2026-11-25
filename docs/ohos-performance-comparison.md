@@ -165,6 +165,10 @@ HAD-W32 最终普通包五轮均取得首个应用缓冲区的呈现栅栏，**�
 | 暖 Speedometer 3.1 | 0/5 | `build/speedometer-audited-39.1h1kp5m7/admission-interruption.json` 记录 benchmarkStarted=false，两侧均无本次跑分。 |
 | 程序化滚动呈现 FPS、帧间隔 P95 | 0/5 | `build/acceptance-24-holder/programmatic37/priority39.json` 记录调度器已停、scoringStarted=false。同期 `queue39.json` 仅登记入口与项目目录，`fixed-idle/1795620596087/result.json` 记录准入失败。本次无完整测量臂。 |
 
+随后 `fixed-idle/1795620898486/result.json` 记录新的空闲区间通过（ready、scrollReady 均为 true）。Speedometer 开跑前的音频守卫仍拒绝准入：AudioPolicy 将最高优先输出列为 BLUETOOTH_A2DP，暂停的 Music 流策略设备类型为 8；AudioDistributed 的活动输出为 2（SPEAKER）。两处未共同证实 SPEAKER，`build/speedometer-audited-39.1h1kp5m7/admission-audio/summary.json` 记录 ok=false，原始读数在相邻的 `before/`。程序化队列随后进入项目窗口交还（`programmatic37/close39.log`、`programmatic37/batch-end/`），未生成计分目录回执。
+
+本批结束采集时，**暖 Speedometer 0/5 对，程序化滚动 0/5 对**，两项均为普通版 0 臂、系统 0 臂。两侧均无可计算的中位数、范围或配对差。
+
 ## #36 视频与 OHAudio
 
 第 33 批交还和第 35 批进入时，系统均列出三个本地可用输出。最高优先级为 SPEAKER（id 1），进入时命名 MUSIC 为 11、mute 为 0。同一副 FreeClip 2 以 A2DP（id 8）和 SCO（id 6）两条路由出现，服务记录的 MUSIC 各为 5。路由可用性和音量表均无法证明每个设备已独立静音。单输出预检返回 `ready=false`，音量键计数为 0。
