@@ -123,6 +123,17 @@ HAD-W32 接电、固定亮度 73。0047 签名普通包 `3e612f90` 与系统浏�
 
 逐轮数值见 `build/device-batch-scroll-baseline/summary.json`。同目录的 `paired-stats.json` 保存未舍入的中位数、范围及配对比值，可用 `python3 scripts/summarize-paired-benchmark.py build/device-batch-scroll-baseline/summary.json` 复算。
 
+## #34 最终普通包对系统浏览器：滚动与冷启动缺项
+
+| 项目 | 有效配对 | 缺项原因 |
+| --- | ---: | --- |
+| 滚动呈现 FPS、帧间隔 P95 | 0/5 | 第 1 对普通臂在第二次滑动中触发输入守卫，整对被拒收。没有可报告的 FPS 或帧间隔，两种产品的滚动性能差距仍未知。 |
+| 进程冷启动首帧 | 0/5 | 系统浏览器项目窗 658 与原有六窗 605–610 同属 PID 22533。正式入口要求目标进程及窗口全部退出；为保留六窗，本轮未执行冷启动对照。 |
+
+第一次守卫修复（`dc33ae7`）按设备时间关联已登记点击的注入按下、目标投递与首次广播，并限时等待乱序日志。真机重试中点击已完整结算，随后固定滑动的按下和目标投递分别早于广播 7 ms、4 ms，旧滑动判据仍然中止。第二次修复（`1a503ef`）把同一窄因果窗用于已登记的固定滑动。主机回放使用两次真机日志中的点击和滑动前缀，补全结算的测试事件为合成数据。守卫回归 15 项通过。[守卫判据与回放夹具](had-input-guard.md#点击与固定滑动的首条广播34)
+
+末次真机重试中，第一次滑动的首次广播与目标投递同毫秒，迟发广播在 1000 ms 后出现。第二次滑动的首次广播出现在移动途中，距注入按下 328 ms、距目标按下投递 326 ms，均超出 0–15 ms 归属窗，守卫随即中止。原始事件见 `build/acceptance-24-holder/resume33/scroll-1a503ef/runs/system/fps/1/final/input-guard/events.jsonl`，同批 `final-performance.json` 记录 0 对有效、1 对不完整。冷启动窗口归属见 `build/acceptance-24-holder/resume33/exclusive-status-1795615482/receipt.json`。
+
 ## 三个真实站点的本地镜像（0047，旧夹具）
 
 同一 0047 HAP、设备及外窗条件下，两端均用 Navigation Timing Level 2 回传 loadEventEnd。下列数值为五轮中位数（最小–最大），单位 ms。镜像使用锁定的文档正文与本地静态资源，结果适用于这三份页面。
