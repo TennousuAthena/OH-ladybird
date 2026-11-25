@@ -60,7 +60,6 @@ def main():
     if not target.is_file() or target.read_text() not in {header(name) for name in ('refresh', 'copy', 'early', 'off')}:
         parser.error('目标源码缺少已集成的默认值头文件，或头文件含其他修改')
     choice = 'off'
-    error = None
     if args.action == 'select':
         if not args.normal or not args.gpu:
             parser.error('select 需要 --normal 和 --gpu 两个会话')
@@ -74,15 +73,16 @@ def main():
                 raise ValueError('两包亮度基线不同')
             choice = choose(reports, args.early_pairs)
         except (KeyError, TypeError, ValueError, OSError) as exc:
-            error = str(exc)
+            print(json.dumps(dict(selected=None, source=str(target), error=str(exc)), ensure_ascii=False))
+            return 2
     content = header(choice)
     if content != target.read_text():
         with tempfile.NamedTemporaryFile(dir=base, mode='w', delete=False) as tmp:
             tmp.write(content)
         os.chmod(tmp.name, target.stat().st_mode & 0o777)
         os.replace(tmp.name, target)
-    print(json.dumps(dict(selected=choice, source=str(target), error=error), ensure_ascii=False))
-    return 2 if error else 0
+    print(json.dumps(dict(selected=choice, source=str(target), error=None), ensure_ascii=False))
+    return 0
 
 
 if __name__ == '__main__':
