@@ -13,6 +13,11 @@ def summarize(rows):
         raise ValueError('需要按交替顺序取得两款浏览器的完整五对样本')
     if len({row['url'] for row in rows}) != len(rows):
         raise ValueError('运行 URL 重复')
+    if any('brightnessBefore' in row for row in rows):
+        levels = {row.get(key) for row in rows for key in ('brightnessBefore', 'brightnessAfter')}
+        rectangles = {tuple(row.get('screenRect', [])) for row in rows}
+        if None in levels or len(levels) != 1 or () in rectangles or len(rectangles) != 1:
+            raise ValueError('冷启动样本的亮度或外窗几何存在差异或缺失')
     samples = {bundle: {'firstPresentedFrameMs': [], 'firstHandledClickMs': []} for bundle in bundles}
     for row in rows:
         if row.get('passed') is not True:

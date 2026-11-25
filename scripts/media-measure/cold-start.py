@@ -87,6 +87,16 @@ def main():
         session = sessions[route] = {}
         result = dict(pair=pair, bundle=bundle, url=url, inputs=[])
         results.append(result)
+        def record_brightness(stage):
+            display = shell('hidumper', '-s', 'DisplayPowerManagerService', '-a', '-a')
+            (dest / ('display-' + stage + '.txt')).write_text(display)
+            level = re.search(r'^DeviceBrightness=(\d+)', display, re.M)
+            if not level:
+                raise ValueError('系统显示服务未返回亮度')
+            result['brightness' + stage.capitalize()] = int(level[1])
+
+        record_brightness('before')
+        (dest / 'battery-before.txt').write_text(shell('hidumper', '-s', 'BatteryService', '-a', '-i'))
         start = ['aa', 'start', '-b', bundle, '-a', ability]
         if ability == 'QAbility':
             start += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([url])]
@@ -130,6 +140,7 @@ def main():
                     row = focus and re.search(r'^\S+\s+\d+\s+' + pid + r'\s+' + focus[1] + r'\s+1\s+[^\n\[]+\[\s*(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)', windows, re.M)
                     if row:
                         left, top, width, height = map(int, row.groups())
+                        result['screenRect'] = [left, top, width, height]
                         point = [left+width//2, top+height//2]
                         result['inputs'].append(dict(hostNs=time.monotonic_ns(), window=focus[1], point=point))
                         shell('uitest', 'uiInput', 'click', *point)
@@ -138,6 +149,7 @@ def main():
                 proc.wait(timeout=35)
         if shell('pidof', bundle) != pid:
             raise RuntimeError('浏览器主进程已变化')
+        record_brightness('after')
         tree = shell('hidumper', '-s', 'RenderService', '-a', 'RSTree')
         (dest / 'tree.txt').write_text(tree)
         names = bundle.rsplit('.', 1)[-1] + '0|' + ('Surface' if ability == 'QAbility' else 'RosenWeb')
