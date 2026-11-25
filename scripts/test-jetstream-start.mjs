@@ -14,6 +14,27 @@ try {
     const initialize = html.split('<script>').slice(1).map(block => block.split('</script>')[0])
         .find(script => script.includes('async function initialize()'));
     const launcher = readFileSync(path.join(output, path.dirname(page), 'browserbench-result.js'), 'utf8');
+    const runId = page.split('/')[1];
+    const runDirectory = path.join(output, runId);
+    const pending = JSON.parse(readFileSync(path.join(runDirectory, 'start-state.json')));
+    assert.deepEqual(pending, {runId, suite: 'JetStream2.2', ready: false});
+    const gate = readFileSync(path.join(runDirectory, 'benchmark-launcher.html'), 'utf8')
+        .split('<script type="module">')[1].split('</script>')[0];
+    for (const scenario of ['confirmed', 'other-run', 'timeout']) {
+        const button = {}, status = {};
+        let elapsed = 0, destination;
+        const location = {pathname: '/' + runId + '/benchmark-launcher.html', search: '?suite=JetStream2.2',
+            replace(url) { destination = url; }};
+        vm.runInNewContext(gate, {document: {querySelector: selector => selector === 'button' ? button : status},
+            URLSearchParams, location, performance: {now: () => elapsed},
+            setTimeout(callback, delay) { elapsed += delay; callback(); },
+            fetch: async () => ({ok: true, json: async () => ({...pending,
+                runId: scenario === 'other-run' ? 'other' : runId, ready: scenario !== 'timeout' && elapsed >= 1600})})});
+        await button.onclick();
+        assert.equal(destination, scenario === 'confirmed' ? 'JetStream2.2/index.html' : undefined);
+        if (scenario === 'confirmed') assert.equal(elapsed, 1600);
+        else assert.match(status.textContent, /停止/);
+    }
     for (const scenario of ['early-load', 'late-load', 'resource-error']) {
         const events = new EventTarget();
         let clicks = 0;
