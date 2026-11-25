@@ -24,6 +24,8 @@
 
 ### 守卫下可选的 60 项
 
+#40 对这 60 项同样生效。须先核实 SPEAKER 为最高优先输出，且满足 #36 的静音条件或由用户在场接管音频输出；运行期间继续使用 renderer 守卫。子集仍排在主线之后。[路由与电源活动复核](audio-route-power-40.md)
+
 每行一个准确的驱动名称。json-parse-inspector 和 json-stringify-inspector 使用 SeaMonster 的 JSON 负载（JetStreamDriver.js:1558–1571），与两项 inspector 代码加载测试使用的压缩 JavaScript 不同。
 
 ~~~text
