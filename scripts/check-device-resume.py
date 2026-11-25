@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import shlex
+import subprocess
+import time
+from pathlib import Path
+
+
+def field(dump, name, pattern):
+    match = re.search('^' + name + ': *(' + pattern + ')', dump, re.MULTILINE)
+    if not match:
+        raise ValueError('缺少系统字段 ' + name)
+    return match[1]
+
+
+def main():
+    args = argparse.ArgumentParser(description='只读核对接电与无人操作时长，并保存两次原始回执')
+    args.add_argument('--device', required=True)
+    args.add_argument('--output-dir', required=True, type=Path)
+    args.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
+    options = args.parse_args()
+    options.output_dir.mkdir(parents=True, exist_ok=True)
+    prior_dirs = sorted(options.output_dir.glob('[0-9]*'), key=lambda directory: int(directory.name))
+    now = time.time()
+    previous = None
+    if prior_dirs:
+        prior_dir = prior_dirs[-1]
+        if now - int(prior_dir.name) / 1000 < 600:
+            print('距上次采样不足十分钟，保留原回执')
+            return 2
+        prior = prior_dir / 'result.json'
+        if prior.is_file():
+            previous = json.loads(prior.read_text())
+            if previous['device'] != options.device:
+                raise ValueError('证据目录包含其他设备')
+    folder = options.output_dir / str(int(now * 1000))
+    folder.mkdir()
+
+    def dump(service, argument):
+        command = shlex.join(['hidumper', '-s', service, '-a', argument])
+        run = subprocess.run([options.hdc, '-t', options.device, 'shell', command], capture_output=True, text=True, timeout=30)
+        (folder / (service + '.txt')).write_text(run.stdout + run.stderr)
+        run.check_returncode()
+        return run.stdout
+
+    power = dump('PowerManagerService', '-a')
+    battery = dump('BatteryService', '-i')
+    sample = dict(device=options.device, time=time.time(), plugged=int(field(battery, 'pluggedType', '[0-9]+')),
+                  state=field(power, 'Current State', '[A-Z]+'), timeout=field(power, 'ScreenOffTime', 'Timeout=-?[0-9]+ms'),
+                  refresh=int(field(power, 'Last Refresh', '[0-9]+')), lastOff=int(field(power, 'Last Screen Off', '[0-9]+')))
+    ready = bool(previous and previous['plugged'] and sample['plugged'] and sample['state'] == 'AWAKE'
+                 and previous['state'] == 'AWAKE' and previous['timeout'] == sample['timeout'] == 'Timeout=-1ms'
+                 and sample['refresh'] == previous['refresh'] and sample['lastOff'] == previous['lastOff']
+                 and sample['time'] - previous['time'] >= 600)
+    sample['ready'] = ready
+    (folder / 'result.json').write_text(json.dumps(sample, indent=2) + chr(10))
+    print(json.dumps(sample))
+    return 0 if ready else 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
