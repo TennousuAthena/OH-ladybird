@@ -35,10 +35,13 @@ fi
 snapshot() {
     local dest=$1 name attempt
     mkdir "$dest"
-    hdc_target shell aa start -a QAbility -b "$bundle" -m entry > "$dest/start.txt"
     for name in browser-experimental.json browser-performance-options.json; do
         for attempt in {1..20}; do
-            if hdc_target file recv -b "$bundle" "/data/storage/el2/base/files/$name" "$dest/$name" >> "$dest/transfer.log" && python3 -m json.tool "$dest/$name" > /dev/null 2>&1; then break; fi
+            if hdc_target file recv -b "$bundle" "/data/storage/el2/base/files/$name" "$dest/$name.tmp" >> "$dest/transfer.log" && python3 -m json.tool "$dest/$name.tmp" > /dev/null 2>&1; then
+                mv "$dest/$name.tmp" "$dest/$name"
+                break
+            fi
+            rm -f "$dest/$name.tmp"
             sleep 1
         done
         python3 -m json.tool "$dest/$name" > /dev/null
