@@ -178,14 +178,20 @@ static QString jit_status_text()
     if (!receipt.value("active").isBool())
         return text + QStringLiteral("实际状态未知，尚无匹配的 WebContent 引擎回执。");
     static const QMap<QString, QString> reasons {
-        {"disabled", "本次启动未请求开启"}, {"secure-shield", "系统处于安全盾模式"},
+        {"disabled", "本次启动未请求开启"}, {"secure-shield", "系统处于坚盾守护模式"},
         {"mode-unknown", "无法确认系统安全模式"}, {"acl-denied", "网页进程缺少可执行内存权限"},
         {"acl-unknown", "无法查询网页进程权限"}, {"allocator-unsupported", "当前引擎尚不支持系统的可执行内存分配方式"},
-        {"mmap-failed", "可执行内存映射失败"}, {"munmap-failed", "释放测试映射失败"}
+        {"mmap-failed", "可执行内存映射失败"}, {"munmap-failed", "释放测试映射失败"},
+        {"device-unsupported", "当前设备类型不支持自带引擎的 JIT 权限"},
+        {"code-install-failed", "安装本机代码失败，已回退到解释器"}, {"active", "本机代码入口已就绪"}
     };
     auto reason = receipt.value("reason").toString();
+    auto detail = reasons.value(reason, reason);
+    auto error = receipt.value("errno").toInt();
+    if (error)
+        detail += QStringLiteral("（errno %1）").arg(error);
     return text + QStringLiteral("最近启动的 WebContent（PID %1）实际%2。原因：%3")
-        .arg(receipt.value("pid").toInt()).arg(receipt.value("active").toBool() ? QStringLiteral("开启") : QStringLiteral("关闭"), reasons.value(reason, reason));
+        .arg(receipt.value("pid").toInt()).arg(receipt.value("active").toBool() ? QStringLiteral("开启") : QStringLiteral("关闭"), detail);
 }
 
 static void receive_jit_status(char const* json)
