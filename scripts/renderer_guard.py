@@ -5,6 +5,7 @@ Call checkpoint() throughout the workload and accept results only after exit.
 The 250 ms pause follows each sequential sample. Per-command monotonic times
 bound the observations; a stream entirely between two dumps can go unseen.
 """
+import hashlib
 import json
 import re
 import subprocess
@@ -21,6 +22,16 @@ VOLUME = 'hidumper -s AudioPolicyService -a -v'
 STREAMS = 'hidumper -s AudioPolicyService -a -s'
 PROCESSES = 'ps -A -o PID,PPID,UID,NAME,ARGS'
 MAX_SAMPLE_SECONDS = 6
+SECOND_NS = 1_000_000_000
+AUDITED_MODE = 'audited-zero-hit'
+WORKLOADS = ('Speedometer3.1','MotionMark1.2','mirror-go','mirror-lua','mirror-python','fps')
+EXPRESSIONS = ('<audio','<video','AudioContext','new Audio','speechSynthesis','WebAudio','.play(')
+MARKER = b'\n--renderer-guard-40--\n'
+SEPARATOR = "printf '\\n--renderer-guard-40--\\n'"
+TIMED_RENDERERS = (' && '+SEPARATOR+' && ').join((
+    'date +%s.%N',DISTRIBUTED+' -a -p',STREAMS,
+    'if test -r /proc/29893/status; then cat /proc/29893/status; fi',
+    'if test -r /proc/29893/cmdline; then cat /proc/29893/cmdline; fi','date +%s.%N'))
 
 
 def require(condition, reason):
@@ -94,8 +105,12 @@ def renderer(dump, policy):
 
 def identity(stream, processes, status, cmdline):
     pid, uid = str(stream['pid']), str(stream['uid'])
-    require(process_owner(processes,pid)==dict(uid=uid,name=MUSIC,args=MUSIC) and
-            one(status,r'^Pid:[ \t]+(\d+)$')==pid and one(status,r'^Uid:[ \t]+([\d\t ]+)$').split()==[uid]*4 and
+    require(process_owner(processes,pid)==dict(uid=uid,name=MUSIC,args=MUSIC),'渲染流进程身份不一致')
+    proc_identity(pid,uid,status,cmdline)
+
+
+def proc_identity(pid, uid, status, cmdline):
+    require(one(status,r'^Pid:[ \t]+(\d+)$')==pid and one(status,r'^Uid:[ \t]+([\d\t ]+)$').split()==[uid]*4 and
             one(status,r'^Name:[ \t]+(\S+)$') in (MUSIC,MUSIC[-15:]) and
             cmdline.rstrip(b'\0')==MUSIC.encode() and b'\0' in cmdline, '渲染流进程身份不一致')
 
@@ -136,6 +151,8 @@ def save(path, value):
 
 
 class Monitor:
+    poll_pause = .25
+
     def __init__(self, read, directory):
         self.read, self.directory = read, Path(directory)
         self.stop = threading.Event()
@@ -204,7 +221,7 @@ class Monitor:
     def poll(self):
         index = 2
         try:
-            while not self.stop.wait(.25):
+            while not self.stop.wait(self.poll_pause):
                 require(time.monotonic()-self.last<MAX_SAMPLE_SECONDS, '音频轮询中断')
                 self.sample(f'during-{index:05d}')
                 self.observed.set()
@@ -223,8 +240,153 @@ class Monitor:
             raise self.error
 
 
+def bind_audit(workload, audit, directory):
+    require(workload in WORKLOADS and audit is not None,'工作负载未获准使用零命中模式')
+    data = Path(audit).read_bytes()
+    record = json.loads(data)
+    require(record.get('workload')==workload or ('workload' not in record and workload=='Speedometer3.1' and
+            record.get('tree')=='f67a67ef89ac4fd2bd53febfabfc0a326951da4c'),'审计工作负载不符')
+    files = record.get('files')
+    require(record.get('hits')==[] and sorted(record.get('expressions',[]))==sorted(EXPRESSIONS) and
+            isinstance(files,dict) and files and all(isinstance(digest,str) and re.fullmatch('[0-9a-f]{64}',digest)
+            for digest in files.values()),'缺少零命中资源审计')
+    (directory/'source-audit.json').write_bytes(data)
+    return hashlib.sha256(data).hexdigest()
+
+
+def epoch_ns(raw):
+    match = re.fullmatch(rb'(\d+)\.(\d{9})\s*',raw)
+    require(match,'缺少设备纳秒时间')
+    return int(match[1])*SECOND_NS+int(match[2])
+
+
+def pinned_music(music):
+    require((music['pid'],music['uid'],music['session'],music['app'],music['state'],music['started'])==
+            (29893,20020057,100013,MUSIC,'STOPPED/PAUSED','Wed Nov 25 01:11:46 2026'),'不属于已知暂停 Music 实例')
+
+
+def fast_renderer(dump, policy):
+    section = one(dump,r'^Playback Streams\n([\s\S]*)\Z')
+    count = int(one(section,r'^- (\d+) Playback stream \(s\) available:$'))
+    policy = one(policy,r'^AudioRenderer stream:\n([\s\S]*?)^AudioCapturer stream:')
+    size = int(one(policy,r'^ - audiorenderer stream size : (\d+)$'))
+    require(count==size and count in (0,1),'快速播放与策略流计数不符或有额外流')
+    if not count:
+        require(section.strip()=='- 0 Playback stream (s) available:' and policy.strip()=='- audiorenderer stream size : 0','零流含额外记录')
+        return count,None
+    require(re.findall(r'^  Stream (\d+)$',section,re.M)==['1'],'额外或缺失播放流')
+    music = dict(session=int(field(section,'Stream Id',r'\d+')),pid=int(field(section,'Process Id',r'\d+')),
+                 uid=int(field(section,'User Id',r'\d+')),app=field(section,'Application Name',r'\S+'),
+                 state=field(section,'Status',r'\S+'),started=field(section,'Stream Start Time',r'[^\n]+'))
+    pinned_music(music)
+    for key,value in [('streamId','100013'),('clientUID','20020057'),('streamUsage','1'),('rendererState','1'),('rendererStatus','1')]:
+        require(one(policy,r'^ - '+key+r' : (\d+)$')==value,'策略渲染流不符 '+key)
+    return count,music
+
+
+class AuditedMonitor(Monitor):
+    poll_pause = .05
+
+    def __init__(self, read, directory):
+        super().__init__(read,directory)
+        self.previous = None
+        self.max_interval_ns = 0
+
+    def snapshot(self, label):
+        directory = self.directory/label
+        directory.mkdir(exist_ok=True)
+        receipt = dict(startNs=time.monotonic_ns(),ok=False)
+
+        def raw(name,command):
+            data = self.read(command)
+            (directory/name).write_bytes(data)
+            require(data and b'[Fail]' not in data,'缺少完整回执 '+command)
+            return data
+
+        try:
+            routes = raw('routes.txt',ROUTES).decode()
+            volume = raw('volume.txt',VOLUME).decode()
+            receipt['priorityOutput'] = one(routes,r'^Highest priority output device: (\w+)[ \t]*$')
+            volume_tables(volume,routes)
+            dump = raw('AudioDistributed-full.txt',DISTRIBUTED).decode()
+            policy = raw('full-policy-streams.txt',STREAMS).decode()
+            music = renderer(dump,policy)
+            receipt['currentRendererStreamCnt'] = int(one(dump,r'^ - currentRendererStreamCnt is (\d+)$'))
+            receipt['renderer'] = music
+            if music:
+                pinned_music(music)
+                identity(music,raw('processes.txt',PROCESSES).decode(),raw('full-status.txt','cat /proc/29893/status').decode(),
+                         raw('full-cmdline.bin','cat /proc/29893/cmdline'))
+                if label=='before':
+                    self.baseline = music
+                require(self.baseline is None or self.baseline==music,'暂停流前后状态或位置不同')
+            receipt['ok'] = True
+        except BaseException as error:
+            receipt['error'] = str(error)
+            raise
+        finally:
+            receipt['endNs'] = time.monotonic_ns()
+            save(directory/'full-receipt.json',receipt)
+
+    def sample(self, label):
+        directory = self.directory/label
+        directory.mkdir(exist_ok=True)
+        receipt = dict(phase=label,startNs=time.monotonic_ns(),ok=False)
+
+        try:
+            start = time.monotonic_ns()
+            previous = self.previous
+            receipt['hostStartNs'] = start
+            try:
+                packet = self.read(TIMED_RENDERERS)
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+                (directory/'sample.bin').write_bytes(error.stdout or b'')
+                (directory/'stderr.bin').write_bytes(error.stderr or b'')
+                raise
+            finally:
+                end = time.monotonic_ns()
+                receipt['hostEndNs'] = end
+                receipt['hostIntervalNs'] = end-(previous[0] if previous else start)
+                self.max_interval_ns = max(self.max_interval_ns,receipt['hostIntervalNs'])
+            (directory/'sample.bin').write_bytes(packet)
+            parts = packet.split(MARKER)
+            require(len(parts)==6 and b'[Fail]' not in packet,'设备采样分段不完整')
+            first,dump,policy,status,cmdline,last = parts
+            for name,raw in [('AudioDistributed-playback.txt',dump),('policy-streams.txt',policy),('status.txt',status),('cmdline.bin',cmdline)]:
+                (directory/name).write_bytes(raw)
+            first,last = epoch_ns(first),epoch_ns(last)
+            device_interval = last-(previous[1] if previous else first)
+            receipt.update(deviceStartNs=first,deviceEndNs=last,deviceIntervalNs=device_interval)
+            self.max_interval_ns = max(self.max_interval_ns,device_interval)
+            require(last>first>0 and (previous is None or first>=previous[2]),'设备采样时钟停滞或倒退')
+            require(max(receipt['hostIntervalNs'],device_interval)<=SECOND_NS,
+                    f"渲染采样间隔超过 1 秒 hostNs={receipt['hostIntervalNs']} deviceNs={device_interval}")
+            count,music = fast_renderer(dump.decode(),policy.decode())
+            receipt['playbackCount'] = count
+            receipt['renderer'] = music
+            if music:
+                proc_identity('29893','20020057',status.decode(),cmdline)
+            self.previous = (start,first,last)
+            self.last = time.monotonic()
+            receipt['ok'] = True
+        except BaseException as error:
+            receipt['error'] = str(error)
+            raise
+        finally:
+            receipt['endNs'] = time.monotonic_ns()
+            save(directory/'receipt.json',receipt)
+
+    def checkpoint(self):
+        super().checkpoint()
+        age = time.monotonic_ns()-self.previous[0]
+        if age>SECOND_NS:
+            self.max_interval_ns = max(self.max_interval_ns,age)
+            self.error = RuntimeError(f'未按时取得渲染回执 hostIntervalNs={age}')
+            raise self.error
+
+
 @contextmanager
-def renderer_guard(device, hdc, directory):
+def renderer_guard(device, hdc, directory, *, mode='strict', workload=None, audit=None):
     require(device and hdc,'缺少设备或 HDC 标识')
     directory = Path(directory)
     directory.mkdir(parents=True,exist_ok=False)
@@ -233,26 +395,43 @@ def renderer_guard(device, hdc, directory):
         return subprocess.run([str(hdc),'-t',device,'shell',command],check=True,stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE,timeout=3).stdout
 
-    guard = Monitor(read,directory)
-    summary = dict(device=device,ok=False)
+    require(mode in ('strict',AUDITED_MODE),'未知音频守卫模式')
+    audited = mode==AUDITED_MODE
+    guard = AuditedMonitor(read,directory) if audited else Monitor(read,directory)
+    summary = dict(device=device,mode=mode,ok=False)
     try:
+        if audited:
+            summary.update(workload=workload,auditSha256=bind_audit(workload,audit,directory))
+        else:
+            require(workload is None and audit is None,'审计参数需要显式指定零命中模式')
+        if audited:
+            guard.snapshot('before')
         guard.sample('before')
         try:
             guard.sample('during-00001')
             guard.thread.start()
+            if audited:
+                summary['bodyStartNs'] = time.monotonic_ns()
             yield guard
             guard.checkpoint()
         finally:
+            if audited:
+                summary['bodyEndNs'] = time.monotonic_ns()
             guard.stop.set()
             if guard.thread.ident is not None:
                 guard.thread.join()
             try:
-                guard.sample('after')
+                try:
+                    guard.sample('after')
+                finally:
+                    if audited:
+                        guard.snapshot('after')
             finally:
                 for name in ('volume.txt','routes.txt'):
                     before, after = (directory/phase/name for phase in ('before','after'))
                     summary[name] = before.is_file() and after.is_file() and before.read_bytes()==after.read_bytes()
-            require(summary['volume.txt'] and summary['routes.txt'],'前后音量或路由原表字节改变')
+            if not audited:
+                require(summary['volume.txt'] and summary['routes.txt'],'前后音量或路由原表字节改变')
             if guard.error is not None:
                 raise RuntimeError(f'中段音频守卫失败 {guard.error}') from guard.error
         summary['ok'] = True
@@ -260,4 +439,6 @@ def renderer_guard(device, hdc, directory):
         summary['error'] = str(exc)
         raise
     finally:
+        if audited:
+            summary['maxIntervalNs'] = guard.max_interval_ns
         save(directory/'summary.json',summary)
