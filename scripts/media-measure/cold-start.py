@@ -31,9 +31,13 @@ def main():
     parser.add_argument('--device', required=True)
     parser.add_argument('--pairs', type=int, choices=range(1, 11), default=5)
     parser.add_argument('--browser', choices=('ladybird', 'system'))
+    parser.add_argument('--floating-rect', nargs=4, type=int, metavar=('X', 'Y', 'WIDTH', 'HEIGHT'),
+                        help='两端按同一自由窗口矩形启动，输入前核对窗口模式和矩形，失配即终止整批')
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     args = parser.parse_args()
+    if args.floating_rect and min(args.floating_rect[2:]) <= 0:
+        parser.error('自由窗口宽高须为正数')
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=False)
     prefix = [args.hdc, '-t', args.device]
@@ -110,6 +114,10 @@ def main():
             start += ['-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([url])]
         else:
             start += ['-A', 'ohos.want.action.viewData', '-U', url]
+        if args.floating_rect:
+            start += ['-s', '102']
+            for option, value in zip(('--wl', '--wt', '--ww', '--wh'), args.floating_rect):
+                start.extend((option, str(value)))
         settled = stop_and_settle(shell, bundle, dest / 'prior-exit', initial_conditions,
                                   lambda: shell('aa', 'force-stop', bundle), idle_since=before_conditions['lastRefresh'])
         trace = dest / 'startup.trace'
@@ -145,6 +153,14 @@ def main():
                     if row:
                         left, top, width, height = map(int, row.groups())
                         result['screenRect'] = [left, top, width, height]
+                        if args.floating_rect:
+                            (dest / 'pre-input-windows.txt').write_text(windows)
+                            result.update(expectedRect=args.floating_rect, focusWindow=int(focus[1]),
+                                          windowMode=int(row.group(0).split()[5]))
+                            if result['windowMode'] != 102 or result['screenRect'] != args.floating_rect:
+                                result.update(passed=False, error='焦点主窗口模式或矩形与预检不一致')
+                                save(out / 'summary.json', results)
+                                raise InterruptedError(result['error'])
                         point = [left+width//2, top+height//2]
                         result['inputs'].append(dict(hostNs=time.monotonic_ns(), window=focus[1], point=point))
                         shell('uitest', 'uiInput', 'click', *point)
