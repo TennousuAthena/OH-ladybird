@@ -1,6 +1,7 @@
 #include <QtWidgets/QtWidgets>
 #include <QtTest/QTest>
 #include <OhosToolbarMetrics.h>
+#include "UI/Qt/Motion.h"
 #include <algorithm>
 #include <optional>
 
@@ -76,30 +77,114 @@ struct View : QWidget {
     void find_in_page_next_match() { }
 };
 using NativeTextEditingLineEdit = QLineEdit;
+struct FindInPageWidget;
+struct Tab : QWidget {
+    View* m_view = nullptr;
+    FindInPageWidget* m_find_in_page = nullptr;
+    Tab* m_window = this;
+    void update_hover_label() { }
+    void reposition_page_cards() { }
+    bool eventFilter(QObject*, QEvent*) override;
+};
+namespace SystemAppearance { static bool prefers_reduced_motion() { return false; } }
+static void set_floating_window_opacity(QWidget&, qreal) { }
 
 #define AK_OS_OHOS 1
 struct FindInPageWidget : QWidget {
-    QWidget* m_tab;
+    Tab* m_tab;
     View* m_content_view;
     QWidget* m_field;
     QLabel *m_result_label, *m_search_icon;
     QLineEdit* m_find_text;
-    QPushButton *m_previous_button, *m_next_button, *m_match_case, *m_exit_button;
+    QPushButton *m_previous_button, *m_next_button, *m_match_case, *m_exit_button = nullptr;
     qreal m_logical_per_vp = 1;
     qreal m_opening_offset = 0;
-    FindInPageWidget(QWidget* tab, View* view) : QWidget(tab), m_tab(tab), m_content_view(view)
+    QVariantAnimation* m_opening_animation = nullptr;
+    QWidget* m_shadow = new QWidget(m_tab);
+    int repositions = 0;
+    FindInPageWidget(Tab* tab, View* view) : QWidget(tab), m_tab(tab), m_content_view(view)
     {
 #include "find-layout.inc"
     }
-    void reposition();
+    void reposition() { ++repositions; production_reposition(); }
+    void production_reposition();
+    void showEvent(QShowEvent*) override;
+    bool event(QEvent*) override;
+    void update_icons() { }
+    void update_chrome_style() { }
     void find_text_changed() { }
     void close_bar() { hide(); }
 };
 #include "methods.inc"
+bool Tab::eventFilter(QObject* watched, QEvent* event)
+{
+#include "view-events.inc"
+    return QWidget::eventFilter(watched, event);
+}
 
 static QRect bounds(QWidget& child, QWidget& parent)
 {
     return { child.mapTo(&parent, QPoint()), child.size() };
+}
+
+static void trace_density_change(bool opening, bool resize_after_density)
+{
+    Tab tab;
+    tab.resize(1450, 400);
+    View view(&tab);
+    view.resize(resize_after_density ? 901 : 899, 320);
+    tab.m_view = &view;
+    view.installEventFilter(&tab);
+    OHOS::injected_ratio = 0.5;
+    FindInPageWidget find(&tab, &view);
+    tab.m_find_in_page = &find;
+    tab.show();
+    QTest::qWait(opening ? 20 : 220);
+    auto running = [&] { return find.m_opening_animation->state() == QAbstractAnimation::Running; };
+    if (!find.isVisible() || running() != opening || find.m_logical_per_vp != 0.5)
+        qFatal("transition setup failed");
+    int initial_calls = find.repositions;
+    auto measure = [&](const char* stage) {
+        auto field = bounds(*find.m_field, find);
+        int top = find.height(), bottom = -1;
+        for (auto* button : { find.m_previous_button, find.m_next_button, find.m_match_case, find.m_exit_button }) {
+            auto box = bounds(*button, find);
+            top = std::min(top, box.top());
+            bottom = std::max(bottom, box.bottom());
+        }
+        qInfo().nospace() << "transition " << (opening ? "opening" : "settled") << (resize_after_density ? "+resize" : "+fixed")
+            << " " << stage << " calls=" << find.repositions-initial_calls << " running=" << running() << " width=" << view.width()
+            << " height=" << find.height() << " hint=" << find.layout()->sizeHint().height() << " fieldBottom=" << field.bottom()
+            << " buttons=" << top << ".." << bottom;
+        return field.bottom() < top && bottom < find.height() && find.height() == find.layout()->sizeHint().height();
+    };
+    measure("before");
+    OHOS::injected_ratio = 1.5;
+    QEvent change(QEvent::DevicePixelRatioChange);
+    QApplication::sendEvent(&find, &change);
+    measure("first");
+    if (find.repositions != initial_calls+1 || find.m_logical_per_vp != 1.5)
+        qFatal("density event did not dispatch exactly once");
+    if (resize_after_density) {
+        view.resize(899, 320);
+        measure("view-resized");
+    }
+    QApplication::processEvents();
+    measure("drain");
+    QTest::qWait(300);
+    bool settled = measure("wait300");
+    if ((opening || resize_after_density) && (!settled || find.repositions-initial_calls < 2))
+        qFatal("expected animation or view resize to settle the bar");
+    if (!opening && !resize_after_density) {
+        QTest::qWait(700);
+        measure("wait1000");
+    }
+    find.reposition();
+    if (!measure("manual-1")) qFatal("second pass did not settle the bar");
+    find.reposition();
+    measure("manual-2");
+    QApplication::processEvents();
+    if (!measure("end")) qFatal("manual reposition did not converge");
 }
 
 static void sample(qreal ratio, int width, bool compact, WindowToolbar& toolbar, FindInPageWidget& find)
@@ -161,13 +246,14 @@ int main(int argc, char** argv)
     using namespace Ladybird;
     struct Case { qreal ratio; int below, equal, above; };
     for (auto test : { Case{0.5, 299, 300, 301}, Case{1.5, 899, 900, 901}, Case{2.0, 1199, 1200, 1201} }) {
-        QWidget tab;
+        Tab tab;
         tab.resize(1450, 400);
         View view(&tab);
         view.resize(test.above, 320);
         FindInPageWidget find(&tab, &view);
         find.m_logical_per_vp = test.ratio;
         WindowToolbar toolbar;
+        OHOS::injected_ratio = test.ratio;
         tab.show();
         toolbar.show();
         find.reposition();
@@ -177,4 +263,7 @@ int main(int argc, char** argv)
         sample(test.ratio, test.equal, false, toolbar, find);
         sample(test.ratio, test.above, false, toolbar, find);
     }
+    trace_density_change(false, false);
+    trace_density_change(true, false);
+    trace_density_change(false, true);
 }

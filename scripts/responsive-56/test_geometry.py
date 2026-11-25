@@ -24,9 +24,12 @@ def main():
         work = Path(temp)
         folder = work/'UI/Qt'
         folder.mkdir(parents=True)
+        revision = 'd8ecca1344ade9afc29c14992333cc32b5cabc9d'
+        for name in ('Tab.cpp', 'Motion.h'):
+            (folder/name).write_bytes(subprocess.check_output(['git', '-C', args.source, 'show', f'{revision}:UI/Qt/{name}']))
         for name in ('WindowToolbar', 'FindInPageWidget'):
             path = f'UI/Qt/{name}.cpp'
-            base = subprocess.check_output(['git', '-C', args.source, 'show', f'd8ecca1344ade9afc29c14992333cc32b5cabc9d:{path}'])
+            base = subprocess.check_output(['git', '-C', args.source, 'show', f'{revision}:{path}'])
             (work/path).write_bytes(base)
             for patch in sorted((ROOT/'patches/ladybird').glob('*.patch')):
                 if f'diff --git a/{path} b/{path}'.encode() in patch.read_bytes():
@@ -36,7 +39,11 @@ def main():
         methods = [method(toolbar, signature) for signature in (
             'void WindowToolbar::update_ohos_layout(', 'void WindowToolbar::size_navigation_buttons(',
             'void WindowToolbar::update_field_panel(', 'QMargins WindowToolbar::field_margins_at_rest(')]
-        methods.append(method(find, 'void FindInPageWidget::reposition('))
+        methods.append(method(find, 'void FindInPageWidget::reposition(').replace('::reposition(', '::production_reposition(', 1))
+        methods.extend(method(find, signature) for signature in ('bool FindInPageWidget::event(', 'void FindInPageWidget::showEvent('))
+        tab = (folder/'Tab.cpp').read_text()
+        start = tab.index('    if (watched == m_view && (event->type() == QEvent::Resize', tab.index('bool Tab::eventFilter('))
+        (work/'view-events.inc').write_text(tab[start:tab.index('    }', start)+5])
         constants = ('TOOLBAR_SPACING', 'FIELD_PANEL_WIDTH', 'FIELD_PANEL_MINIMUM_WIDTH', 'FIELD_PANEL_WINDOW_MARGIN',
                      'TOOLBAR_LOCATION_EDIT_MARGIN', 'TOOLBAR_LOCATION_FOCUS_RING_ROOM', 'PAGE_EDGE_INSET', 'PAGE_TOP_INSET', 'BAR_WIDTH')
         for name in constants:
