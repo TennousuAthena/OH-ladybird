@@ -26,6 +26,7 @@ class VolumeSession:
         self.device = device
         self.read = read
         self.press = press
+        self.restoring = False
 
     def store(self, status):
         self.record['status'] = status
@@ -84,6 +85,13 @@ class VolumeSession:
             raise
 
     def restore(self):
+        self.restoring = True
+        try:
+            self._restore()
+        finally:
+            self.restoring = False
+
+    def _restore(self):
         self.record = json.loads(self.path.read_text())
         if self.record['device'] != self.device:
             raise ValueError('恢复记录属于另一设备')

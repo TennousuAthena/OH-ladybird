@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import runpy
 import shlex
@@ -126,6 +127,7 @@ def first_frame(trace, nodes, epoch_ms):
 
 
 def run(args):
+    guard = runpy.run_path(str(HERE.parent / 'input_guard.py'))
     directory = args.output
     if args.action != 'restore':
         directory.mkdir(parents=True, exist_ok=False)
@@ -194,11 +196,16 @@ def run(args):
     if shell('param', 'get', 'const.product.model') != 'HAD-W32':
         raise ValueError('设备型号不匹配')
     if args.action == 'mute':
+        guard['require_measurement_guard']('HAD-W32')
         shell('date', '+%s%3N')
     def toggle_mute(key):
         if key != '22':
             raise RuntimeError('音量状态无法用静音键还原，请核查恢复记录')
-        shell('uitest', 'uiInput', 'keyEvent', key)
+        words = ('uitest', 'uiInput', 'keyEvent', key)
+        if session.restoring and os.environ.get('OH_LADYBIRD_INPUT_GUARD') and guard['request']('restore-status', device=args.device)['aborted']:
+            return shell(*words)
+        guard['guarded_input'](lambda: shell(*words), args.device, words,
+                               power=lambda: shell('hidumper','-s','PowerManagerService','-a','-s'))
 
     session = VolumeSession(directory, args.device, state, toggle_mute)
     if args.action == 'restore':

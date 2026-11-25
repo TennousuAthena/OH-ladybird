@@ -58,6 +58,8 @@ class TimingTest(unittest.TestCase):
                     reply = chr(10).join(['Focus window: 7', 'browser0 0 12 7 [0 0 3120 2080]'])
                 elif 'RenderService' in argv:
                     reply = f'SURFACE_NODE[{12<<32}] Name [RosenWeb] hasRenderNode: 1'
+                elif 'const.product.model' in argv:
+                    reply = 'fixture-model'
                 elif 'date' in argv:
                     reply = next(times)
                 else:

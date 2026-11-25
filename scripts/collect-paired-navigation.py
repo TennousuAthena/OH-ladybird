@@ -134,6 +134,8 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
         return reply.stdout
 
     gated = bool(os.environ.get('OH_LADYBIRD_SCROLL_CONDITIONS'))
+    guard = runpy.run_path(str(Path(__file__).with_name('input_guard.py')))
+    guard['require_measurement_guard'](hdc('shell','param','get','const.product.model'))
     hdc('shell', 'date +%s%3N')
     if gated:
         scroll_check = runpy.run_path(str(Path(__file__).with_name('scroll_conditions.py')))['active_check']
@@ -144,7 +146,14 @@ def main(argv=None, *, before_start=None, after_result=None, manage_port=True, s
             input_index += 1
             prefix = directory / f'conditions-input-{input_index:03d}'
             scroll_check(prefix.with_suffix('.before.txt'))
-        reply = hdc('shell', shlex.join(list(map(str, command))))
+        def dispatch():
+            return hdc('shell', shlex.join(list(map(str, command))))
+        if command[:2] == ('uitest', 'uiInput') and 'OH_LADYBIRD_INPUT_GUARD' in os.environ:
+            target = hdc('shell', 'pidof', bundle).strip() if command[2] == 'click' else None
+            reply = guard['guarded_input'](dispatch, args.device, command, target=target,
+                                           power=lambda: hdc('shell','hidumper','-s','PowerManagerService','-a','-s'))
+        else:
+            reply = dispatch()
         if input_event:
             scroll_check(prefix.with_suffix('.after.txt'), after_input=True)
         return reply

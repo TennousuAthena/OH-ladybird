@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import runpy
 import subprocess
@@ -41,6 +42,9 @@ def main():
     def device_time():
         return int(hdc('shell', 'date', '+%s%3N').strip()) / 1000
     check = runpy.run_path(str(Path(__file__).with_name('scroll_conditions.py')))['active_check']
+    guard = runpy.run_path(str(Path(__file__).with_name('input_guard.py')))
+    guard['require_measurement_guard'](hdc('shell','param','get','const.product.model'))
+    swipe = ('uitest','uiInput','swipe','1600','1640','1600','600','900')
     with trace.open('w') as log, timeline.interval('hitrace', trace) as event:
         tags = 'graphic window app' if args.browser == 'ladybird' and args.frame_ids else 'graphic window'
         proc = subprocess.Popen([*prefix, 'shell', 'hitrace --text -b 65536 -t 10 ' + tags], stdout=log, stderr=log)
@@ -49,8 +53,10 @@ def main():
             check(dest / 'conditions-before-swipes.txt')
             start_wall = device_time()
             for attempt in range(4):
-                hdc('shell','uitest','uiInput','swipe','1600','1640','1600','600','900')
+                guard['guarded_input'](lambda: hdc('shell', *swipe), args.device, swipe, target=pid, defer=True)
             end_wall = device_time()
+            if 'OH_LADYBIRD_INPUT_GUARD' in os.environ:
+                guard['request']('settle', device=args.device)
             after_input = check(dest / 'conditions-after-swipes.txt', after_input=True)
             if proc.wait(timeout=60):
                 raise RuntimeError('hitrace 采集失败')
