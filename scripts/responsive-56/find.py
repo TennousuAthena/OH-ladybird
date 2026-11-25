@@ -94,6 +94,19 @@ def count(data,rect):
     return int(match(data,rect,r'\b([123])\s*of\s*3\b'))
 
 
+def ime_language(data):
+    modes = set()
+    for item in data['regions']:
+        left,top,_,_ = item['bounds']
+        if left < data['width']*.75 or top < data['height']*.85:
+            continue
+        label = item['text'].strip().strip('。，、,. ').casefold()
+        if label in ('中','中文'): modes.add('zh')
+        if label in ('英','英文','en','eng'): modes.add('en')
+    check(len(modes)==1,f'无法唯一回读输入语言 {modes}')
+    return modes.pop()
+
+
 def mark_ready(data, rect, side):
     if side == 'narrow':
         match(data, rect, r'\bFind in page\b')
@@ -161,17 +174,38 @@ def live(out):
             act(label,rect,'uinput','-M','-g',x+w-2,y+h-2,x+width-2,y+height-2,700)
         time.sleep(1)
         return current(label+'-to')
-    def shot(label,rect):
-        check(current(label)==rect,'截图前几何变化')
+    def capture(label):
         remote = '/data/local/tmp/find56-'+uuid.uuid4().hex+'.jpeg'
         image = out/(label+'.jpeg')
         try:
             shell('snapshot_display','-f',remote); hdc('file','recv',remote,image)
         finally:
             shell('rm','-f',remote)
-        check(current(label+'-after')==rect,'截图时几何变化')
         raw = subprocess.check_output([OCR,image]); (out/(label+'.json')).write_bytes(raw)
         return json.loads(raw)
+    def shot(label,rect):
+        check(current(label)==rect,'截图前几何变化')
+        data = capture(label)
+        check(current(label+'-after')==rect,'截图时几何变化')
+        return data
+    def basic():
+        for attempt in range(4):
+            dump = shell('hidumper','-s','WindowManagerService','-a','-a')
+            focused = re.search(r'^Focus window: ([0-9]+)$',dump,re.M)
+            check(focused,'缺少焦点窗口')
+            if int(focused[1])==wid:return
+            label = f'ime-basic-{attempt}'
+            (out/(label+'.windows')).write_text(dump)
+            rows = [line.split() for line in dump.splitlines() if len(line.split())>8 and line.split()[3]==focused[1]]
+            check(len(rows)==1 and rows[0][0].startswith('inputmethod'),'焦点不属于输入法首启窗口')
+            row=rows[0]; index=row.index('[')+1; x,y,w,h=map(int,row[index:index+4]); options=[]
+            for item in regions(capture(label),(x,y,w,h)):
+                name=item['text'].strip().casefold()
+                if name in ('basic mode','use basic mode','基础模式','cancel','取消'):options.append((name,center(item['bounds'])))
+            choices=[item for item in options if item[0] not in ('cancel','取消')] or options
+            check(len(choices)==1 and focused[0] in shell('hidumper','-s','WindowManagerService','-a','-a').splitlines(),'基础模式按钮或焦点不符')
+            shell('uitest','uiInput','click',*choices[0][1]);time.sleep(1)
+        raise ValueError('输入法首启未返回浏览器')
     def key(label,rect,*codes):
         act(label,rect,'uitest','uiInput','keyEvent',*codes)
     def visible_frame(label, rect, verify):
@@ -191,11 +225,20 @@ def live(out):
     def click(label,rect,bounds):
         act(label,rect,'uitest','uiInput','click',*center(bounds))
     def query(label,rect):
-        key(label+'-select',rect,2072,2017)
-        for digit in QUERY:
-            code = 2000 + int(digit)
-            act(label+'-'+digit,rect,'uinput','-K','-d',code,'-u',code)
-        time.sleep(.8)
+        initial = ime_language(shot(label+'-language',rect))
+        def toggle(stage):
+            act(label+'-'+stage,rect,'uinput','-K','-d',2047,'-u',2047);time.sleep(.5)
+        try:
+            if initial=='zh':
+                toggle('english');check(ime_language(shot(label+'-english',rect))=='en','英文模式未生效')
+            key(label+'-select',rect,2072,2017)
+            for digit in QUERY:
+                code = 2000 + int(digit)
+                act(label+'-'+digit,rect,'uinput','-K','-d',code,'-u',code)
+            time.sleep(.8)
+        finally:
+            if initial=='zh' and ime_language(shot(label+'-before-restore',rect))=='en':toggle('restore-ime')
+            check(ime_language(shot(label+'-restored',rect))==initial,'输入语言未恢复')
     try:
         for side,width in TARGET_WIDTHS.items():
             target = round(width*density)
@@ -220,6 +263,7 @@ def live(out):
                 hits = [r['bounds'] for r in regions(data,rect) if r['text'].strip().lower()=='probe here']
                 check(len(hits)==1,'未识别唯一网页输入框')
                 click('probe',rect,hits[0]); time.sleep(.6)
+                basic()
                 match(shot('probe-hit',rect),rect,r'Hit\s+(\d+)\s*,\s*(\d+)\s+Box')
                 key('open',rect,2072,2022); time.sleep(.5)
             else:
@@ -292,7 +336,8 @@ def replay(out):
             carry = count(frame('carry',rect),rect)
         else:
             check(count(arrive,rect)==carry,'跨断点命中未保留')
-            crossing = actions[indices['carry-'+query[-1]]+1:indices['wide-field']]
+            carry_end = indices.get('carry-restore-ime',indices['carry-'+query[-1]])
+            crossing = actions[carry_end+1:indices['wide-field']]
             check(crossing and all(a['label'].startswith('wide-resize-') and a['args'][:3]==['uinput','-M','-g'] for a in crossing),'跨断点输入不符')
         left,top,right,bottom = boxes['field']; edit = (left,top,right-left,bottom-top)
         match(mark,edit,rf'\b(?:Find in page|{query})\b')
