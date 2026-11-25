@@ -1,0 +1,42 @@
+Playback Streams
+- 1 Playback stream (s) available:
+  Stream 1
+  - Stream Id: 100013
+  - Device Name: Bt_Speaker
+  - Application Name: com.huawei.hmsapp.music
+  - Process Id: 29893
+  - User Id: 20020057
+  - Offload Enable: false
+  - stream can be captured: true
+  - Stream Configuration: s24le 2ch 176400Hz
+  - Status: STOPPED/PAUSED
+  - Stream Start Time: Wed Nov 25 01:11:46 2026
+
+
+Hpae AudioServer Record source Dump:
+
+Virtual_Capture:
+audio stream info:
+  - session id:100013
+  - appid:29893
+  - stream type:1
+  - samplingRate: 176400
+  - channels: 2
+  - format: 2
+  - device type: 2
+  - sink type: Normal
+  - stream type:0
+  - Current stream status: IDEL
+  - Current read position: 0
+  - Current write position: 0
+
+ - currentRendererStreamCnt is 1
+  - appUseNumMap_ appUid: 1003
+  - appUseNumMap_ appUid created stream: 0
+  - appUseNumMap_ appUid: 20020057
+  - appUseNumMap_ appUid created stream: 1
+  - appUseNumMap_ appUid: 20020283
+  - appUseNumMap_ appUid created stream: 0
+  - active output device: 2
+  - audio stream volume size: 1
+  sessionId: 100013   streamType: 1   streamUsage: 1   appUid: 20020057   appPid: 29893   volume: 0.000000   volumeLevel: 0   volFactor: 1.000000   duckFactor: 1.000000   powerFactor: 1.000000   appVolume: 1.000000
