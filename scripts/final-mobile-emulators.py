@@ -105,6 +105,7 @@ def instance(kind, directory):
                 command(HDC,'tconn',target)
                 require(hdc('shell','param get const.product.model')=='emulator' and
                         hdc('shell','param get const.product.devicetype')==kind,'启动中或模拟器身份不符')
+                require(hdc('shell','param get bootevent.boot.completed')=='true', '等待系统完成冷启动')
             until(identity,120)
             yield hdc
         finally:
@@ -170,8 +171,13 @@ def measure(kind, hdc, hap, directory, ocr):
     (directory/'install.log').write_text(install)
     require('install bundle successfully' in install.lower(),'覆盖安装失败')
     shell('aa','force-stop',BUNDLE)
-    shell('aa','start','-b',BUNDLE,'-a','QAbility','-m','entry','--ps','io.qt.appArgsJson',
-          json.dumps(['--diagnostic-run-id='+token,'--diagnostic-snapshots']))
+    def start():
+        reply = shell('aa','start','-b',BUNDLE,'-a','QAbility','-m','entry','--ps','io.qt.appArgsJson',
+                      json.dumps(['--diagnostic-run-id='+token,'--diagnostic-snapshots']))
+        with (directory/'start.log').open('a') as log:
+            print(token,reply,file=log)
+        require('start ability successfully' in reply.lower(), '启动未成功 '+reply)
+    until(start,45)
     def capture(label, initial=None):
         loader = directory/(label+'-loader.json')
         hdc('file','recv','-b',BUNDLE,'/data/storage/el2/base/files/browser-loader-report.json',loader)
