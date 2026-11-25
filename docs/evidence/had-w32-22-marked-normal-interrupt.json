@@ -1,0 +1,29 @@
+{
+  "batch": "22-marked-normal",
+  "acceptedPairs": 0,
+  "lastRefreshReadings": [
+    76962727,
+    76993855,
+    76994854
+  ],
+  "initialClick": "maximize",
+  "secondClick": "blocked before dismissing restore prompt",
+  "sourceCorrection": "910aab9",
+  "muteKeyUsed": false,
+  "idleSeconds": 302.474,
+  "restoredApp": "com.ohos.sceneboard",
+  "focusWindow": 7,
+  "autoBrightness": "ON",
+  "closed": {
+    "bundle": "moe.kiwi.ladybird",
+    "pid": "6396",
+    "windowIds": [
+      "508"
+    ],
+    "changes": [],
+    "lastRefresh": 76994854
+  },
+  "returnedPackage": "9c1009cd0081855726c241d2346f759c030a54dfb725a35edb6b08e9503af73a",
+  "settingsByteEqual": true,
+  "raw": "build/had-fixed16.qkvvEaA5/22-marked-normal-package/normal-swipe-w4myhwft/01-early/attempt-doa8c55_/off/1-ladybird"
+}
