@@ -2,7 +2,6 @@
 import argparse
 import json
 import re
-import runpy
 import shlex
 import subprocess
 import threading
@@ -11,6 +10,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from conditions import read_conditions
 from measure import BROWSERS, first_frame, save
 
 
@@ -79,7 +79,6 @@ def main():
     port = server.server_port
     endpoint = 'tcp:' + str(port)
     results = []
-    read_conditions = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'collect-paired-navigation.py'))['read_conditions']
     initial_conditions = None
 
     def run_one(pair, bundle, ability):

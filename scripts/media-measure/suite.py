@@ -2,12 +2,14 @@
 import argparse
 import hashlib
 import json
+import shlex
 import signal
 import subprocess
 import sys
 import threading
 import uuid
 from pathlib import Path
+from conditions import read_conditions
 from serve import server
 from volume import write_record
 
@@ -57,6 +59,10 @@ def main():
     if device('shell','param get const.product.model') != 'HAD-W32':
         raise ValueError('型号不匹配')
     native = args.sdk / 'native'
+    def shell(*words):
+        return device('shell', shlex.join(words))
+
+    initial = read_conditions(shell, out / 'conditions-initial.txt', None)
     reader = out / 'audio-read'
     remote = None
     if args.volume_backend == 'sdk':
@@ -91,6 +97,7 @@ def main():
                     name = '-'.join(filter(None, (case['browser'], case['hardware'], case['codec'])))
                     folder = out / (f"{case['round']}-{name}" if args.rounds > 1 else name)
                     recovery = [*common, 'restore', '--output', str(folder)]
+                    read_conditions(shell, out / (folder.name + '-conditions-before.txt'), initial)
                     write_record(out / 'current.json', dict(case=case, restore=recovery))
                     cmd = [*common, '--volume-parent', str(volume_dir / 'volume-session.json'), '--page', url+'/media.html', '--results', str(results), '--output', str(folder),
                            '--source', url+'/'+case['codec']+'.mp4', '--browser', case['browser'], '--codec', case['codec']]
@@ -105,6 +112,7 @@ def main():
                     if journal.exists() and json.loads(journal.read_text())['status'] != 'restored':
                         subprocess.run(recovery, check=True)
                     hold_reader = False
+                    read_conditions(shell, out / (folder.name + '-conditions-after.txt'), initial)
                     summary = folder / 'summary.json'
                     missing = json.loads(summary.read_text())['missing'] if summary.exists() else ['见 ' + folder.name + '.log']
                     rows.append(dict(**case, status=status, directory=folder.name, missing=missing))

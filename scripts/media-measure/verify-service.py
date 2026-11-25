@@ -71,6 +71,12 @@ def exercise(entry, initially_muted, directory, matrix=False):
             command = argv[3:]
             if command == ['shell', 'param get const.product.model']:
                 data = 'HAD-W32'
+            elif command == ['shell', 'hidumper -s PowerManagerService -a -a']:
+                data = chr(10).join(('Current State: AWAKE', 'ScreenOffTime: Timeout=-1ms', 'Last Screen Off: 23440592'))
+            elif command == ['shell', 'hidumper -s BatteryService -a -i']:
+                data = chr(10).join(('pluggedType: 1', 'temperature: 275'))
+            elif command == ['shell', 'hidumper -s DisplayPowerManagerService -a -a']:
+                data = 'DeviceBrightness=68'
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -v']:
                 data = policy.replace(' - MUSIC: 11', f' - MUSIC: {level}').replace(level_line, level_line[:-2]+str(level)).replace(mute_line, mute_line[:-1]+str(int(muted)))
             elif command == ['shell', 'hidumper -s AudioPolicyService -a -d']:
