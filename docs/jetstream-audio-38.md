@@ -95,6 +95,21 @@ uglify-js-wtb
 
 若以后测量此清单，结果须标为 **JetStream 2.2 自选 60/64 项（非官方汇总）**，保留子项分数及名单，不写入完整 JetStream 总分栏。现有正式校验 scripts/media-measure/quiet-browserbench.py:69 要求齐备 64 项。本轮未测量，无法给出子集分数或设备是否发声的结论。
 
+### 持机者执行一臂诊断
+
+先在主机运行 `python3 scripts/test-jetstream-subset.py -v`。回放从生成的实际 URL 装载冻结驱动的浏览器分支，逐项比对本页清单，同时检查全设备静音、在场授权分支和子集成绩边界。
+
+待主线测量结束，持机者在已建立的独立项目页会话中运行下列命令。`DEVICE`、`PROJECT` 指向本次绑定的设备和项目目录，`SIDE` 取 `ladybird` 或 `system`。系统侧须具备建项目窗前的 `before-system-windows.txt`。每次使用新的输出目录。
+
+~~~sh
+RUN=$(mktemp -d "$PWD/build/jetstream-subset-43.XXXXXXXX")
+python3 scripts/run-input-guard.py --device "$DEVICE" --output "$RUN/input-guard" -- python3 scripts/run-jetstream-subset.py --device "$DEVICE" --project "$PROJECT" --browser "$SIDE" --output "$RUN/arm"
+~~~
+
+默认入口只读核验最高输出为 SPEAKER、MUSIC 有效静音，且每个可用输出对应的 MUSIC 行均为零。蓝牙为 5 即拒绝。用户本人在设备旁接管声音时，可在内层命令末尾加 `--user-present`，在交互终端输入本臂完整 runId。两种方式都保留严格 renderer 守卫、运行中路由和音量复读、原项目标签回程核验。持机者可用 Ctrl-C 中止；检查 `projectReturned` 后按当前项目会话的交还步骤收尾。脚本不调音量、不切换蓝牙、不关闭用户窗口。
+
+只采用 `arm/subset.json` 中 `completed:true` 且 `projectReturned:true` 的诊断回执。其 `url`、`selected`、`subtestScores`、`subsetGeometricMean` 分别保存启动参数、准确清单、60 项成绩及其几何平均；`arm/results/<runId>.json` 保留网页原始回传。两份结果均标识 `JetStream2.2-subset-60-of-64`。失败臂或未确认回程的臂保留原件，正式 64 项入口与总分栏继续独立。
+
 ### 离线证据范围
 
 上游提交 5343d7f48f79aa104ab8cadd9b35c4b1dc060a0e，JetStream 树 632d159c8832b3c7c2996fe100ca9de243ef5d89；项目参考提交 72ae8e4f6c26d10b13a95f33fbe618d81868fdb8。重新逐式运行区分大小写的 rg -F，在冻结文件的原始字节列复核匹配内容，与 #37 登记的 70 个四元组（文件、行、列、表达式）逐条相等。WebAudio 和 AudioContext 可在同一变量名内产生重叠，因此 70 是匹配次数，不能按 70 次调用解读。全程使用本地文件，无设备或基准服务会话。

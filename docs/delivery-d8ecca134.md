@@ -11,6 +11,8 @@
 
 两版的 16 条目标 Cargo 规则均使用 release。ThinLTO 覆盖直接编入共享库和模块的 C/C++，LibJSObjects 中的 VM.cpp 沿用 Release 优化。JIT 当前签名未声明或取得受限权限。布局、启动、媒体及性能等历史数据在下表保留原包归属。构建证据位于 `build/final-release-24.GJOwYW/pair/` 下各版的 `engine.json`、`qt-plugin.json` 和 `hap/release-evidence.*/package/`。
 
+取包时在上述 `pair/` 下选择 `ohos-browser`（普通版）或 `ohos-browser-webgl-shared-gpu`（GPU 版），两者的相对文件名均为 `hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap`。先用 `shasum -a 256 "$BROWSER_HAP"` 与上表对应版本逐字核对，再将同一文件用于覆盖安装。切回另一版时同样核对该版哈希，两版共用包名并保留用户设置。[安装、启动与打开网页](build-and-package.md#安装到真机并打开网页)
+
 | 用户目标 | 有证据的结果 | 交付前还缺什么 |
 | --- | --- | --- |
 | 对齐上游 | 主题补丁、上游删除文件的去向和逐库版本已归档。最终双包均从冻结源码构建，Qt 插件各自与 SDK strip 输出逐字节一致。最终普通版与 GPU 版在 HAD-W32 均 10/10 次到达欢迎页。 | 交付时记录与 master 的差距。[迁移表](upstream-2026-11-25.md) · [依赖版本](upstream-dependencies-d8ecca134.md) |
@@ -92,6 +94,8 @@ Speedometer 3.1 的默认 20 套、MotionMark 1.2 的默认 8 项、三份镜像
 第 37–39 批的严格守卫要求 SPEAKER 路由。#40 为已审计零命中的程序化滚动页提供显式模式：每臂记录前后路由与音量表，运行前、中、后实时核查渲染流，只接受零流或守卫确认的暂停音乐实例。项目流、未知流、取证失败或主机与设备任一实测采样间隔超过 1 秒，均中止该臂。即使间隔合格，仍可能漏掉完全落在采样间隙内的短流。[程序化滚动验收口径](ohos-performance-comparison.md#40-程序化滚动的音频验收口径)
 
 零命中模式只记录路由，不发音量键或改变输出设备。视频、OHAudio 和 JetStream 诊断子集继续要求播放或执行前验证全设备静音。FreeClip 2 两条可用路由的 MUSIC 均为 5，视频及 OHAudio 仍待用户在场接管音频输出后完成。
+
+JetStream 自选 60/64 项另有逐臂诊断入口，支持全设备静音核验或用户本人在场接管。完整清单、命令、异常收尾与成绩文件集中在[子集操作说明](jetstream-audio-38.md#持机者执行一臂诊断)。
 
 ### 启动图标与重新打包
 
