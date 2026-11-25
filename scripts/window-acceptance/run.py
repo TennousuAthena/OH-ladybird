@@ -20,6 +20,13 @@ HERE = Path(__file__).resolve().parent
 SDK = Path('/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony')
 
 
+def web_lock_checks(pages):
+    sequence = [pages[key] for key in ('ready', 'playing', 'returned', 'paused')]
+    return dict(sentinels=[page['held'] for page in sequence] == [False, True, True, False],
+                releases=[page['releases'] for page in sequence] == [0, 0, 1, 2],
+                pageErrors=all(not page['error'] for page in sequence))
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -28,6 +35,7 @@ def main():
     parser.add_argument('--hdc', default=str(SDK / 'toolchains/hdc'))
     parser.add_argument('--native', type=Path, default=SDK / 'native')
     parser.add_argument('--output', type=Path, required=True, help='本轮新目录')
+    parser.add_argument('--web-lock', action='store_true', help='在无媒体页面申请、隐藏、重新申请并释放亮屏锁')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     report = {'mode': 'device' if args.device else 'host', 'pages': {}, 'passed': False}
@@ -35,7 +43,7 @@ def main():
         temp = Path(work)
         root = temp / 'site'
         root.mkdir()
-        shutil.copy(HERE / 'page.html', root)
+        shutil.copy(HERE / ('web-lock.html' if args.web_lock else 'page.html'), root / 'page.html')
         keys = {name:uuid.uuid4().hex for name in ('ready', 'playing', 'returned', 'paused')}
 
         def receipt(stage):
@@ -56,9 +64,10 @@ def main():
             pending.replace(root / 'control.json')
 
         try:
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=12',
-                            '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', '4', '-c:v', 'libvpx',
-                            '-c:a', 'libopus', str(root / 'sample.webm')], check=True)
+            if not args.web_lock:
+                subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=12',
+                                '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', '4', '-c:v', 'libvpx',
+                                '-c:a', 'libopus', str(root / 'sample.webm')], check=True)
             (root / 'control.json').write_text('{"stop":false}')
             handler = runpy.run_path(str(HERE.parent / 'serve-browser-acceptance.py'))['IsolatedPageHandler']
             with ThreadingHTTPServer(('127.0.0.1', 0), partial(handler, directory=root, results_dir=args.output)) as server:
@@ -75,11 +84,14 @@ def main():
             checks = dict(secure=all(page['secure'] is True for page in report['pages'].values()),
                           sameDocument=all(page['documentId'] == ready['documentId'] for page in report['pages'].values()),
                           visibility=ready['visibility'] == playing['visibility'] == ['visible'] and
-                          returned['visibility'] == paused['visibility'] == ['visible', 'hidden', 'visible'],
-                          playback=ready['paused'] and playing['width'] > 0 and playing['time'] >= .15 and
-                          not playing['paused'] and not playing['error'] and paused['paused'],
-                          microphone=ready['permission'] == 'denied',
-                          webGamepads=all(page['gamepads'] == 0 for page in report['pages'].values()))
+                          returned['visibility'] == paused['visibility'] == ['visible', 'hidden', 'visible'])
+            if args.web_lock:
+                checks.update(web_lock_checks(report['pages']))
+            else:
+                checks.update(playback=ready['paused'] and playing['width'] > 0 and playing['time'] >= .15 and
+                              not playing['paused'] and not playing['error'] and paused['paused'],
+                              microphone=ready['permission'] == 'denied',
+                              webGamepads=all(page['gamepads'] == 0 for page in report['pages'].values()))
             if args.device:
                 checks.update(windowLocks=all(report[stage]['passed'] for stage in
                                               ('baseline', 'acquired', 'background', 'resumed', 'released')),

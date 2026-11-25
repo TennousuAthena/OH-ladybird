@@ -68,7 +68,8 @@ class PairRun(unittest.TestCase):
                                                                     restored=baseline, hapSha256=self.sha[edition])))
             if name == 'geometry':
                 dest.mkdir()
-                (dest/'summary.json').write_text(json.dumps([dict(rect=[0,0,w,750], qt=[w,750], safeArea=[0]*4) for w in range(600,605)]))
+                (dest/'summary.json').write_text(json.dumps([dict(rect=[0,0,w,750], qt=[w,750], fontHeight=18,
+                                                                  dpr=1.9, safeArea=[0]*4) for w in range(600,605)]))
             return int(fail == name)
 
         def audit(args, directory, baseline):

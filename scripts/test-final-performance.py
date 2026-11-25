@@ -39,10 +39,10 @@ class HostReplay(unittest.TestCase):
                     for label in ('conditions.txt','conditions-end.txt'):
                         (directory/label).write_text(POWER.replace('Refresh: 20',f'Refresh: {index}'))
                     bundle = api['stats']['SYSTEM' if browser == 'system' else 'LADY']
-                    data = dict(bundle=bundle,device='fixture',processes=[dict(pid=1,pssKiB=123)],attributedPssKiB=123)
+                    data = dict(bundle=bundle,device='fixture',processes=[dict(name=bundle,pid=1,pssKiB=123)],attributedPssKiB=123)
                     api['write_record'](directory/'pss/summary.json',data)
                     row = dict(suite='mirror',page='go',api='L2',pair=pair,browser=browser,runId=f'{index:032x}',
-                               valid=True,timing=dict(loadEventEnd=10,domContentLoadedEventEnd=8),pssKiB=123,
+                               valid=True,timing=dict(responseStart=2,loadEventEnd=10,domContentLoadedEventEnd=8),pssKiB=123,
                                lastRefresh=index,lastScreenOff=10,brightness=2,screenRect=[0,0,100,100],viewport=[60,60],
                                fontScale=1,refreshHz=60,workloadSha256='b'*64)
                     api['write_record'](session/'results'/f'go-{pair}-{browser}.json',dict(row,pair=str(pair),userAgent='HuaweiBrowser/1'))
@@ -54,6 +54,7 @@ class HostReplay(unittest.TestCase):
             api['write_record'](root/'19-report.json',batch)
             report = api['stats']['report'](root,sha)
             self.assertEqual(report['comparisons']['system']['mirror-go']['validPairs'],5)
+            self.assertEqual(report['comparisons']['system']['mirror-go']['metrics']['responseStartMs']['system']['median'],2)
             self.assertEqual(report['comparisons']['system']['pss-go']['metrics']['pssKiB']['final']['median'],123)
             self.assertFalse(report['comparisons']['0047']['mirror-go']['complete'])
             self.assertFalse(api['stats']['report'](root,'c'*64)['comparisons']['system']['mirror-go']['complete'])

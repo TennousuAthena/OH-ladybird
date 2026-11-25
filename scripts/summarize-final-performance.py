@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 BASELINE = '3e612f90652811fd11f4e61c7031a7e990bd9bddf13eb67d25631cf39f4afb62'
 LADY = 'moe.kiwi.ladybird'
 SYSTEM = 'com.huawei.hmos.browser'
+speedometer = runpy.run_path(str(Path(__file__).with_name('report-speedometer-rounds.py')))
 parse_conditions = runpy.run_path(str(Path(__file__).parent / 'media-measure/conditions.py'))['parse_conditions']
 BENCH = ('JetStream2.2', 'MotionMark1.2', 'Speedometer3.1')
 CASES = ('fps', 'cold', *BENCH, *(f'video-{codec}-{mode}' for codec in ('h264', 'hevc', 'av1') for mode in ('off', 'on')),
@@ -99,7 +100,10 @@ def extract(case, entry, source, data, bundle):
         receipt = read(source.parent / entry['webReceipt'])
         require((directory / 'run-id.txt').read_text().strip() == rid and receipt['valid'] is True and
                 (receipt['runId'], receipt['suite'], receipt['score']) == (rid, case, row['score']), '网页成绩不匹配')
-        return dict(score=number(row['score']))
+        metrics = dict(score=number(row['score']))
+        if case == 'Speedometer3.1':
+            metrics.update(speedometer['full_run_readings'](receipt))
+        return metrics
     if case == 'fps':
         trace = read(directory / 'scroll/summary.json')
         require(row['suite'] == 'navigation' and row['scroll'] == trace and trace['valid'] is True and
@@ -107,12 +111,16 @@ def extract(case, entry, source, data, bundle):
         return dict(fps=number(trace['intervalFps']), p95Ms=number(trace['p95Ms']))
     kind, page = case.split('-')
     require(row['suite'] == 'mirror' and row['page'] == page and row['valid'] is True, '镜像页不符')
+    original = read(source.parent / entry['webReceipt'])
+    require(original['valid'] is True and original['api'] == 'L2' and original['pair'] == str(row['pair']) and all(
+        original[key] == row[key] for key in ('browser','page','timing','api','viewport')), '镜像网页回传不符')
     if kind == 'mirror':
-        return dict(loadMs=number(row['timing']['loadEventEnd']), domMs=number(row['timing']['domContentLoadedEventEnd']))
+        return dict(responseStartMs=number(row['timing']['responseStart']), loadMs=number(row['timing']['loadEventEnd']),
+                    domMs=number(row['timing']['domContentLoadedEventEnd']))
     pss = read(directory / 'pss/summary.json')
     processes = pss['processes']
     require(not pss.get('error') and pss['bundle'] == bundle and pss['device'] == entry['conditions']['device'] and
-            len({p['pid'] for p in processes}) == len(processes) and
+            any(p['name'] == bundle for p in processes) and len({p['pid'] for p in processes}) == len(processes) and
             sum(number(p['pssKiB'], True) for p in processes) == pss['attributedPssKiB'] == row['pssKiB'], 'PSS 进程归属或合计不符')
     return dict(pssKiB=number(row['pssKiB']))
 
@@ -236,6 +244,7 @@ def holder_page(folder, page, receipt, batch):
     previous, first, version = -1, None, None
     observed = None
     recorded = {}
+    measurements = {}
     missing = set()
     for index in range(0, len(rows), 2):
         left, right = rows[index:index+2]
@@ -265,18 +274,17 @@ def holder_page(folder, page, receipt, batch):
                 case = 'Speedometer3.1'
                 web = folder/'results'/(row['runId']+'.json')
                 entry = dict(runId=row['runId'], conditions=row, webReceipt=str(web.resolve()))
-                extract(case, entry, source, rows, bundle)
+                measurements[row['runId']] = extract(case, entry, source, rows, bundle)
             else:
                 web = folder/'results'/f"{page}-{row['pair']}-{row['browser']}.json"
-                original = read(web)
-                require(original['valid'] is True and original['pair'] == str(row['pair']) and all(
-                    original[key] == row[key] for key in ('browser','page','timing','api','viewport')), '镜像网页回传不符')
                 device = read(directory/'pss/summary.json')['device']
                 conditions = dict(device=device, screenRect=row['screenRect'], brightness=row['brightness'])
                 require(observed in (None, conditions), '设备、窗口或亮度漂移')
                 observed = conditions
+                readings = measurements[row['runId']] = {}
                 for kind in ('mirror','pss'):
-                    extract(kind+'-'+page, dict(runId=row['runId'], conditions=conditions), source, rows, bundle)
+                    entry = dict(runId=row['runId'], conditions=conditions, webReceipt=str(web.resolve()))
+                    readings.update(extract(kind+'-'+page, entry, source, rows, bundle))
             if bundle == SYSTEM:
                 ua = read(web)['userAgent']
                 require('HuaweiBrowser/' in ua and version in (None, ua), '系统浏览器版本漂移')
@@ -284,18 +292,17 @@ def holder_page(folder, page, receipt, batch):
     result = dict(pairs=len(rows)//2, source=str(source), rowsSha256=receipt['rowsSha256'], runIds=ids,
                   systemUserAgent=version, conditions={**(observed or {}), **recorded}, missingObservations=sorted(missing))
     if len(rows) >= 10:
-        summary = runpy.run_path(str(Path(__file__).with_name('summarize-paired-benchmark.py')))['summarize'](rows)
-        result['metrics'] = summary['metrics']
-        for key, metric in result['metrics'].items():
-            def reading(row):
-                if key in ('loadMs', 'domMs') and 'timing' in row:
-                    return row['timing']['loadEventEnd' if key == 'loadMs' else 'domContentLoadedEventEnd']
-                return row[key]
-            deltas = []
-            for index in range(0, len(rows), 2):
-                pair = {row['browser']: reading(row) for row in rows[index:index+2]}
-                deltas.append(pair['ladybird'] - pair['system'])
-            metric['medianPairedDelta'] = median(deltas)
+        require(len({row['pair'] for row in rows}) == len(rows)//2 and all(
+            all(row[key] == rows[0][key] for key in ('suite', 'screenRect', 'brightness')) for row in rows), '重复轮次或条件漂移')
+        result['metrics'] = {}
+        for key in measurements[ids[0]]:
+            values = {side: [measurements[row['runId']][key] for row in rows if row['browser'] == side]
+                      for side in ('ladybird', 'system')}
+            metric = {side: dict(median=median(nums), min=min(nums), max=max(nums)) for side, nums in values.items()}
+            pairs = list(zip(values['ladybird'], values['system']))
+            metric.update(medianPairedDelta=median(left-right for left, right in pairs),
+                          medianPairedRatioLadybirdToSystem=median(left/right for left, right in pairs))
+            result['metrics'][key] = metric
     return result
 
 
@@ -345,8 +352,8 @@ def report(root, final_sha, holder=None):
         for page, evidence in native.get('pages', {}).items():
             if evidence.get('pairs', 0) < 5 or evidence.get('missingObservations') or 'metrics' not in evidence:
                 continue
-            mapping = {'Speedometer3.1': ['score']} if page == 'speed' else {
-                'mirror-'+page: ['loadMs', 'domMs'], 'pss-'+page: ['pssKiB']}
+            mapping = {'Speedometer3.1': ['score', *speedometer['TARGETS']]} if page == 'speed' else {
+                'mirror-'+page: ['responseStartMs', 'loadMs', 'domMs'], 'pss-'+page: ['pssKiB']}
             for case, keys in mapping.items():
                 if comparisons['system'][case]['complete'] or comparisons['0047'][case].get('accepted') and any(
                         arm['runId'] in evidence['runIds'] for pair in comparisons['0047'][case]['accepted'] for arm in pair['runs']):

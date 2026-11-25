@@ -3,7 +3,11 @@ import argparse
 import json
 import math
 import re
+import runpy
+from collections import Counter
 from pathlib import Path
+
+speedometer = runpy.run_path(str(Path(__file__).with_name('report-speedometer-rounds.py')))
 
 
 def read(path):
@@ -17,7 +21,7 @@ def values(row, case, directory, devices):
         raw = read(directory.parent / 'results' / (row['runId'] + '.json'))
         if any(raw[key] != row[key] for key in ('runId', 'suite', 'score', 'valid', 'viewport')) or len(raw['details']) != 10:
             raise ValueError('Speedometer 与网页原始十迭代回执不匹配')
-        return {'score': row['score']}
+        return {'score': row['score'], **speedometer['full_run_readings'](raw)}
     if (row.get('suite'), row.get('page'), row.get('api')) != ('mirror', case, 'L2'):
         raise ValueError('镜像页或 Navigation Timing 层级不匹配')
     raw = read(directory.parent / 'mirror-results' / f"{case}-{row['pair']}-ladybird.json")
@@ -88,7 +92,10 @@ def report(packages, without, with_patch):
                           temperatureTenthsC=[before['temperatureTenthsC'], after['temperatureTenthsC']],
                           without=baseline, with0054=candidate,
                           deltaAfterMinusBefore={name: candidate[name] - value for name, value in baseline.items()}))
-    return dict(sha256=digests, device=devices.pop(), speedometerSkipped=skipped, pairs=pairs)
+    counts = Counter(pair['case'] for pair in pairs)
+    missing = {case: 5-counts[case] for case in ('go', 'lua', 'python', 'speedometer') if counts[case] < 5}
+    return dict(sha256=digests, device=devices.pop(), speedometerSkipped=skipped, pairs=pairs,
+                validPairs=counts, missingPairs=missing, complete=not missing)
 
 
 if __name__ == '__main__':
@@ -96,4 +103,6 @@ if __name__ == '__main__':
     for argument in ('packages', 'without', 'with0054'):
         parser.add_argument(argument, type=Path)
     args = parser.parse_args()
-    print(json.dumps(report(read(args.packages), args.without, args.with0054), indent=2, ensure_ascii=False))
+    result = report(read(args.packages), args.without, args.with0054)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    raise SystemExit(0 if result['complete'] else 2)

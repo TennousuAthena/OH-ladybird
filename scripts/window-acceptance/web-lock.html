@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>网页保持亮屏验收</title>
+<style>html,body,button{width:100%;height:100%;margin:0}</style><button>申请屏幕保持亮屏</button>
+<script>
+const keys = new URLSearchParams(location.search);
+const documentId = crypto.randomUUID();
+const visibility = [document.visibilityState];
+let sentinel;
+let releases = 0;
+let error = '';
+async function receipt(stage) {
+    const runId = keys.get(stage);
+    const result = {runId, stage, documentId, visibility: [...visibility], secure: isSecureContext,
+        held: sentinel?.released === false && sentinel.type === 'screen', releases, error};
+    const response = await fetch('/results/' + runId, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(result)});
+    if (!response.ok) throw Error('receipt ' + response.status);
+}
+async function acquire(stage) {
+    try {
+        sentinel = await navigator.wakeLock.request('screen');
+        sentinel.addEventListener('release', () => { ++releases; }, {once:true});
+    } catch (exception) { error = exception.name; }
+    await receipt(stage);
+}
+document.querySelector('button').onclick = () => acquire('playing');
+document.addEventListener('visibilitychange', async () => {
+    visibility.push(document.visibilityState);
+    if (document.visibilityState === 'visible' && visibility.includes('hidden')) await acquire('returned');
+});
+(async () => {
+    await receipt('ready');
+    try {
+        for (let attempt = 0; attempt < 480; ++attempt) {
+            const response = await fetch('control.json', {cache:'no-store'});
+            if ((await response.json()).stop) break;
+            await new Promise(resolve => setTimeout(resolve, 250));
+        }
+    } finally {
+        if (sentinel) await sentinel.release();
+        await receipt('paused');
+    }
+})();
+</script></html>

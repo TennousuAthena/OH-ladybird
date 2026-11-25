@@ -38,6 +38,8 @@ GPU 包使用 gpu/jit。各版的采集日志与原始文件在对应子目录�
 
 ## 本次主机核查
 
+监督 #11、#19 的逐项入口、专项前提和一次离线复核见[双包覆盖表](final-coverage-11-19.md)。
+
     python3 scripts/final-pair-regression.py replay --pair build/device-batch-release --history build --output "$OUT"
 
 对历史双包实物重算 SHA 后回放安装和启动，每包各两项通过。普通包为 25344c0a0b17890cdbc6ef4f4b0251ef4374278ad35da8d78c0bfdb9b0c645f0，GPU 包为 f3411f74505ca8b46e84eb0b630ab402befec4f48d0125e6be8b9f38359c1758。独立的历史 JIT 手工包为 9c1009cd0081855726c241d2346f759c030a54dfb725a35edb6b08e9503af73a，重启后父 PID 29602、WebContent PID 30464，实际关闭，原因为 acl-denied。最终双包需各自生成当前回执。

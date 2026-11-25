@@ -2,6 +2,7 @@
 """Read the original paired phone JSON or the archived one-suite Qt results."""
 import argparse
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 import re
@@ -10,6 +11,32 @@ from statistics import median
 
 SUITES = ('React-Stockcharts-SVG', 'NewsSite-Next', 'TodoMVC-jQuery')
 ROOT = Path(__file__).resolve().parents[1]
+TARGETS = {'svgMs': (SUITES[0], ('Render', 'PanTheChart', 'ZoomTheChart')),
+           'newsSiteMs': (SUITES[1], ('NavigateToUS', 'NavigateToWorld', 'NavigateToPolitics')),
+           'jqueryMs': (SUITES[2], ('Adding100Items', 'CompletingAllItems', 'DeletingAllItems'))}
+
+
+def full_run_readings(payload):
+    details = payload['details']
+    if payload['valid'] is not True or payload['suite'] != 'Speedometer3.1' or len(details) != 10:
+        raise ValueError('Speedometer 需要完整十次迭代')
+    totals = defaultdict(list)
+    for iteration in details:
+        suites = iteration['tests']
+        if len(suites) != 20 or sum(len(suite['tests']) for suite in suites.values()) != 58:
+            raise ValueError('Speedometer 默认二十项、五十八步不完整')
+        for key, (name, steps) in TARGETS.items():
+            suite = suites[name]
+            total = suite['total']
+            if type(total) not in (float, int) or not math.isfinite(total) or total <= 0 or set(suite['tests']) != set(steps):
+                raise ValueError(f'{name} 总耗时或步骤不完整')
+            for step in steps:
+                for phase in ('Sync', 'Async'):
+                    value = suite['tests'][step]['tests'][phase]
+                    if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
+                        raise ValueError(f'{name}/{step}/{phase} 耗时无效')
+            totals[key].append(total)
+    return {key: median(values) for key, values in totals.items()}
 
 
 def summarize_run(payload, suite):

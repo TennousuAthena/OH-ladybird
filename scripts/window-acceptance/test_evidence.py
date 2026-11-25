@@ -22,6 +22,17 @@ def table(*entries):
 
 
 class WindowLockTests(unittest.TestCase):
+    def test_web_sentinels(self):
+        from run import web_lock_checks
+        pages = dict(zip(('ready','playing','returned','paused'),
+                         (dict(held=held, releases=count, error='') for held, count in
+                          [(False,0),(True,0),(True,1),(False,2)])))
+        self.assertTrue(all(web_lock_checks(pages).values()))
+        pages['returned']['releases'] = 0
+        self.assertFalse(web_lock_checks(pages)['releases'])
+        pages['paused']['held'] = True
+        self.assertFalse(web_lock_checks(pages)['sentinels'])
+
     def test_service_holds_exact_screen_lock(self):
         self.assertTrue(owned_lock(table(('SCREEN', 'windowLock_177', 1)), '177'))
 

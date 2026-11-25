@@ -108,9 +108,13 @@ class PerformanceTest(unittest.TestCase):
         trace = dict(valid=True, matched=100, acquired=101, intervalFps=60, p95Ms=16.7)
         write(directory / 'scroll/summary.json', trace)
         self.assertEqual(values('fps', [dict(row, suite='navigation', scroll=trace)])['fps'], 60)
-        mirror = dict(row, suite='mirror', page='lua', timing=dict(loadEventEnd=20, domContentLoadedEventEnd=10), pssKiB=123)
+        mirror = dict(row, suite='mirror', page='lua', api='L2', viewport=[100,100],
+                      timing=dict(responseStart=3, loadEventEnd=20, domContentLoadedEventEnd=10), pssKiB=123)
+        write(source.parent / entry['webReceipt'], dict(mirror, pair='1'))
         self.assertEqual(values('mirror-lua', [mirror])['domMs'], 10)
-        write(directory / 'pss/summary.json', dict(bundle=api['LADY'], device='tablet', processes=[dict(pid=2, pssKiB=123)], attributedPssKiB=123))
+        with self.assertRaises(ValueError):
+            values('mirror-lua', [dict(mirror, timing=dict(mirror['timing'], responseStart=8))])
+        write(directory / 'pss/summary.json', dict(bundle=api['LADY'], device='tablet', processes=[dict(name=api['LADY'], pid=2, pssKiB=123)], attributedPssKiB=123))
         self.assertEqual(values('pss-lua', [mirror])['pssKiB'], 123)
         cold = dict(url='http://localhost/'+rid, pair=1, bundle=api['LADY'], passed=True, firstFrame=dict(ms=80),
                     domClickMs=300, firstInteractiveBoundsMs=[290, 310], brightnessBefore=2, brightnessAfter=2, screenRect=row['screenRect'])

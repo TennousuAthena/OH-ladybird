@@ -19,6 +19,8 @@ ROOT = SCRIPTS.parent
 SIGNED = 'hap/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap'
 SETTINGS = ('browser-experimental.json', 'browser-performance-options.json')
 MANUAL = {'proxy': 'collect-proxy-0048.py 需要专用 SSID、持机设置与恢复',
+          'physical-gamepad': '连接实体手柄，核对系统标识、网页连接事件、按键及轴值',
+          'physical-touchpad': '用物理触控板核对滚动、缩放与系统手势避让',
           'clipboard': '跨应用剪贴板需要可覆盖原内容的测试账户',
           'media-volume': 'media-measure/suite.py 涉及系统音量与输出路由，需确认基准'}
 
@@ -83,6 +85,7 @@ def commands(args, edition, hap, directory):
         step('tabs', 'collect-navigation-tabs.py', *target, '--ocr', args.ocr, '--new-tab'),
         step('files.json', 'check-platform-io-0049.py', *target, '--collect', '--ocr', args.ocr, output='--output'),
         step('window', 'window-acceptance/run.py', *target, output='--output'),
+        step('web-wake-lock', 'window-acceptance/run.py', *target, '--web-lock', output='--output'),
         step('memory', 'memory-pressure-0051/accept.py', *target, output='--output'),
     ])
 
@@ -237,9 +240,10 @@ def main():
                             and result['device'] == args.device and result['restored'] == baseline, 'JIT 界面或恢复回执不符')
                 elif name == 'geometry':
                     samples = read(evidence / 'summary.json')
-                    require(len({tuple(sample['rect']) for sample in samples}) >= 5 and
-                            all(min(sample['qt']) > 0 and len(sample['safeArea']) == 4 for sample in samples),
-                            '实际窗口尺寸不足五档或缺少 Qt 几何和避让区')
+                    require(len({tuple(sample['rect'][2:]) for sample in samples}) >= 5 and
+                            all(min(sample['qt']) > 0 and sample['fontHeight'] > 0 and sample['dpr'] > 0 and
+                                len(sample['safeArea']) == 4 and min(sample['safeArea']) >= 0 for sample in samples),
+                            '实际窗口尺寸不足五档或缺少 Qt 几何、字号、密度和避让区')
                 row['status'] = '通过'
             except Exception as error:
                 row.update(status='失败', reason=str(error))

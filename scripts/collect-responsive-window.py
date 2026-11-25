@@ -52,7 +52,9 @@ def main():
                 hdc('shell','snapshot_display','-f',remote);hdc('file','recv',remote,image)
             finally: hdc('shell','rm','-f',remote)
             with Image.open(image) as photo: photo.crop((x,y,x+w,y+h)).save(dest/(name+'-window.png'))
-            rows.append(dict(requested=[width,height],rect=rect,actualVp=[round(w/density,2),round(h/density,2)],qt=[qt['width'],qt['height']],dpr=qt['devicePixelRatio'],safeArea=qt['safeAreaMargins'],pid=pid))
+            rows.append(dict(requested=[width,height],rect=rect,actualVp=[round(w/density,2),round(h/density,2)],
+                             qt=[qt['width'],qt['height']],dpr=qt['devicePixelRatio'],safeArea=qt['safeAreaMargins'],
+                             fontHeight=qt['fontHeight'],pid=pid))
             (dest/'summary.json').write_text(json.dumps(rows,indent=2));print(rows[-1],flush=True)
     finally:
         pid, restored = resize('restore', original[2], original[3])

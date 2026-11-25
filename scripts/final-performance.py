@@ -176,6 +176,9 @@ def derive(archive, arm):
     if case in stats['BENCH']:
         results = arm/'capture/results'
         entry['webReceipt'] = os.path.relpath(results/(rid+'.json'), source.parent)
+    elif case.startswith('mirror-'):
+        filename = f"{row['page']}-{row['pair']}-{row['browser']}.json"
+        entry['webReceipt'] = os.path.relpath(arm/'results'/filename, source.parent)
     return entry
 
 
