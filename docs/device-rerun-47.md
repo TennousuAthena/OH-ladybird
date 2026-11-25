@@ -401,6 +401,10 @@ python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 
 ## #64 真机调优 A/B（待测）
 
+**GPU 绘制须单独配对。** 两个 release58 包默认均请求 CPU。在同一 GPU 包 aaa8fc85 上仅切换 `pageGpuPainting`，按界面确认并冷启动，每臂存下 loader 的 `pageGpuPaintingEffective`、`paintingBackendRequested`、实际上下文或回退日志，核对终点和页面像素。实际后端无法确认的臂单列。CPU/GPU 交替先后取五个有效对，完成后恢复原设置；模拟器图形栈不能代表真机。
+
+**调用栈在单独的诊断轮采集。** 通过原入场和渲染流守卫后，在已核实焦点的项目窗关闭周期 PNG，记下 Browser PID 和 /proc/PID/stat 的启动时间。使用本轮专属临时路径，在页面放行前启动 `hiperf record -e sw-cpu-clock --clockid monotonic -m 64 -f 99 -d 10 -p "$PID" -s fp -o "$OUT"`（设备 shell 内执行）。同步保存页面放行、frame30–210 单调时钟和采后 PID/启动时间。FP 无法恢复调用者时在独立轮改用 `-s dwarf`。按包内 ELF Build ID、QtMainThread 和页面时间窗复算，列出有效栈深、目标叶样本数、可识别直接调用者数及未知数。诊断后取回并清理本轮文件，正式五对另行无采样运行。
+
 先按步骤 3 保存 release58 普通包对系统浏览器的滚动五对和完整 Speedometer 3.1 五对。在同一台 HAD-W32 上另做 release58 与 0047 的成对对照，两种对照分别记账。以下载包 SHA、夹具 SHA、同一窗口和刷新率、亮度、路由、输入守卫及启动参数绑定各臂，交替先后顺序。进入测量前逐臂核对 loader 中的 periodicSnapshotsEnabled 为 false。模拟器子项的耗时和页面 rAF 间隔保留在[线下热点调查](release58-emulator-profile-64.md)。
 
 如后续有可独立切换的候选，以同一版本的关闭／开启组成 A/B，每次只改一个因素。滚动用系统已呈现帧的 FPS、帧间隔 P95，并核对像素与终点；JS 用完整 Speedometer 总分与对应子步骤耗时。按五个有效对报告逐对差值、范围和作废原因。设备可用后才判定是否采用；采样开关对照、模拟器单轮或单独一个子项均不能证明正式包提速。暂未产生候选包或真机收益数字。

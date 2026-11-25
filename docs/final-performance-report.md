@@ -2,6 +2,8 @@
 
 ### HAD-W32 已有实测与最终包状态
 
+release58 两包在模拟器默认态的 loader 都记录了 `paintingBackendRequested=CPU`。要评估 GPU 绘制，需要在同一 GPU 签名包打开普通网页 GPU 绘制选项、确认并冷启动，与关闭状态做真机配对。模拟器图形栈不能代表 HAD-W32。[真机 A/B 手册](device-rerun-47.md#64-真机调优-ab待测)
+
 最大已知差距是滚动和 Speedometer。最终普通包（a5a85388）和 GPU 包（aaa8fc85）只有构建级优化（Release、ThinLTO、Rust release），尚无真机实测收益。[最终包性能状态](ohos-performance-comparison.md)
 
 11 月 25 日的旧普通包（8efa6cab）与系统浏览器的 Go、Lua、Python 暖进程导航各收齐五对，另有五轮单臂冷启动首帧，中位数 2057.77 ms（2045.45–2139.09 ms）。系统浏览器与原六窗共享进程，缺冷启动对照，系统侧 PSS 含原有窗口，不可比。旧 GPU 对 0047 的 Go 两次尝试均为 0/5。[旧普通包的三页导航](ohos-performance-comparison.md#30-最终包三镜像实测2026-11-25)
