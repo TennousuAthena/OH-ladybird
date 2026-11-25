@@ -20,6 +20,14 @@ uv run --isolated --with PySide6-Essentials==6.10.2 python scripts/test-platform
 
 ## 设备验收
 
+HAD-W32 的下载、选文件和权限拒绝可由持有设备独占权的主代理一键采集。使用包含 0049 的可调试包和已编译的主机 OCR 程序。
+
+~~~sh
+python3 scripts/check-platform-io-0049.py --collect --device "$DEVICE" --output "$RUN/files-permissions.json"
+~~~
+
+采集器检查包权限，连续下载两份同名附件并核对内容，取消一次系统选择器，再选中专用目录内的随机样本并由网页逐字节核对。传感器与通知按各自回执判定。只点击焦点窗口内唯一匹配的控件，找不到控件时将失败步骤写入 JSON。主机 OCR 默认使用 build/read-device-screenshot，可用 --ocr 覆盖。选取样本默认放在 /storage/Users/currentUser/Download 下的本轮子目录，--picker-directory 可指定系统选择器中可见的另一下载目录。目录创建或摘要检查失败会终止。退出时清理本轮选择样本和转发，应用私有 Downloads 中保留两个验收下载；通知拒绝限于本轮回环来源。此模式不读取或写入剪贴板。主机回放命令为 python3 scripts/test-platform-io-collect.py。
+
 使用支持原生子进程的一次性测试设备环境，安装包含 0049 的可调试 HAP。模拟器应关闭宿主剪贴板同步，只保留合成数据。脚本只在给出目标 ID 和隔离确认时调用 HDC。启动前读取指定包的权限声明，若声明相机、麦克风、定位或模糊定位则退出。
 
 ```sh

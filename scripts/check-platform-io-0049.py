@@ -28,6 +28,9 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == self.server.prefix:
             data, mime = PAGE.read_bytes(), 'text/html; charset=utf-8'
+            if getattr(self.server, 'automated', False):
+                controls = PAGE.with_name('platform-io-collect.js').read_bytes()
+                data = data.replace(b'</html>', b'<script>' + controls + b'</script></html>')
         elif self.path == self.server.prefix + self.server.filename:
             data, mime = self.server.payload, 'application/octet-stream'
         else:
@@ -62,14 +65,17 @@ class Fixture(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument('--device', help='explicit, disposable emulator target ID')
+    target.add_argument('--device', help='explicit HAD-W32 target for --collect, or disposable emulator for --isolated')
     target.add_argument('--host-only', action='store_true', help='serve the fixture without HDC')
     parser.add_argument('--isolated', action='store_true', help='device is disposable, with clipboard sync off and no personal data')
+    parser.add_argument('--collect', action='store_true', help='自动验收下载、文件选择及权限，无剪贴板交互')
+    parser.add_argument('--ocr', type=Path, default=PAGE.parents[2] / 'build/read-device-screenshot')
+    parser.add_argument('--picker-directory', default='/storage/Users/currentUser/Download', help='系统文件选择器中的下载目录')
     parser.add_argument('--hdc', default='/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc')
     parser.add_argument('--output', type=Path, required=True, help='new result file')
     parser.add_argument('--timeout', type=int, default=300)
     args = parser.parse_args()
-    if args.device and not args.isolated:
+    if args.device and not (args.isolated or args.collect):
         parser.error('device mode requires --isolated')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
@@ -83,6 +89,7 @@ def main():
     token = secrets.token_hex(12)
     with args.output.open('x', encoding='utf-8') as output, ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server:
         server.prefix = f'/{token}/'
+        server.automated = args.collect
         server.origin = f'http://127.0.0.1:{server.server_port}'
         server.filename = f'ladybird-{token}.txt'
         server.payload = f'Ladybird-{token}\n'.encode()
@@ -96,6 +103,8 @@ def main():
         thread.start()
         try:
             if args.device:
+                if args.collect and hdc('shell', 'param get const.product.model').strip() != 'HAD-W32':
+                    raise RuntimeError('自动采集仅支持 HAD-W32')
                 dump = hdc('shell', 'bm', 'dump', '-n', BUNDLE)
                 bundle = json.loads(dump[dump.index('{'):])
                 requested = bundle['reqPermissions']
@@ -113,6 +122,9 @@ def main():
                 command = ['aa', 'start', '-a', 'QAbility', '-b', BUNDLE, '-m', 'entry', '--ps', 'io.qt.appArgsJson', json.dumps([url])]
                 hdc('shell', shlex.join(command))
             print(url, flush=True)
+            if args.device and args.collect:
+                from platform_io_collect import collect
+                collect(server, hdc, args.ocr, args.picker_directory, report, args.timeout)
             if not server.finished.wait(args.timeout):
                 raise TimeoutError('no final page receipt')
             if args.device:
@@ -134,15 +146,23 @@ def main():
                                 report['downloads'][filename] = 'missing-or-mismatch'
                                 break
                             time.sleep(.25)
+        except BaseException as error:
+            report['error'] = str(error) or type(error).__name__
+            raise
         finally:
             try:
                 if forwarded:
                     hdc('fport', 'rm', port, port)
+            except Exception as error:
+                report['cleanupError'] = str(error)
+                raise
             finally:
                 server.shutdown()
                 thread.join()
                 values = report['page'] = server.values
-                report['passed'] = (server.finished.is_set() and values.get('paste') == values.get('selected') == 'match'
+                report['profile'] = 'files-and-permissions' if args.collect else 'clipboard-files-and-permissions'
+                report['passed'] = ('error' not in report and 'cleanupError' not in report and server.finished.is_set()
+                    and (args.collect or values.get('paste') == 'match') and values.get('selected') == 'match'
                     and values.get('cancel') == 'cancel' and values.get('location') == 'denied'
                     and values.get('microphoneState') == 'denied' and values.get('microphone') in ('NotAllowedError', 'NotFoundError')
                     and values.get('camera') in ('NotSupportedError', 'NotAllowedError')

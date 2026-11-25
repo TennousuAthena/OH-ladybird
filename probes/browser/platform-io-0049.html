@@ -12,8 +12,7 @@
 const token = location.pathname.split('/')[1];
 const name = 'ladybird-' + token + '.txt';
 const markerText = 'Ladybird-' + token;
-const bytes = new TextEncoder().encode(markerText + '
-');
+const bytes = new TextEncoder().encode(markerText + '\n');
 const results = {};
 const element = id => document.getElementById(id);
 function record(key, value) {
