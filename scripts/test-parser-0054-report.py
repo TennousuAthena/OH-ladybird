@@ -10,7 +10,7 @@ report = runpy.run_path(str(Path(__file__).with_name('report-parser-0054-pairs.p
 
 
 class PairCounts(unittest.TestCase):
-    def evaluate(self, count, skip_speed):
+    def evaluate(self, count, skip_speed, speed_pairs=1):
         with tempfile.TemporaryDirectory() as temp:
             directories = []
             packages = dict(matchedForMeasurement=True)
@@ -33,7 +33,7 @@ class PairCounts(unittest.TestCase):
                     (directory/case).mkdir()
                     rows = [dict(browser='ladybird', valid=True, pair=pair, runId=f'{arm*1000+index*100+pair:032x}',
                                  temperatureTenthsC=300, viewport=[500,500], screenRect=[0,0,900,900], brightness=20)
-                            for pair in range(1,count+1)]
+                            for pair in range(1, (speed_pairs if case == 'speedometer' else count) + 1)]
                     (directory/case/'summary.json').write_text(json.dumps(rows))
             def readings(row, case, directory, devices):
                 devices.add('fixture')
@@ -42,14 +42,19 @@ class PairCounts(unittest.TestCase):
                 return report(packages, *directories)
 
     def test_single_pair_or_skipped_speed_is_incomplete(self):
-        self.assertEqual(self.evaluate(1, False)['missingPairs'], dict.fromkeys(('go','lua','python','speedometer'),4))
+        self.assertEqual(self.evaluate(1, False)['missingPairs'], dict.fromkeys(('go','lua','python'),4))
         partial = self.evaluate(5, True)
         self.assertFalse(partial['complete'])
-        self.assertEqual(partial['missingPairs'], {'speedometer':5})
+        self.assertEqual(partial['missingPairs'], {'speedometer':1})
         self.assertEqual(len(partial['pairs']), 15)
 
-    def test_five_pairs_per_case(self):
-        self.assertTrue(self.evaluate(5, False)['complete'])
+    def test_one_speed_pair_and_five_per_mirror(self):
+        result = self.evaluate(5, False)
+        self.assertTrue(result['complete'])
+        self.assertEqual(len(result['pairs']), 16)
+
+    def test_extra_speed_pairs_are_preserved(self):
+        self.assertEqual(self.evaluate(5, False, speed_pairs=5)['validPairs']['speedometer'], 5)
 
 
 if __name__ == '__main__':

@@ -183,7 +183,7 @@ packages.json 的 matchedForMeasurement 为 true 后再安排同一台 HAD-W32 �
         python3 scripts/collect-paired-navigation.py --browser ladybird --pairs 5 --device "$DEVICE" --ocr "$OCR" --port "$PORT" --suite mirror --mirror "$site" --mirror-port "$MIRROR_PORT" --mirror-pss --results "$ARM/mirror-results" --output-dir "$ARM/$site" || exit 1
     done
 
-Speedometer 沿用持机者的严格静音流程。先在同一签名安装回执下用 media-measure/quiet-browserbench.py 的 Session 核实机型并静音，调用采集器 main 时传入 before_start=session.before、after_result=session.after，在 finally 中恢复。两臂参数均为 --browser ladybird --suite Speedometer3.1 --pairs 5，输出到本臂 speedometer/ 和 results/。若预检未过，保留原始错误，在本臂 speed-skipped.txt 填原因；汇总器仍可输出已完成的镜像配对。单轮只作筛查。
+Speedometer 沿用持机者的严格静音流程。先在同一签名安装回执下用 media-measure/quiet-browserbench.py 的 Session 核实机型并静音，调用采集器 main 时传入 before_start=session.before、after_result=session.after，在 finally 中恢复。两臂参数均为 --browser ladybird --suite Speedometer3.1 --pairs 1，输出到本臂 speedometer/ 和 results/。若预检未过，保留原始错误，在本臂 speed-skipped.txt 填原因；汇总器仍可输出已完成的镜像配对。单轮只作筛查。
 
 收齐后在主机运行以下命令。每页输出 A、B 和 B−A 的 responseStart、DOMContentLoaded 结束、loadEventEnd（ms）及同轮进程组 PSS（KiB）。Speedometer 输出两侧得分及分差。不同轮次、缺原始回传、PSS 进程集合变化、安装或设置回执不匹配均保留为缺项。首轮一对仅作回归筛查；固定本地文档与一个综合套件不能代表所有站点。
 

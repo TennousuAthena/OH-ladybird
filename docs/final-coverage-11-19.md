@@ -9,7 +9,7 @@
 | #11 绘制、IPC | 归档 Compositor 调用树、显示列表接收处理器计时与 mach-final 发送计数、大小及线程 CPU 时间。 | 进程、计时口径和采样窗口各异，禁止相加为独占耗时。鸿蒙 IPC 归因需要对应包和平台的新跟踪。 |
 | #11 可回退 GC 候选 | gc-hap-pair 的 ON/OFF 普通包。check-report.py 要求目标 WebContent、父进程、独立 UID 和启动校验匹配，ON 为 environment/2，OFF 为 default。 | 宿主报告判定器有正反例；旧主机收益判断已撤回。ON/OFF 在设备上的配置及其收益仍需同条件实测。见 [GC 双包](../scripts/gc-hap-pair/README.md)。 |
 | #19 三个镜像加载和内存 | go、lua、python 每页五对。正式汇总校对网页 L2 原件、responseStart、DOMContentLoaded 结束、load 结束。同轮 PSS 要求正确设备、主包进程、唯一 PID 和进程和数。 | 诊断包 A、B 各有五对 Ladybird/系统，合计 60 行，263 份原件摘要可回读。诊断批次先 A 后 B，无法据此判定补丁收益。 |
-| #19 普通包前后单变量与 Speedometer | parser-0054-control.py 产出同源普通包并核对补回 0054 的源码；report-parser-0054-pairs.py 配对安装 SHA、设置原字节、窗口与逐轮网页/进程数据。三页与 Speedometer 各需五对。 | 诊断批次 Speedometer 静音预检失败。缺项保留读数并返回 2，报告 missingPairs。正式单变量与最终两版对系统、0047 的对照分别归档。见[构建、采集与复核命令](ohos-performance-comparison.md)。 |
+| #19 普通包前后单变量与 Speedometer | parser-0054-control.py 产出同源普通包并核对补回 0054 的源码；report-parser-0054-pairs.py 配对安装 SHA、设置原字节、窗口与逐轮网页/进程数据。三个镜像页各五对，Speedometer 一对用于专项回归筛查。 | 诊断批次 Speedometer 静音预检失败。缺项保留读数并返回 2，报告 missingPairs。正式单变量与最终两版对系统、0047 的对照分别归档。见[构建、采集与复核命令](ohos-performance-comparison.md)。 |
 | 上游、工具链与包来源 | build-browser-release-pair.sh 从冻结源码构建，按版本保存 Qt 构建证明。功能入口复制 HAP，复算整包 SHA 并核对 qt-plugin.json。 | 旧包安装与欢迎页各 10 次可回放。本轮无正式构建或新包实机回执。上游差距、依赖、签名与实际交还状态按[交付记录](delivery-d8ecca134.md)另核对。 |
 | 页面与鸿蒙接口 | 功能入口两版分别测 PDF、证书正反例、字体与图像像素、JS/WASM/Canvas、IME、触摸、标签、文件选择与下载、传感器拒绝、内存压力；GPU 版另测 WebGL2、共享表面与失效恢复。 | 普通签名 JIT 验收到真实确认、重启、不可用原因和两份设置恢复。授权开启需相应签名；代理和跨应用剪贴板需合适网络、账户；真实手柄和触控板需外设。内存定向注入不支持时保留待实测。 |
 | 网页与媒体亮屏 | 原 window 项单独验证媒体播放。新增 web-wake-lock 在无媒体页取得 screen sentinel，切后台、回前台重新申请、显式释放，核对两次 release 和同一窗口五阶段 PowerManager 记录。 | 主机回放检查缺少 release 与假释放均不能通过。最终两包需要各自的网页和系统锁记录。 |

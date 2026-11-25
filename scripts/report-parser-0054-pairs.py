@@ -93,7 +93,8 @@ def report(packages, without, with_patch):
                           without=baseline, with0054=candidate,
                           deltaAfterMinusBefore={name: candidate[name] - value for name, value in baseline.items()}))
     counts = Counter(pair['case'] for pair in pairs)
-    missing = {case: 5-counts[case] for case in ('go', 'lua', 'python', 'speedometer') if counts[case] < 5}
+    required = {'go': 5, 'lua': 5, 'python': 5, 'speedometer': 1}
+    missing = {case: minimum - counts[case] for case, minimum in required.items() if counts[case] < minimum}
     return dict(sha256=digests, device=devices.pop(), speedometerSkipped=skipped, pairs=pairs,
                 validPairs=counts, missingPairs=missing, complete=not missing)
 
