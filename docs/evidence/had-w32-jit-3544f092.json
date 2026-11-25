@@ -1,0 +1,113 @@
+{
+  "stages": {
+    "off": {
+      "parentPid": 3159,
+      "active": false,
+      "errno": 0,
+      "pid": 3443,
+      "reason": "disabled",
+      "requested": false,
+      "page": {
+        "run": "ccb82db420a94477923f18db40b913b7",
+        "sum": 5050
+      },
+      "menuInstalled": true,
+      "verifiedIdentity": true,
+      "verifiedIsolation": true,
+      "sha256": {
+        "browser-loader-report.json": "7bd9d4078c568302b934ea5a9a6077abc844f0b9d49a65139f72ef86c8a3132d",
+        "browser-startup.log": "df18fdfb0061f7498cc89dd004edf828c0a86fe950873b449e2b5bc29f6f7a1e",
+        "page.png": "818195dbf4efd2cb576fa02d23cc2871343174db1aa818dc10a843681b0423e7"
+      }
+    },
+    "on": {
+      "parentPid": 3196,
+      "active": false,
+      "errno": 0,
+      "pid": 3746,
+      "reason": "acl-denied",
+      "requested": true,
+      "page": {
+        "run": "6eaa15a08db14d2db2f65fb13b67d7a8",
+        "sum": 5050
+      },
+      "menuInstalled": true,
+      "verifiedIdentity": true,
+      "verifiedIsolation": true,
+      "sha256": {
+        "browser-loader-report.json": "dc78488f898046427448c448e27ddd36399eaa84ae5b678aa2a3355393eb61bc",
+        "browser-startup.log": "e1f0838450a8bd121b3eb6917068fc722cf63dfb554a15433d4f93bd2ff86257",
+        "page.png": "e892a20a3560e85da6c5cd6007a531e64721da093638a3600b159b97eecabe6e"
+      }
+    }
+  },
+  "sha256": "3544f092e41fafa580799fa3759636a27ef7c70658fbae9a2c5683e3d73df04c",
+  "settingsRestored": {
+    "browser-performance-options.json": "1e9e0c99656e48350bb3a821dc38f1cefaaf6793de77b3b58b2b17e31265619d",
+    "browser-experimental.json": "e936bc6d16fcc917f166d59b70fddd94e4a7cad9f1d8a07541329f399deb65c1"
+  },
+  "profile": {
+    "bundle": "moe.kiwi.ladybird",
+    "variant": false,
+    "granted": false,
+    "declared": false
+  },
+  "device": "HAD-W32",
+  "permission": "ohos.permission.kernel.ALLOW_WRITABLE_CODE_MEMORY",
+  "linkedLibrary": {
+    "entry": "libs/arm64-v8a/liblagom-web.so",
+    "sha256": "e52bf95e2e2813cf10b4e4fb34eec7bb239dfb4896cba1d32ae2d6a9b5b00008",
+    "matches": [
+      "ALLOW_WRITABLE_CODE_MEMORY"
+    ]
+  },
+  "allowedAcls": [],
+  "testSettings": "复用同机此前经 UI 确认的 requested-settings.json，两次重新启动。",
+  "evidenceRoot": "build/had-fixed16.qkvvEaA5/jit17",
+  "restoredWebContent": {
+    "active": false,
+    "errno": 0,
+    "pid": 4388,
+    "reason": "disabled",
+    "requested": false
+  },
+  "closeout": {
+    "autoBrightness": {
+      "state": "ON",
+      "bounds": "[2525,976][2594,1014]",
+      "brightness": 73,
+      "slider": [
+        "127.085854"
+      ]
+    },
+    "audio": {
+      "route": "SPEAKER",
+      "deviceId": 1,
+      "music": 11,
+      "muted": false,
+      "fullServiceTableMatches": true
+    },
+    "forwards": "[Empty]"
+  },
+  "signatureProfileSha256": "1d2fd111c4e3e8ab6ac35774c3c671859c3e164d09e447b52782b5062a2c2235",
+  "signatureVerified": true,
+  "performanceCheckpoint": {
+    "session": "build/scroll12.iYR699zW/normal-swipe-qt199f4g",
+    "accepted": [
+      "01-refresh",
+      "02-copy",
+      "02-refresh",
+      "03-refresh",
+      "03-copy",
+      "04-copy",
+      "04-refresh",
+      "05-refresh"
+    ],
+    "missing": [
+      "01-copy",
+      "05-copy",
+      "06-copy",
+      "06-refresh"
+    ]
+  }
+}
