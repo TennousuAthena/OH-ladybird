@@ -179,6 +179,8 @@ HAD-W32 最终普通包五轮均取得首个应用缓冲区的呈现栅栏，**�
 
 **视频、OHAudio 和 JetStream 诊断子集仍须验证全设备静音。** JetStream #38 的 60 项按实际调用语境筛选，共享资源仍含静态命中；其子集资格不构成零命中豁免。[JetStream 命中归属](jetstream-audio-38.md)
 
+#40 首次计分前预检以 Speedometer 审计输入运行守卫，主机实测间隔为 1,405,100,583 ns，设备为 1,325,382,500 ns。两者均超限，守卫拒绝准入。此时 Speedometer 和程序化滚动均未启动，各 0/5 对。该次预检回执见 `build/acceptance-24-holder/resume40/admission-status.json`。
+
 ## #36 视频与 OHAudio
 
 第 33 批交还和第 35 批进入时，系统均列出三个本地可用输出。最高优先级为 SPEAKER（id 1），进入时命名 MUSIC 为 11、mute 为 0。同一副 FreeClip 2 以 A2DP（id 8）和 SCO（id 6）两条路由出现，服务记录的 MUSIC 各为 5。路由可用性和音量表均无法证明每个设备已独立静音。单输出预检返回 `ready=false`，音量键计数为 0。
