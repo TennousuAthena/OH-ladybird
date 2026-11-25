@@ -15,6 +15,8 @@
 
 ## 单因素真机复验
 
+两份公开实现还原了通知的时间关系。电源服务 `services/native/src/wakeup/wakeup_controller.cpp` 第 53、115–116 行在 AWAKE 时以 **1000 毫秒**订阅输入活动。OpenHarmony `multimodalinput_input` 提交 `7f674c11dee34d4c158827ca8f0e8db3b12a1d4b` 的 `service/subscriber/src/input_active_subscriber_handler.cpp` 第 150–203、233–243、261–271 行实现了即时通知和一次性延迟通知。当按下已通知订阅者、抬起仍在同一间隔内时，服务保存最近事件，在该间隔到期时再次通知。真机键 22 记录中，MMI PID 986 的同一线程先随按下通知订阅者 0，再在约一秒后通知相同目标 PID 1842。已确认项目输入的两个窗口都符合这条路径。详见[按键注入、订阅通知与音量恢复回执](evidence/had-w32-21-key22-handoff.md)。
+
 同一设备按动作分别采集，原始命令、时间和电源读数保存在 `build/had21-power.Rd4Qg1gj/commands.jsonl` 和同目录的 `factors.jsonl`。静置、截图、布局导出、只读查询、测试页面静置和程序导航各做三次，每次动作后连读五次。这十八组的 Last Refresh 均保持 77720194。一次已登记的 uitest 点击则在三次试验中都产生两级变化。
 
 | 试次 | 首个按后读数 | 下个读数 | 差值 | 再读三次 |
