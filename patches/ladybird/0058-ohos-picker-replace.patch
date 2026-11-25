@@ -1,0 +1,554 @@
+diff --git a/Base/res/ladybird/about-pages/downloads.html b/Base/res/ladybird/about-pages/downloads.html
+index 72ef40c..124192c 100644
+--- a/Base/res/ladybird/about-pages/downloads.html
++++ b/Base/res/ladybird/about-pages/downloads.html
+@@ -81,6 +81,17 @@
+                 margin-top: 10px;
+             }
+ 
++            .download-state:has(.download-status.failed) {
++                flex-wrap: wrap;
++            }
++
++            .download-status.failed + .download-detail {
++                white-space: normal;
++                overflow-wrap: anywhere;
++                overflow: visible;
++                text-overflow: clip;
++            }
++
+             .download-progress {
+                 display: flex;
+                 flex-direction: column;
+diff --git a/Libraries/LibWebView/CMakeLists.txt b/Libraries/LibWebView/CMakeLists.txt
+index c8beb71..f1f1370 100644
+--- a/Libraries/LibWebView/CMakeLists.txt
++++ b/Libraries/LibWebView/CMakeLists.txt
+@@ -179,7 +179,7 @@ add_custom_target(generate_build_information DEPENDS ${build_information_stamp})
+ 
+ ladybird_lib(LibWebView webview EXPLICIT_SYMBOL_EXPORT)
+ if (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
+-    target_link_libraries(LibWebView PRIVATE ability_access_control)
++    target_link_libraries(LibWebView PRIVATE ability_access_control hilog_ndk.z)
+ endif()
+ add_dependencies(LibWebView generate_build_information)
+ if (LADYBIRD_ENABLE_UPDATE_CHECK)
+diff --git a/Libraries/LibWebView/FileDownloader.cpp b/Libraries/LibWebView/FileDownloader.cpp
+index f5cb5be..36ceef5 100644
+--- a/Libraries/LibWebView/FileDownloader.cpp
++++ b/Libraries/LibWebView/FileDownloader.cpp
+@@ -32,6 +32,8 @@
+ #ifdef AK_OS_OHOS
+ #    include <LibCore/StandardPaths.h>
+ #    include <LibWebView/OhosPickerDownload.h>
++#    include <LibWebView/OhosPickerReplace.h>
++#    include <hilog/log.h>
+ #endif
+ 
+ #if defined(AK_OS_MACOS)
+@@ -41,6 +43,18 @@
+ 
+ namespace WebView {
+ 
++static String download_storage_error([[maybe_unused]] FileDownloader::Download const& download, [[maybe_unused]] bool picker, [[maybe_unused]] char const* stage, Error const& error, StringView fallback = "Unable to save downloaded file"sv)
++{
++#ifdef AK_OS_OHOS
++    if (picker) {
++        auto code = error.is_errno() ? error.code() : 0;
++        OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "LadybirdSave", "id=%{public}llu stage=%{public}s errno=%{public}d", static_cast<unsigned long long>(download.id), stage, code);
++        return MUST(String::formatted("未能保存“{}”：{}。", download.destination.basename(), picker_error_reason(code)));
++    }
++#endif
++    return MUST(String::formatted("{}: {}", fallback, error));
++}
++
+ struct FileDownloader::Segment {
+     u64 start_offset { 0 };
+     u64 end_offset { NumericLimits<u64>::max() };
+@@ -142,6 +156,9 @@ struct FileDownloader::ActiveDownload {
+     bool restored_from_disk { false };
+     // Whether the user chose to replace a file at the destination.
+     bool may_replace_destination { false };
++#ifdef AK_OS_OHOS
++    PickerReplaceGrant picker_grant;
++#endif
+ 
+     u8 restart_count { 0 };
+     u64 last_request_generation { 0 };
+@@ -943,7 +960,7 @@ void FileDownloader::restart_download_from_zero(u64 download_id, String reason_i
+         active->file_offset = {};
+ 
+         if (auto result = active->file->truncate(0); result.is_error()) {
+-            fail_download(download_id, MUST(String::formatted("Unable to save downloaded file: {}", result.error())));
++            fail_download(download_id, download_storage_error(*download, active->may_replace_destination, "staging-truncate", result.error()));
+             return;
+         }
+     }
+@@ -972,22 +989,31 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
+     auto temporary_destination = temporary_destination_for(download.destination, download_id);
+     mode_t permissions = 0644;
+ #ifdef AK_OS_OHOS
+-    if (may_replace_destination == MayReplaceDestination::Yes) {
++    if (may_replace_destination != MayReplaceDestination::No) {
+         temporary_destination = LexicalPath::join(Core::StandardPaths::tempfile_directory(), temporary_destination.basename());
+         permissions = 0600;
+     }
+ #endif
+     auto file_or_error = Core::File::open(temporary_destination.string(), Core::File::OpenMode::ReadWrite | Core::File::OpenMode::MustBeNew, permissions);
+     if (file_or_error.is_error()) {
+-        fail_download(download_id, MUST(String::formatted("Unable to save downloaded file: {}", file_or_error.error())));
++        fail_download(download_id, download_storage_error(download, may_replace_destination != MayReplaceDestination::No, "staging-open", file_or_error.error()));
+         return download_id;
+     }
+     auto file = file_or_error.release_value();
+     mark_as_downloaded(*file, temporary_destination, is_private);
+ 
+     auto active = make<ActiveDownload>(move(file), temporary_destination);
+-    active->may_replace_destination = may_replace_destination == MayReplaceDestination::Yes;
++    active->may_replace_destination = may_replace_destination != MayReplaceDestination::No;
+     m_active_downloads.set(download_id, move(active));
++#ifdef AK_OS_OHOS
++    if (may_replace_destination == MayReplaceDestination::SystemPicker) {
++        auto error = active_download(download_id)->picker_grant.capture(download.destination.string().characters());
++        if (error) {
++            fail_download(download_id, download_storage_error(download, true, "selection", Error::from_errno(error)));
++            return download_id;
++        }
++    }
++#endif
+ 
+     // NB: Reading a folder such as the user's downloads folder can make the system ask the user for permission. The
+     //     user has just saved a file to this folder, so this is when to look for what earlier downloads left in it,
+@@ -1048,7 +1074,7 @@ void FileDownloader::append_segment_data(u64 id, size_t segment_index, ReadonlyB
+         return;
+ 
+     if (auto result = write_segment_data(*active, segment, bytes); result.is_error()) {
+-        fail_or_pause_download(id, MUST(String::formatted("Unable to save downloaded file: {}", result.error())));
++        fail_or_pause_download(id, download_storage_error(*download, active->may_replace_destination, "staging-write", result.error()));
+         return;
+     }
+ 
+@@ -1206,8 +1232,41 @@ void FileDownloader::finish_download(u64 id)
+ 
+     active->file = nullptr;
+ 
++#ifdef AK_OS_OHOS
++    if (active->picker_grant.original.value >= 0) {
++        PickerReplaceResult result;
++        auto source = Core::File::open(active->temporary_destination.string(), Core::File::OpenMode::Read);
++        if (source.is_error()) {
++            result.stage = "staging";
++            result.error = source.error().code();
++        } else if (auto removed = FileSystem::remove(active->temporary_destination.string(), FileSystem::RecursionMode::Disallowed); removed.is_error()) {
++            result.stage = "staging";
++            result.error = removed.error().code();
++        } else {
++            auto files = Core::StandardPaths::user_data_directory();
++            replace_picker_file(active->picker_grant, source.value()->fd(), download->destination.string().characters(), files.characters(), result);
++        }
++        if (result.error || result.cleanup_error)
++            OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "LadybirdSave", "id=%{public}llu stage=%{public}s errno=%{public}d restore_errno=%{public}d cleanup_errno=%{public}d", static_cast<unsigned long long>(id), result.stage, result.error, result.restore_error, result.cleanup_error);
++        if (result.error) {
++            auto name = download->destination.basename();
++            auto reason = picker_error_reason(result.error);
++            String message;
++            if (result.restore_error)
++                message = MUST(String::formatted("未能保存“{}”：{}。恢复原文件也失败了：{}。目标文件可能不完整。完整备份位置：{}", name, reason, picker_error_reason(result.restore_error), StringView { result.backup, strlen(result.backup) }));
++            else if (strcmp(result.stage, "write") == 0)
++                message = MUST(String::formatted("未能保存“{}”：{}。原文件内容已恢复。", name, reason));
++            else if (strcmp(result.stage, "backup") == 0)
++                message = MUST(String::formatted("未能备份“{}”：{}。原文件保持不变。", name, reason));
++            else
++                message = MUST(String::formatted("未能替换“{}”：{}。原文件保持不变。", name, reason));
++            fail_download(id, move(message));
++            return;
++        }
++    } else
++#endif
+     if (auto result = move_to_destination(*download, active->temporary_destination, active->may_replace_destination); result.is_error()) {
+-        fail_download(id, MUST(String::formatted("Unable to save downloaded file: {}", result.error())));
++        fail_download(id, download_storage_error(*download, active->may_replace_destination, "save", result.error()));
+         return;
+     }
+ 
+@@ -1268,7 +1327,7 @@ void FileDownloader::resume_download(u64 id)
+     if (!active->file) {
+         auto file_or_error = Core::File::open(active->temporary_destination.string(), Core::File::OpenMode::ReadWrite);
+         if (file_or_error.is_error()) {
+-            fail_download(id, MUST(String::formatted("Unable to resume downloading file: {}", file_or_error.error())));
++            fail_download(id, download_storage_error(*download, active->may_replace_destination, "staging-resume", file_or_error.error(), "Unable to resume downloading file"sv));
+             return;
+         }
+ 
+diff --git a/Libraries/LibWebView/FileDownloader.h b/Libraries/LibWebView/FileDownloader.h
+index 26ef0d9..95ee758 100644
+--- a/Libraries/LibWebView/FileDownloader.h
++++ b/Libraries/LibWebView/FileDownloader.h
+@@ -87,6 +87,9 @@ public:
+     enum class MayReplaceDestination : u8 {
+         No,
+         Yes,
++#ifdef AK_OS_OHOS
++        SystemPicker,
++#endif
+     };
+ 
+     u64 download_file(IsPrivate, URL::URL const&, LexicalPath, MayReplaceDestination = MayReplaceDestination::No);
+diff --git a/Libraries/LibWebView/OhosPickerReplace.h b/Libraries/LibWebView/OhosPickerReplace.h
+new file mode 100644
+index 0000000..2e08376
+--- /dev/null
++++ b/Libraries/LibWebView/OhosPickerReplace.h
+@@ -0,0 +1,275 @@
++#pragma once
++
++#include <cerrno>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <limits.h>
++#include <sys/file.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace WebView {
++
++inline char const* picker_error_reason(int error)
++{
++    switch (error) {
++    case EACCES:
++    case EPERM:
++        return "权限不足";
++    case EROFS:
++        return "存储位置只读";
++    case EBUSY:
++    case EAGAIN:
++#if EWOULDBLOCK != EAGAIN
++    case EWOULDBLOCK:
++#endif
++    case ETXTBSY:
++        return "文件正被占用";
++    case ENOSPC:
++    case EDQUOT:
++        return "可用空间不足";
++    case EFBIG:
++        return "文件超过存储大小限制";
++    case ENOENT:
++    case ENOTDIR:
++        return "找不到所选文件或文件夹";
++    case ESTALE:
++        return "所选文件已改变，请重新选择";
++    case EEXIST:
++        return "目标已存在或不可安全覆盖，请重新选择";
++    case EINVAL:
++    case EISDIR:
++    case ELOOP:
++        return "无法使用所选文件，请重新选择普通文件";
++    case ENAMETOOLONG:
++        return "文件路径过长";
++    case EIO:
++        return "读写文件时出错";
++    default:
++        return "文件操作未能完成，请重试";
++    }
++}
++
++struct PickerFd {
++    int value { -1 };
++    PickerFd() = default;
++    PickerFd(PickerFd const&) = delete;
++    PickerFd& operator=(PickerFd const&) = delete;
++    ~PickerFd() { finish(); }
++    int finish()
++    {
++        int fd = value;
++        value = -1;
++        return fd >= 0 && close(fd) < 0 ? errno : 0;
++    }
++};
++
++inline bool picker_same_inode(struct stat const& left, struct stat const& right)
++{
++    return left.st_dev == right.st_dev && left.st_ino == right.st_ino && S_ISREG(right.st_mode) && right.st_nlink == 1;
++}
++
++inline bool picker_same_version(struct stat const& left, struct stat const& right)
++{
++#ifdef __APPLE__
++    auto before = left.st_ctimespec;
++    auto after = right.st_ctimespec;
++#else
++    auto before = left.st_ctim;
++    auto after = right.st_ctim;
++#endif
++    return picker_same_inode(left, right) && left.st_size == right.st_size && before.tv_sec == after.tv_sec && before.tv_nsec == after.tv_nsec;
++}
++
++struct PickerReplaceGrant {
++    PickerFd original;
++    struct stat selected {};
++
++    int capture(char const* path)
++    {
++        if (lstat(path, &selected) < 0)
++            return errno == ENOENT ? 0 : errno;
++        if (!S_ISREG(selected.st_mode) || selected.st_nlink != 1)
++            return EINVAL;
++        if (!selected.st_size)
++            return 0;
++        original.value = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
++        if (original.value < 0)
++            return errno;
++        struct stat pinned {};
++        if (fstat(original.value, &pinned) < 0)
++            return errno;
++        return picker_same_version(selected, pinned) ? 0 : ESTALE;
++    }
++};
++
++struct PickerReplaceResult {
++    char const* stage { "backup" };
++    int error { 0 };
++    int restore_error { 0 };
++    int cleanup_error { 0 };
++    char backup[PATH_MAX] {};
++};
++
++inline ssize_t picker_read_at(int fd, void* data, size_t size, off_t offset)
++{
++    ssize_t count;
++    do {
++        count = pread(fd, data, size, offset);
++    } while (count < 0 && errno == EINTR);
++    return count;
++}
++
++inline int picker_copy_contents(int from, int to)
++{
++    char bytes[32768];
++    off_t offset = 0;
++    for (;;) {
++        auto count = picker_read_at(from, bytes, sizeof(bytes), offset);
++        if (count < 0)
++            return errno;
++        if (count == 0)
++            break;
++        for (ssize_t done = 0; done < count;) {
++            auto written = pwrite(to, bytes + done, count - done, offset + done);
++            if (written < 0 && errno == EINTR)
++                continue;
++            if (written <= 0)
++                return written < 0 ? errno : EIO;
++            done += written;
++        }
++        offset += count;
++    }
++    if (ftruncate(to, offset) < 0 || fsync(to) < 0)
++        return errno;
++    return 0;
++}
++
++inline int picker_compare_contents(int original, int other)
++{
++    char first[16384], second[sizeof(first)];
++    for (off_t offset = 0;;) {
++        auto count = picker_read_at(original, first, sizeof(first), offset);
++        if (count < 0)
++            return errno;
++        ssize_t done = 0;
++        while (done < count) {
++            auto got = picker_read_at(other, second + done, count - done, offset + done);
++            if (got < 0)
++                return errno;
++            if (!got)
++                return EIO;
++            done += got;
++        }
++        if (!count) {
++            auto extra = picker_read_at(other, second, 1, offset);
++            return extra < 0 ? errno : extra == 0 ? 0 : EIO;
++        }
++        if (memcmp(first, second, count))
++            return EIO;
++        offset += count;
++    }
++}
++
++inline int picker_check_name(char const* path, struct stat const& selected, bool check_version)
++{
++    struct stat named {};
++    if (lstat(path, &named) < 0)
++        return errno;
++    bool matches = check_version ? picker_same_version(selected, named) : picker_same_inode(selected, named);
++    return matches ? 0 : ESTALE;
++}
++
++inline int picker_open_writer(char const* path, struct stat const& selected, PickerFd& writer)
++{
++    writer.value = open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
++    if (writer.value < 0)
++        return errno;
++    struct stat current {};
++    if (fstat(writer.value, &current) < 0)
++        return errno;
++    return picker_same_inode(selected, current) ? 0 : ESTALE;
++}
++
++inline void replace_picker_file(PickerReplaceGrant const& grant, int source, char const* path, char const* files_dir, PickerReplaceResult& result)
++{
++    int original = grant.original.value;
++    if (flock(original, LOCK_EX | LOCK_NB) < 0) {
++        result.error = errno;
++        return;
++    }
++    if ((result.error = picker_check_name(path, grant.selected, true)))
++        return;
++    PickerFd directory, backup, reader, writer;
++    directory.value = open(files_dir, O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
++    if (directory.value < 0) {
++        result.error = errno;
++        return;
++    }
++    auto length = snprintf(result.backup, sizeof(result.backup), "%s/Ladybird-Recovery-XXXXXX", files_dir);
++    if (length < 0 || static_cast<size_t>(length) >= sizeof(result.backup)) {
++        result.error = ENAMETOOLONG;
++        result.backup[0] = 0;
++        return;
++    }
++    backup.value = mkstemp(result.backup);
++    if (backup.value < 0) {
++        result.error = errno;
++        result.backup[0] = 0;
++        return;
++    }
++    auto save = [&]() -> int {
++        if (fcntl(backup.value, F_SETFD, FD_CLOEXEC) < 0)
++            return errno;
++        if (auto error = picker_copy_contents(original, backup.value))
++            return error;
++        if (auto error = backup.finish())
++            return error;
++        if (fsync(directory.value) < 0)
++            return errno;
++        reader.value = open(result.backup, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
++        if (reader.value < 0)
++            return errno;
++        if (auto error = picker_compare_contents(original, reader.value))
++            return error;
++        result.stage = "open";
++        if (auto error = picker_open_writer(path, grant.selected, writer))
++            return error;
++        if (auto error = picker_check_name(path, grant.selected, true))
++            return error;
++        result.stage = "write";
++        if (auto error = picker_copy_contents(source, writer.value))
++            return error;
++        if (auto error = writer.finish())
++            return error;
++        if (auto error = picker_compare_contents(source, original))
++            return error;
++        return picker_check_name(path, grant.selected, false);
++    };
++    result.error = save();
++    if (result.error && strcmp(result.stage, "write") == 0) {
++        auto restore = [&]() -> int {
++            writer.finish();
++            if (auto error = picker_open_writer(path, grant.selected, writer))
++                return error;
++            if (auto error = picker_copy_contents(reader.value, writer.value))
++                return error;
++            if (auto error = writer.finish())
++                return error;
++            if (auto error = picker_compare_contents(reader.value, original))
++                return error;
++            return picker_check_name(path, grant.selected, false);
++        };
++        result.restore_error = restore();
++        if (result.restore_error)
++            return;
++    }
++    if (unlink(result.backup) < 0)
++        result.cleanup_error = errno;
++    else
++        result.backup[0] = 0;
++}
++
++}
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index 3a9e1e5..32055dd 100644
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -6018,7 +6018,9 @@ void ViewImplementation::download_url(URL::URL const& url, PromptForPath prompt_
+ 
+     Application::the().path_for_downloaded_file(suggested_filename)->when_resolved([is_private = is_private(), url](auto const& download_path) {
+ #ifdef AK_OS_OHOS
+-        auto may_replace_destination = FileDownloader::MayReplaceDestination::Yes;
++        auto may_replace_destination = Application::browser_options().headless_mode.has_value()
++            ? FileDownloader::MayReplaceDestination::No
++            : FileDownloader::MayReplaceDestination::SystemPicker;
+ #else
+         // NB: A file at a path the user chose was there when the user chose to replace it, as saving asks before replacing.
+         auto may_replace_destination = FileSystem::exists(download_path.string())
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index cb739e3..8f4f56d 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -2503,7 +2503,7 @@ void Application::ask_user_for_download_path(u64 request_id, ByteString const& f
+     QObject::connect(dialog, &QDialog::finished, [request_id, dialog = QPointer { dialog }](auto result) {
+         Optional<ByteString> path;
+ #ifdef AK_OS_OHOS
+-        if (result == QDialog::Accepted && dialog) {
++        if (result == QDialog::Accepted && dialog && dialog->testAttribute(Qt::WA_DontShowOnScreen)) {
+             auto urls = dialog->selectedUrls();
+             if (urls.size() == 1 && urls.first().isLocalFile() && QDir::isAbsolutePath(urls.first().toLocalFile()))
+                 path = ak_byte_string_from_qstring(urls.first().toLocalFile());
+diff --git a/UI/Qt/WindowToolbar.cpp b/UI/Qt/WindowToolbar.cpp
+index 5f5ebc6..5cc3009 100644
+--- a/UI/Qt/WindowToolbar.cpp
++++ b/UI/Qt/WindowToolbar.cpp
+@@ -920,6 +920,13 @@ public:
+         m_status_label = new ElidedLabel({}, Qt::ElideRight, this);
+         m_status_label->setObjectName("LadybirdDownloadStatus");
+         details_layout->addWidget(m_status_label);
++        m_failure_label = new QLabel(this);
++        m_failure_label->setObjectName("LadybirdDownloadStatus");
++        m_failure_label->setProperty("failed", true);
++        m_failure_label->setTextFormat(Qt::PlainText);
++        m_failure_label->setWordWrap(true);
++        m_failure_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
++        details_layout->addWidget(m_failure_label);
+ 
+         row_layout->addLayout(details_layout, 1);
+ 
+@@ -984,11 +991,8 @@ public:
+         m_status_label->setText(status_text);
+         m_status_label->setToolTip(status_text);
+         auto failed = download.status == WebView::FileDownloader::DownloadStatus::Failed;
+-        if (m_status_label->property("failed").toBool() != failed) {
+-            m_status_label->setProperty("failed", failed);
+-            m_status_label->style()->unpolish(m_status_label);
+-            m_status_label->style()->polish(m_status_label);
+-        }
++        if (failed)
++            m_failure_label->setText(status_text);
+ 
+         bool geometry_changed = false;
+         auto set_visible = [&](QWidget& widget, bool visible) {
+@@ -999,6 +1003,8 @@ public:
+         };
+ 
+         auto is_active = WebView::FileDownloader::status_is_active(download.status);
++        set_visible(*m_status_label, !failed);
++        set_visible(*m_failure_label, failed);
+         auto progress = download.progress();
+         set_visible(*m_progress_bar, is_active && progress.has_value());
+         if (progress.has_value())
+@@ -1028,6 +1034,7 @@ private:
+     DownloadFileIcon* m_file_icon { nullptr };
+     ElidedLabel* m_file_name_label { nullptr };
+     ElidedLabel* m_status_label { nullptr };
++    QLabel* m_failure_label { nullptr };
+     QProgressBar* m_progress_bar { nullptr };
+     QToolButton* m_pause_button { nullptr };
+     QToolButton* m_cancel_button { nullptr };
