@@ -24,6 +24,8 @@ Cindy 条件心跳由原任务持有人管理，ID `466a9bb5-5f5e-49a2-b964-ee81
 
 2026-11-26 05:16:48（香港时间）已将原锁从 PID 33790 交给 PID 74020。原进程已退出，新进程启动读取次数为 0，首读仍定在 05:27:31.034544，下次按此时刻加 1800 秒。主机交接回执为 `build/acceptance-24-holder/resume40/power64/handoff.json`，实时状态为同目录 `status.json`。旧 `power47/status.json` 仅供核对交接前状态。 [交接回执副本](evidence/had-w32-holder64-handoff.json)
 
+2026-11-26 07:07:21，PID 47225 已接替并取得同一把排他锁，运行含历史序列号摘要的版本 `37add76`。回执保留连续 13 次失联记录，新进程的现场读取次数为 0，下一轮沿用 07:27:31。[#69 交接回执](../build/holder-deploy-69-final/handoff-after.json) · [21 项主机离线测试](holder-rebind-69-tests.md)
+
 ~~~bash
 python3 scripts/holder_admission.py --poll-only
 ~~~
