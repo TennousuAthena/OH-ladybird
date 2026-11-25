@@ -50,7 +50,9 @@ Mencius 本轮真机归档为 `build/acceptance-24-holder/live/functional/`。�
 
 两包编译数据库指向同一份 RequestServer 源文件。其 `Services/RequestServer/CURL.cpp:239` 将 curl 的连接期 TLS 错误和对端验证错误分别映射为两种错误，`Libraries/LibRequests/NetworkError.h:43` 给出原图中的两种英文提示。签名 HAP 内的 libssl 和 libcrypto 在两版中分别逐字节相同。截图中的提示差异真实存在；尚无逐连接证据说明差异在哪个握手阶段产生，也无法据此推断传输协议或竞态。
 
-**手工与专项。** 两包各留五项手工验收：专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板，以及带解码与音频回调证据的媒体矩阵。媒体原值已有实测：本轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，原扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。以上状态限定于本次真机功能批次。
+**0051 内存告警。** 空闲页面上未观察到释放。告警前后八个进程合计 PSS，普通包从 602250 升至 602348 KiB，GPU 包从 618522 升至 618624 KiB。每版各一次。日志确认清理请求已分派，现有实测尚未证明该操作能降低内存占用。逐进程原件见两版 `memory/summary.json`。
+
+**手工与专项。** 两包各留四项手工验收，包括专用 SSID 上的代理与直连请求、实体手柄的连接/按键/轴值、物理触控板手势、测试账户的跨应用剪贴板。视频硬软解和 OHAudio 由自动静音专项验收。首轮守卫静音后恢复，`../volume/original.json`、`../volume/restored.json` 与 `../holder.jsonl` 记录全表恢复，原扬声器 MUSIC 为 11、未静音。每包另有一项 HAD-W32 系统外观待专项，要求浏览器正常退出并让系统设置处于前台。
 
 后续持机复核的 `build/acceptance-24-holder/resume27/progress.json` 仍记录相同功能计数。定向启动 GPU 版后，系统面板 648 继续持有焦点，Ladybird 窗口 645 未获焦；六个系统浏览器窗口无法逐窗确认测试 URL，持机者保留了这些窗口，媒体有效对数为 0。
 
