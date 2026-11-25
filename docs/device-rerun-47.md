@@ -399,6 +399,12 @@ python3 scripts/host_input_ledger.py verify "$RUN/ledger" --require-before-start
 
 此前 #54 签名双包位于 `build/release54.ROdAiDe4/pair`。普通 `e36939d127dd23db73bd73799432f9773c1b412960d1548e1bf529e60ae8c520`、GPU `96dad9bcebcf6538692e944eea371e2c8b7afa7f9a857ef54343f5cc3e014957` 对应 [#57 模拟器复核](release57-offline-functional.md)。#58 的 JIT、内存、文件和 GPU IME 分别绑定本轮实际安装哈希与回执。[双包成员对照](release58-member-evidence.md)
 
+## #64 真机调优 A/B（待测）
+
+先按步骤 3 保存 release58 普通包对系统浏览器的滚动五对和完整 Speedometer 3.1 五对。在同一台 HAD-W32 上另做 release58 与 0047 的成对对照，两种对照分别记账。以下载包 SHA、夹具 SHA、同一窗口和刷新率、亮度、路由、输入守卫及启动参数绑定各臂，交替先后顺序。进入测量前逐臂核对 loader 中的 periodicSnapshotsEnabled 为 false。模拟器子项的耗时和页面 rAF 间隔保留在[线下热点调查](release58-emulator-profile-64.md)。
+
+如后续有可独立切换的候选，以同一版本的关闭／开启组成 A/B，每次只改一个因素。滚动用系统已呈现帧的 FPS、帧间隔 P95，并核对像素与终点；JS 用完整 Speedometer 总分与对应子步骤耗时。按五个有效对报告逐对差值、范围和作废原因。设备可用后才判定是否采用；采样开关对照、模拟器单轮或单独一个子项均不能证明正式包提速。暂未产生候选包或真机收益数字。
+
 ## #58 公共文件另存与替换（两包各测）
 
 在普通包和 GPU 包各自的测试时段，用独立项目目录和本轮随机文件名准备两份内容不同的短附件 A、B。运行前保存安装身份和 A、B 的预期字节数与 SHA-256。各包执行以下三步，分别保存选择器原图、回调 URI、下载状态、目标长度、哈希和 inode。
