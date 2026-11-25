@@ -1,5 +1,7 @@
 # #64 收尾核对 · 主机与 HAD-W32
 
+**#68 模拟器最后交还于 2026-11-26 06:20:42。** 分支确认轮于 06:18:38 交还，随后准备的高频轮在采样前取消。最后一次回读确认已恢复正式普通包 a5a85388，浏览器 PID 和反向转发为空，八个实例均已停止，三类端口和启动器列表为空。HAD-W32 沿用原半小时只读持机轮询。[恢复回执](../build/paint68-pc/run-062001/restored-baseline.json) · [转发表](../build/paint68-pc/run-062001/routes-after.txt) · [交还回执](../build/paint68-pc/run-062001/release.json)
+
 **#67 窗口状态对照于 2026-11-26 06:03:47 交还模拟器。** 二合一实例已恢复正式普通包 a5a85388，浏览器 PID 查询为空，反向转发表为空，八个实例均已停止。此次只使用模拟器。[安装回读](../build/paint67-window/run-060124/restored-baseline.json) · [转发表](../build/paint67-window/run-060124/routes-after.txt) · [交还回执](../build/paint67-window/run-060124/release.json)
 
 **#65 模拟器最后交还于 2026-11-26 05:54:19。** 另存的实验包测试结束后，二合一已重新安装正式普通包 a5a85388，浏览器进程查询为空，反向转发表为空。交还时八个模拟器均已停止，三类监听及启动器列表为空。HAD-W32 的状态仍按下表各自的原回执记录。[包恢复回执](../build/paint65-pairs-retry/run-055211/restored-baseline.json) · [转发表](../build/paint65-pairs-retry/run-055211/routes-after.txt) · [交还回执](../build/paint65-pairs-retry/run-055211/release.json)
