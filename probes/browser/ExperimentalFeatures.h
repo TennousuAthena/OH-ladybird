@@ -51,11 +51,10 @@ static bool configure_webgl_policy()
     s_webgl_enabled = saved_webgl_enabled();
 #endif
     if (s_disable_webgl_override) s_webgl_enabled = false;
-    s_report["experimentalWebGLCommandLineDisabled"] = s_disable_webgl_override;
     if (!configure(s_webgl_enabled))
         return false;
     auto configure_readback = reinterpret_cast<Configure>(dlsym(library, "LadybirdConfigureBatchedWebGLReadback"));
-    if (!configure_readback || !configure_readback(s_active_performance_options["batchedWebGLReadback"].toBool()))
+    if (!configure_readback || !configure_readback(false))
         return false;
     auto configure_gpu = reinterpret_cast<Configure>(dlsym(library, "LadybirdConfigurePageGpuPainting"));
     if (!configure_gpu || !configure_gpu(s_active_performance_options["pageGpuPainting"].toBool())) return false;
@@ -64,7 +63,7 @@ static bool configure_webgl_policy()
     auto configure_sharing = reinterpret_cast<Configure>(dlsym(library, "LadybirdConfigureGpuImageSharing"));
     if (!configure_sharing || !configure_sharing(s_active_performance_options["gpuImageSharing"].toBool())) return false;
     auto configure_metrics = reinterpret_cast<Configure>(dlsym(library, "LadybirdConfigurePaintingMetrics"));
-    if (!configure_metrics || !configure_metrics(!s_performance_mode.isEmpty() || s_shared_lifecycle_check)) return false;
+    if (!configure_metrics || !configure_metrics(s_frame_timeline)) return false;
     auto configure_timeline = reinterpret_cast<bool (*)(bool, uint64_t)>(dlsym(library, "LadybirdConfigureFrameTimeline"));
     uint64_t timeline_warmup_end = 0;
     if (s_frame_timeline) {
@@ -73,10 +72,8 @@ static bool configure_webgl_policy()
         timeline_warmup_end = static_cast<uint64_t>(now.tv_sec) * 1000000000 + now.tv_nsec + 15000000000;
     }
     if (!configure_timeline || !configure_timeline(s_frame_timeline, timeline_warmup_end)) return false;
-    s_report["frameTimelineDiagnostic"] = s_frame_timeline;
     auto configure_fault = reinterpret_cast<bool (*)(unsigned)>(dlsym(library, "LadybirdConfigurePageGpuFault"));
     if (!configure_fault || !configure_fault(s_page_gpu_fault)) return false;
-    s_report["pageGpuFaultDiagnostic"] = static_cast<int>(s_page_gpu_fault);
     s_report["experimentalWebGLActive"] = s_webgl_enabled;
     s_report["experimentalWebGLSaved"] = saved_webgl_enabled();
     s_report["compositorSandboxPolicy"] = s_webgl_enabled || s_active_performance_options["pageGpuPainting"].toBool()
@@ -84,27 +81,7 @@ static bool configure_webgl_policy()
     return true;
 }
 
-static void report_page_gpu_runtime()
-{
-    auto* library = dlopen("libohos_native_process.so", RTLD_NOW | RTLD_LOCAL);
-    auto active = library ? reinterpret_cast<bool (*)()>(dlsym(library, "LadybirdPageGpuPaintingActive")) : nullptr;
-    if (active) {
-        auto enabled = active();
-        s_report["pageGpuPaintingEffective"] = enabled;
-        s_report["pageGpuRuntimeFallback"] = s_active_performance_options["pageGpuPainting"].toBool() && !enabled;
-        if (auto* app = QApplication::instance()) app->setProperty("ohosPageGpuRuntimeFallback", s_report["pageGpuRuntimeFallback"].toBool());
-    }
-    auto sharing_active = library ? reinterpret_cast<bool (*)()>(dlsym(library, "LadybirdGpuImageSharingActive")) : nullptr;
-    if (sharing_active) s_report["gpuImageSharingEffective"] = sharing_active();
-    if (auto* app = QApplication::instance()) {
-        s_report["gpuImageSharingDisplayMetrics"] = QJsonObject::fromVariantMap(app->property("ohosGpuImageSharingMetrics").toMap());
-        s_report["gpuImageSharingFallbackReason"] = app->property("ohosGpuImageSharingFallbackReason").toString();
-    }
-    if (library) dlclose(library);
-}
-
 #ifdef OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX
-// WebGL sits on the single 实验性功能 page next to GPU acceleration; it keeps its own settings file and consent.
 static void add_webgl_controls(QDialog* dialog, SettingsCard* card, SettingsColors const& colors)
 {
     auto* checkbox = new SettingsSwitch(colors, dialog);

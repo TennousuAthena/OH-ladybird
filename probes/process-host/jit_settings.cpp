@@ -34,9 +34,8 @@ static void write_fixture(char const* name, QByteArray bytes)
     assert(file.write(bytes) == bytes.size());
 }
 
-// Window/refresh tuning and GC threads are fixed release values: not on the 实验性功能 page, unaffected by values
-// an earlier build saved, and still adjustable by diagnostic command-line overrides without touching the file.
-static void check_fixed_release_tuning()
+// Dead legacy experimental tuning keys are never exposed in the UI and are ignored even if present in saved JSON.
+static void check_legacy_tuning_ignored()
 {
     QWidget window;
     show_performance_options(&window);
@@ -45,31 +44,16 @@ static void check_fixed_release_tuning()
              "OHOSPerformanceOption_webGcTwoThreads", "OHOSPerformanceOption_gpuImageSharing",
              "OHOSPerformanceOption_batchedWebGLReadback" })
         assert(!window.findChild<QCheckBox*>(hidden));
-    auto check = [](bool hint, bool ahead) {
-        assert(qgetenv("OH_LADYBIRD_HIGH_REFRESH_WINDOW") == (hint ? "1" : "0"));
-        assert(qgetenv("OH_LADYBIRD_EARLY_VSYNC") == (ahead ? "1" : "0"));
-        assert(s_report["earlyVsyncRequested"].toBool() == ahead);
-    };
-    configure_performance_options();
-    check(default_high_refresh_window, default_early_vsync);
     write_fixture(performance_options_path, R"({"schemaVersion":1,"options":{"highRefreshWindow":true,"earlyVsync":true,)"
         R"("partialRepaint":true,"frameScheduling":true,"webGcTwoThreads":true,"gpuImageSharing":true}})");
     configure_performance_options();
-    check(default_high_refresh_window, default_early_vsync);
-    assert(s_active_performance_options["partialRepaint"].toBool() == default_partial_repaint);
-    assert(s_active_performance_options["frameScheduling"].toBool() == default_frame_scheduling);
-    assert(qgetenv("OH_LADYBIRD_WEB_GC_TWO_THREADS") == "0");
+    assert(!s_active_performance_options.contains("partialRepaint"));
+    assert(!s_active_performance_options.contains("frameScheduling"));
+    assert(!s_active_performance_options.contains("highRefreshWindow"));
+    assert(!s_active_performance_options.contains("earlyVsync"));
+    assert(!s_active_performance_options.contains("webGcTwoThreads"));
     assert(!s_active_performance_options["gpuImageSharing"].toBool());
-    auto saved = contents(performance_options_path);
-    s_early_vsync_override = 1;
-    s_high_refresh_window_override = 1;
-    configure_performance_options();
-    check(true, true);
-    assert(contents(performance_options_path) == saved);
-    s_early_vsync_override = s_high_refresh_window_override = -1;
     assert(QFile::remove(performance_options_path));
-    configure_performance_options();
-    check(default_high_refresh_window, default_early_vsync);
 }
 
 int main(int argc, char** argv)
@@ -87,7 +71,7 @@ int main(int argc, char** argv)
     assert(directory.isValid() && QDir::setCurrent(directory.path()));
     configure_performance_options();
     assert(qgetenv("OH_LADYBIRD_JS_JIT_REQUESTED") == "0" && !QFile::exists(performance_options_path));
-    check_fixed_release_tuning();
+    check_legacy_tuning_ignored();
     QByteArray legacy = "{  \"schemaVersion\":1, \"options\":{\"futureOption\":true}, \"futureKey\":17 }\r\n";
     QByteArray experimental = "{ \"webglEnabled\":true, \"webglConsentVersion\":2 }\n";
     write_fixture(performance_options_path, legacy);

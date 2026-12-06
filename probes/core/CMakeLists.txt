@@ -35,11 +35,7 @@ add_library(ohos_native_process SHARED "${probe_root}/platform/ohos/ChildProcess
     "${probe_root}/platform/ohos/NativeCompositorIpc.cpp"
     "${probe_root}/platform/ohos/OhosSharedWindow.cpp"
     "${probe_root}/platform/ohos/OhosLocalization.cpp")
-option(OH_LADYBIRD_ENABLE_DIAGNOSTICS "Package device diagnostics (NativeImage probe, shared-display lifecycle check); keep OFF for ordinary builds" OFF)
-if(OH_LADYBIRD_ENABLE_DIAGNOSTICS)
-    target_sources(ohos_native_process PRIVATE "${probe_root}/platform/ohos/OhosNativeImageProbe.cpp")
-    target_compile_definitions(ohos_native_process PRIVATE OH_LADYBIRD_NATIVE_IMAGE_PROBE)
-endif()
+option(OH_LADYBIRD_ENABLE_DIAGNOSTICS "Package optional device diagnostics; keep OFF for ordinary builds" OFF)
 if(OH_LADYBIRD_WEBGL_COMPOSITOR_SHARED_SANDBOX)
     target_compile_definitions(ohos_native_process PRIVATE OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX)
 endif()
