@@ -66,14 +66,15 @@ def main():
     checks = {
         "currentPid": pid.isdecimal() and str(report.get("pid")) == pid,
         "actualUiControlCheck": controls.get("passed") is True,
-        "allAvailableSecondaryControls": bool(secondary) and all(secondary.get(key) is True
-            for key, value in report.get("performanceOptionsAvailable", {}).items() if value and key != "partialRepaint"),
-        "gpuConsentCancelAndConfirm": report.get("pageGpuConsentConfirmed") is True
-            and (report.get("performanceOptionsActive", {}).get("pageGpuPainting") is True or report.get("pageGpuConsentCancelled") is True),
+        # Only user-facing options appear on the 实验性功能 page; fixed release tuning is not a control.
+        "allAvailableSecondaryControls": bool(secondary) and all(value is True for value in secondary.values()),
+        # GPU acceleration is on by default and has no confirmation; JIT is the confirmation left to cancel.
+        "jitConsentCancelled": report.get("javascriptJitConsentCancelled") is True
+            or report.get("performanceOptionsSaved", {}).get("javascriptJit") is True,
         "originalSettingsRestored": controls.get("checks", {}).get("originalSettingsFileRestored") is True
             and report.get("performanceOptionsOriginalFilePresent") is report.get("performanceOptionsFilePresent"),
         "webglPreserved": report.get("experimentalWebGLSaved") is True and report.get("experimentalWebGLActive") is True,
-        "freshDialogImage": any(window.get("title") == "性能优化（实验性）" and window.get("experimentalDialogSnapshotSaved") is True
+        "freshDialogImage": any(window.get("title") == "实验性功能" and window.get("experimentalDialogSnapshotSaved") is True
             for window in report.get("windows", [])) and png.complete_png((base / "browser-performance-options.png").read_bytes()),
         "noFaultInjection": bool(ready) and all(item.get("pageGpuFault") == 0 and item.get("paintingMetrics") is False for item in ready),
         "noUnexpectedFailure": not any(marker in log for marker in ("returned an error:", "VERIFICATION FAILED:", "process crashed!")),

@@ -1,0 +1,21 @@
+diff --git a/UI/Qt/TabBar.cpp b/UI/Qt/TabBar.cpp
+--- a/UI/Qt/TabBar.cpp
++++ b/UI/Qt/TabBar.cpp
+@@ -4102,6 +4102,17 @@
+         defer_update_vertical_tabs_hover_expanded();
+     }
+ 
++#ifdef AK_OS_OHOS
++    // NB: On HarmonyOS the toolbar is as tall as its rows, and its address field takes a row of its own while the window
++    //     is narrow, as it can be while the window is first laid out. The toolbar's stand-in over the page column must
++    //     follow its height after that, or the page stays pushed down below an empty band.
++    if (event->type() == QEvent::LayoutRequest) {
++        auto result = QWidget::event(event);
++        place_toolbar_over_page_column();
++        return result;
++    }
++#endif
++
+     return QWidget::event(event);
+ }
+ 

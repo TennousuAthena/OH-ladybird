@@ -34,7 +34,7 @@ index c8beb71..f1f1370 100644
  add_dependencies(LibWebView generate_build_information)
  if (LADYBIRD_ENABLE_UPDATE_CHECK)
 diff --git a/Libraries/LibWebView/FileDownloader.cpp b/Libraries/LibWebView/FileDownloader.cpp
-index f5cb5be..36ceef5 100644
+index f5cb5be..8a0d788 100644
 --- a/Libraries/LibWebView/FileDownloader.cpp
 +++ b/Libraries/LibWebView/FileDownloader.cpp
 @@ -32,6 +32,8 @@
@@ -46,17 +46,35 @@ index f5cb5be..36ceef5 100644
  #endif
  
  #if defined(AK_OS_MACOS)
-@@ -41,6 +43,18 @@
+@@ -39,8 +41,36 @@
+ #    include <sys/xattr.h>
+ #endif
  
++#ifdef AK_OS_OHOS
++// NB: Messages people read are shown in the interface language: platform/ohos/OhosLocalization.cpp looks the English
++//     text up in the catalogs in l10n/ and returns it unchanged when there is no translation.
++extern "C" char const* LadybirdLocalizeUIText(char const*);
++#endif
++
  namespace WebView {
  
++#ifdef AK_OS_OHOS
++template<typename... Parameters>
++static String picker_message(char const* format, Parameters const&... parameters)
++{
++    AK::VariadicFormatParams<AK::AllowDebugOnlyFormatters::No, Parameters...> variadic_format_parameters { parameters... };
++    auto const* text = LadybirdLocalizeUIText(format);
++    return MUST(String::vformatted({ text, strlen(text) }, variadic_format_parameters));
++}
++#endif
++
 +static String download_storage_error([[maybe_unused]] FileDownloader::Download const& download, [[maybe_unused]] bool picker, [[maybe_unused]] char const* stage, Error const& error, StringView fallback = "Unable to save downloaded file"sv)
 +{
 +#ifdef AK_OS_OHOS
 +    if (picker) {
 +        auto code = error.is_errno() ? error.code() : 0;
 +        OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "LadybirdSave", "id=%{public}llu stage=%{public}s errno=%{public}d", static_cast<unsigned long long>(download.id), stage, code);
-+        return MUST(String::formatted("未能保存“{}”：{}。", download.destination.basename(), picker_error_reason(code)));
++        return picker_message("Couldn’t save “{}”: {}.", download.destination.basename(), LadybirdLocalizeUIText(picker_error_reason(code)));
 +    }
 +#endif
 +    return MUST(String::formatted("{}: {}", fallback, error));
@@ -65,7 +83,7 @@ index f5cb5be..36ceef5 100644
  struct FileDownloader::Segment {
      u64 start_offset { 0 };
      u64 end_offset { NumericLimits<u64>::max() };
-@@ -142,6 +156,9 @@ struct FileDownloader::ActiveDownload {
+@@ -142,6 +172,9 @@ struct FileDownloader::ActiveDownload {
      bool restored_from_disk { false };
      // Whether the user chose to replace a file at the destination.
      bool may_replace_destination { false };
@@ -75,7 +93,7 @@ index f5cb5be..36ceef5 100644
  
      u8 restart_count { 0 };
      u64 last_request_generation { 0 };
-@@ -943,7 +960,7 @@ void FileDownloader::restart_download_from_zero(u64 download_id, String reason_i
+@@ -943,7 +976,7 @@ void FileDownloader::restart_download_from_zero(u64 download_id, String reason_i
          active->file_offset = {};
  
          if (auto result = active->file->truncate(0); result.is_error()) {
@@ -84,7 +102,7 @@ index f5cb5be..36ceef5 100644
              return;
          }
      }
-@@ -972,22 +989,31 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
+@@ -972,22 +1005,31 @@ u64 FileDownloader::start_download(IsPrivate is_private, URL::URL const& url, Le
      auto temporary_destination = temporary_destination_for(download.destination, download_id);
      mode_t permissions = 0644;
  #ifdef AK_OS_OHOS
@@ -119,7 +137,7 @@ index f5cb5be..36ceef5 100644
  
      // NB: Reading a folder such as the user's downloads folder can make the system ask the user for permission. The
      //     user has just saved a file to this folder, so this is when to look for what earlier downloads left in it,
-@@ -1048,7 +1074,7 @@ void FileDownloader::append_segment_data(u64 id, size_t segment_index, ReadonlyB
+@@ -1048,7 +1090,7 @@ void FileDownloader::append_segment_data(u64 id, size_t segment_index, ReadonlyB
          return;
  
      if (auto result = write_segment_data(*active, segment, bytes); result.is_error()) {
@@ -128,7 +146,7 @@ index f5cb5be..36ceef5 100644
          return;
      }
  
-@@ -1206,8 +1232,41 @@ void FileDownloader::finish_download(u64 id)
+@@ -1206,8 +1248,41 @@ void FileDownloader::finish_download(u64 id)
  
      active->file = nullptr;
  
@@ -150,16 +168,16 @@ index f5cb5be..36ceef5 100644
 +            OH_LOG_Print(LOG_APP, LOG_ERROR, 0, "LadybirdSave", "id=%{public}llu stage=%{public}s errno=%{public}d restore_errno=%{public}d cleanup_errno=%{public}d", static_cast<unsigned long long>(id), result.stage, result.error, result.restore_error, result.cleanup_error);
 +        if (result.error) {
 +            auto name = download->destination.basename();
-+            auto reason = picker_error_reason(result.error);
++            auto reason = LadybirdLocalizeUIText(picker_error_reason(result.error));
 +            String message;
 +            if (result.restore_error)
-+                message = MUST(String::formatted("未能保存“{}”：{}。恢复原文件也失败了：{}。目标文件可能不完整。完整备份位置：{}", name, reason, picker_error_reason(result.restore_error), StringView { result.backup, strlen(result.backup) }));
++                message = picker_message("Couldn’t save “{}”: {}. Restoring the original file also failed: {}. The file may be incomplete. A complete backup is at {}", name, reason, LadybirdLocalizeUIText(picker_error_reason(result.restore_error)), StringView { result.backup, strlen(result.backup) });
 +            else if (strcmp(result.stage, "write") == 0)
-+                message = MUST(String::formatted("未能保存“{}”：{}。原文件内容已恢复。", name, reason));
++                message = picker_message("Couldn’t save “{}”: {}. The original file was restored.", name, reason);
 +            else if (strcmp(result.stage, "backup") == 0)
-+                message = MUST(String::formatted("未能备份“{}”：{}。原文件保持不变。", name, reason));
++                message = picker_message("Couldn’t back up “{}”: {}. The original file is unchanged.", name, reason);
 +            else
-+                message = MUST(String::formatted("未能替换“{}”：{}。原文件保持不变。", name, reason));
++                message = picker_message("Couldn’t replace “{}”: {}. The original file is unchanged.", name, reason);
 +            fail_download(id, move(message));
 +            return;
 +        }
@@ -171,7 +189,7 @@ index f5cb5be..36ceef5 100644
          return;
      }
  
-@@ -1268,7 +1327,7 @@ void FileDownloader::resume_download(u64 id)
+@@ -1268,7 +1343,7 @@ void FileDownloader::resume_download(u64 id)
      if (!active->file) {
          auto file_or_error = Core::File::open(active->temporary_destination.string(), Core::File::OpenMode::ReadWrite);
          if (file_or_error.is_error()) {
@@ -196,7 +214,7 @@ index 26ef0d9..95ee758 100644
      u64 download_file(IsPrivate, URL::URL const&, LexicalPath, MayReplaceDestination = MayReplaceDestination::No);
 diff --git a/Libraries/LibWebView/OhosPickerReplace.h b/Libraries/LibWebView/OhosPickerReplace.h
 new file mode 100644
-index 0000000..2e08376
+index 0000000..61df879
 --- /dev/null
 +++ b/Libraries/LibWebView/OhosPickerReplace.h
 @@ -0,0 +1,275 @@
@@ -219,38 +237,38 @@ index 0000000..2e08376
 +    switch (error) {
 +    case EACCES:
 +    case EPERM:
-+        return "权限不足";
++        return "permission denied";
 +    case EROFS:
-+        return "存储位置只读";
++        return "the storage location is read-only";
 +    case EBUSY:
 +    case EAGAIN:
 +#if EWOULDBLOCK != EAGAIN
 +    case EWOULDBLOCK:
 +#endif
 +    case ETXTBSY:
-+        return "文件正被占用";
++        return "the file is in use";
 +    case ENOSPC:
 +    case EDQUOT:
-+        return "可用空间不足";
++        return "not enough free space";
 +    case EFBIG:
-+        return "文件超过存储大小限制";
++        return "the file is too large for this storage";
 +    case ENOENT:
 +    case ENOTDIR:
-+        return "找不到所选文件或文件夹";
++        return "the selected file or folder can’t be found";
 +    case ESTALE:
-+        return "所选文件已改变，请重新选择";
++        return "the selected file has changed; choose it again";
 +    case EEXIST:
-+        return "目标已存在或不可安全覆盖，请重新选择";
++        return "the target already exists or can’t be replaced safely; choose again";
 +    case EINVAL:
 +    case EISDIR:
 +    case ELOOP:
-+        return "无法使用所选文件，请重新选择普通文件";
++        return "the selected item can’t be used; choose a regular file";
 +    case ENAMETOOLONG:
-+        return "文件路径过长";
++        return "the file path is too long";
 +    case EIO:
-+        return "读写文件时出错";
++        return "an error occurred while reading or writing the file";
 +    default:
-+        return "文件操作未能完成，请重试";
++        return "the file operation didn’t finish; try again";
 +    }
 +}
 +

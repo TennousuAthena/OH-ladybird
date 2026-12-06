@@ -267,7 +267,7 @@ Qt 部署工具会重新生成 HarmonyOS 工程。项目 CMake 会按包类型�
 4. 根据所选配置构建 Qt 浏览器入口，通过 `harmonydeployqt` 生成 HarmonyOS 工程。
 5. 调用 Hvigor，完成 arm64 库和资源打包以及本地调试签名。
 
-原版浏览器沿用 HarmonyOS 的前景/背景分层图标配置。上游 Ladybird PNG 背景透明，因此背景色和合成后的应用图标由 `assets/harmonyos/` 提供；修改这些源资源即可，生成后的 `build/` 工程会在下次配置时重新生成。
+原版浏览器的图标位于 `assets/harmonyos/launcher/`，CMake 配置时会将 `foreground.png` 和 `background.png` 复制为桌面图标的前景与背景，启动窗口复用透明前景，应用级图标使用合成图 `app_icon.png`。
 
 原生输出位于 `build/ohos-core-probe/`；各包使用独立的 `build/配置名称/` 目录。CMake 会复用已有构建结果，通常只重编译受改动影响的文件。
 
@@ -394,6 +394,50 @@ mkdir "$BROWSER_CAPTURE"
 
 等页面和报告更新后再采集。`browser-window.png` 是应用窗口截图，显示当前可见区域，不是整个长网页的拼接截图。
 
+## 权限与系统能力
+
+浏览器向系统声明或申请的权限分两类处理：
+
+| 权限 | 级别 | 处理方式 |
+| --- | --- | --- |
+| `ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY` | normal 级 user_grant。调试安装不要求 ACL；但官方文档注明级别变更期间仍按受限权限方式申请，DevEco 也把它列为 ACL 权限，上架前需在 AGC 确认 | 构建时声明。首次启动时弹窗申请一次；允许后自动下载写入用户公共「下载」目录，拒绝时回退到应用私有沙箱，不影响浏览 |
+| `ohos.permission.READ_PASTEBOARD` | system_basic 受限 ACL 权限 | **跨应用粘贴必需。** 默认 `AUTO`：本地签名配置的 profile 在 `allowed-acls` 中包含它时才声明，见下一节 |
+
+剪贴板的实际行为：
+
+- 应用内复制粘贴不需要任何权限。
+- 未声明权限的包**粘贴不出其他应用复制的内容**，系统也不会弹出任何申请。
+- 已声明且 profile 授权时，Qt 平台插件在应用处于前台、首次读取时申请。按官方说明，PC/2in1 上系统默认允许、不弹窗（用户可在「设置 > 隐私与安全」中改）；其他设备弹窗，由用户选择。
+- 申请期间不能一直阻塞主线程（补丁 0018）：最多等 1 秒。2in1 的无弹窗授权在这段时间内返回，第一次粘贴就有内容；弹窗的设备上本次粘贴为空，用户允许后再粘贴一次。此前的实现一直等到用户作答，平板上弹窗停留几秒就会记录 `BUSSINESS_THREAD_BLOCK` 卡死日志（`/data/log/faultlog/faultlogger/`）。验证弹窗类改动要同时检查这个目录。
+- 内容变更监听和缓存核对只使用无需权限的 `HasData`/`GetChangeCount`，不在后台读取剪贴板内容。
+- 网页脚本直接调用 `navigator.clipboard.readText()` 只能读回本站自己写入的内容，读其他应用的内容会得到 `NotAllowedError`。这是引擎规则，与系统权限无关；验证跨应用粘贴要用 Ctrl+V 或“粘贴”操作。
+
+### 开通跨应用粘贴
+
+依据官方[受限开放权限](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/restricted-permissions)中的 `READ_PASTEBOARD` 条目：PC/2in1 上的应用均可申请；其他设备上“应用中使用了开源框架，由于不能使用粘贴控件”属于可申请场景。本移植使用 Qt，符合该场景。
+
+调试签名（每台开发机做一次）：
+
+1. 用 `OH_LADYBIRD_PASTEBOARD_PERMISSION=ON bash scripts/build-browser.sh <preset>` 构建，让工程的 `module.json5` 声明该权限。此时用旧 profile 签出的 HAP **装不上**，不要拿去安装。
+2. 用 DevEco 打开 `build/<preset>/harmonyos-build/`，在 File > Project Structure > Signing Configs 中带上目标设备重新自动签名。
+3. 在下一次构建覆盖它之前，把该工程的 `build-profile.json5` 复制到 `.local/signing/browser-build-profile.json5`（权限 600）。
+4. 照常构建。配置输出 `Cross-application paste: ohos.permission.READ_PASTEBOARD is declared` 即生效；出现 `Pasting content copied in other apps will NOT work` 警告说明 profile 仍未授权。
+
+签名时注意：
+
+- DevEco 会另开一个标题为「注意」的确认窗口列出受限 ACL 权限，它可能被挡住，表现为签名一直转圈。
+- 不勾选“关联已注册应用”时，生成的 profile 带 ACL，但**应用标识与发布版及此前的调试签名不同**。覆盖安装旧包会报 `9568332 install sign info inconsistent`，只能卸载重装，书签、历史等应用数据随之丢失。
+- 勾选“关联已注册应用”可沿用原应用标识，但须先在 AGC 为该应用申请这两项 ACL 权限，否则 DevEco 提示“存在未申请的 ACL 权限”，不生成签名。`moe.kiwi.ladybird` 的两项申请已于 2026-12-03 审核通过（见下文）；通过后已实际生成关联签名（沿用原应用标识，含两项 ACL）。如果 DevEco 提示签名已存在、直接复用旧文件，先把 `~/.ohos/config/` 里本工程的旧签名文件移到备份目录再重新勾选（不要删 `material`，其他工程共用）。DevEco 生成的配置可能缺少 product 里的 `"signingConfig": "default"`，缺了会打出未签名的 HAP。
+- 2026-12-03 换签名前的本地配置保存在 `.local/signing/browser-build-profile-before-20261203-acl.json5`。复制回 `browser-build-profile.json5` 即恢复原应用标识，同时失去跨应用粘贴。
+
+AGC 申请记录：入口是“应用管理 > 七星浏览器 > 基础信息 > ACL权限”，结果看“我的申请”。`READ_PASTEBOARD` 和 `READ_WRITE_DOWNLOAD_DIRECTORY` 均于 2026-12-03 提交，当晚显示“审核通过”；表单没有填写使用理由或上传材料的位置。`READ_PASTEBOARD` 表单的“应用信息检测结果”里支持设备只列了 PC/2in1，平板是否同样覆盖未确认。
+
+上架发布：权限通过后须重新生成 release profile（此前生成的 profile 不含 ACL），隐私政策与权限说明中同步补充剪贴板读取和下载目录访问。不补的话，点“提交审核”会被拦下（“user_grant 类型的权限与隐私政策中声明的权限不一致”）：到“更多服务 > 协议服务”编辑隐私政策，在“2. 设备权限调用”里添加这两项并写使用说明，点“生成协议”发布后再提交（2026-12-04 提交 0.1.1 时如此处理）。`AUTO` 依据的是**构建时**的签名配置；如果之后用另一个 profile 重签，两者授权必须一致，否则显式设置 `ON`/`OFF`。
+
+下载保存要在真机上验证：真机的公共“下载”目录拒绝 `chmod`（补丁 0073 处理了下载保存这一处），模拟器不拒绝，模拟器通过不代表真机能保存。
+
+文件管理相关的系统行为约束：系统文件管理器只接受 `file://docs/storage/Users/currentUser/<顶层目录>` 形式的规范化 URI，且只能定位到白名单顶层目录（如 Download），无法进入更深的子目录。Qt 平台层会把公共用户文件根（`/storage/media/100/local/files/Docs` 等）下的物理路径映射为规范化 URI：「打开下载目录」折叠到顶层目录，「打开下载文件」保留完整文件路径交给系统选择打开方式。物理路径直接用 `OH_FileUri_GetUriFromPath` 转换的 URI 会被文件管理器拒绝，表现为什么都不发生。
+
 ## 常见问题
 
 | 现象 | 处理方法 |
@@ -407,6 +451,7 @@ mkdir "$BROWSER_CAPTURE"
 | DevEco 已能签名，脚本仍报密钥库口令不正确 | 将成功构建工程根目录的 `build-profile.json5` 同步到 `.local/signing/browser-build-profile.json5`；CMake 会复制本地副本，旧副本会覆盖工程中的更新；保留旧副本并限制配置权限为 600 |
 | 只有 unsigned HAP 或签名阶段失败 | 核对本地签名配置、所引用文件及设备授权；文件名包含 signed 也不能替代 SDK 签名验证 |
 | 安装失败 | 核对设备连接、调试签名是否授权该设备、bundle 是否匹配，以及旧包与新包的签名是否兼容 |
+| 安装报 `9568332 install sign info inconsistent` | 新旧包应用标识不同，见“开通跨应用粘贴”。卸载会清除应用数据，先确认是否需要保留 |
 | 更新后 WebGL 仍然开启 | 更新安装保留设置；在“实验性功能…”关闭并完全重启 |
 | 页面报告或画面看起来仍是旧版本 | 确认安装的是本次 HAP，完全停止后再启动，等待报告更新后重新采集 |
 | 磁盘不足或链接进程被终止 | 检查磁盘和内存，保持 4 并发；清理前先保存需要保留的 HAP、记录和源码改动 |
@@ -423,6 +468,16 @@ mkdir "$BROWSER_CAPTURE"
 - [Qt 和真机基线](stage0-validation.md)
 - [浏览器与服务记录](stage2-browser-services-validation.md)
 - [WebGL 验证记录](stage5-webgl-validation.md)
+
+## 界面语言
+
+界面支持英文、简体中文和繁体中文，跟随系统语言，做法与跟进上游的流程见 [localization.md](localization.md)。翻译表在 `l10n/`，构建时装到 `share/Lagom/ladybird/l10n/`。改动翻译后运行：
+
+```bash
+python3 scripts/l10n/make-zh-hant.py       # 由简体生成繁体，需要 pip install opencc
+python3 scripts/l10n/catalog_checks.py     # 占位符检查
+python3 scripts/l10n/test-localization.py  # 主机测试：选语言和查表
+```
 
 ## 主机回归测试
 

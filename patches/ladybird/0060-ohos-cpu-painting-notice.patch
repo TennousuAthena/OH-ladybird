@@ -1,0 +1,37 @@
+diff --git a/UI/Qt/TabBar.cpp b/UI/Qt/TabBar.cpp
+--- a/UI/Qt/TabBar.cpp
++++ b/UI/Qt/TabBar.cpp
+@@ -3636,13 +3636,24 @@
+ 
+ void TabWidget::update_cpu_painting_bar()
+ {
+-    if (!Application::the().shows_cpu_painting_bar()) {
++    auto shows = Application::the().shows_cpu_painting_bar();
++#ifdef AK_OS_OHOS
++    // HarmonyOS builds without GPU painting, or with GPU acceleration turned off by the user, paint on the CPU by
++    // design. Only a GPU acceleration request that fell back to the CPU gets a notice.
++    shows = shows && QApplication::instance()->property("ohosPageGpuRequested").toBool();
++#endif
++    if (!shows) {
+         hide_notification_bar(NotificationBarSlot::CpuPainting);
+         return;
+     }
+     if (m_notification_bars[to_underlying(NotificationBarSlot::CpuPainting)])
+         return;
+ 
++#ifdef AK_OS_OHOS
++    show_notification_bar(NotificationBarSlot::CpuPainting, QStringLiteral("GPU acceleration couldn’t start, so pages are drawn by the CPU this time and may be slower."), {}, [] {
++        Application::the().dismiss_cpu_painting_bar();
++    });
++#else
+     Vector<NotificationBar::Button> buttons;
+     buttons.append({ "Report a bug", [this] {
+                         auto* browser_window = qobject_cast<BrowserWindow*>(window());
+@@ -3653,6 +3664,7 @@
+     show_notification_bar(NotificationBarSlot::CpuPainting, "Pages are painted on the CPU, which can be slow.", AK::move(buttons), [] {
+         Application::the().dismiss_cpu_painting_bar();
+     });
++#endif
+ }
+ 
+ void TabWidget::set_window_controls_visible(bool visible)

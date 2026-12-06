@@ -1,0 +1,134 @@
+diff --git a/src/plugins/platforms/ohos/qohoswindowmanager.cpp b/src/plugins/platforms/ohos/qohoswindowmanager.cpp
+index 1de033db..380c243d 100644
+--- a/src/plugins/platforms/ohos/qohoswindowmanager.cpp
++++ b/src/plugins/platforms/ohos/qohoswindowmanager.cpp
+@@ -129,7 +129,7 @@ void showFileDialogOpen(
+                 {
+                     {"maxSelectNumber", resultMultiplicity == ResultMultiplicity::SINGLE ? 1 : ohosMaxValueForMaxSelectNumber},
+                     {"fileSuffixFilters", QNapi::makeArray(env, filters, std::mem_fn(&QString::toStdString))},
+-                    {"defaultFilePathUri", tryMapPathToOhosFileUri(defaultPath.toStdString()).value_or("")},
++                    {"defaultFilePathUri", tryMapPathToCanonicalDocsUri(defaultPath, false).value_or(QString()).toStdString()},
+                     {"selectMode", jsState.mapOhosEnumToJs(documentSelectMode)},
+                 });
+ 
+@@ -165,7 +165,7 @@ void showFileDialogSave(
+             if (!newFileNames.isEmpty())
+                 documentSaveOptions.Set("newFileNames", QNapi::makeArray(env, newFileNames, std::mem_fn(&QString::toStdString)));
+             if (!defaultFilePath.isEmpty())
+-                documentSaveOptions.Set("defaultFilePathUri", tryMapPathToOhosFileUri(defaultFilePath.toStdString()).value_or(""));
++                documentSaveOptions.Set("defaultFilePathUri", tryMapPathToCanonicalDocsUri(defaultFilePath, false).value_or(QString()).toStdString());
+             if (!fileSuffixChoices.isEmpty())
+                 documentSaveOptions.Set("fileSuffixChoices", QNapi::makeArray(env, fileSuffixChoices, std::mem_fn(&QString::toStdString)));
+             documentSaveOptions.Set("autoCreateEmptyFile", false);
+diff --git a/src/plugins/platforms/ohos/qohosplatformservices.cpp b/src/plugins/platforms/ohos/qohosplatformservices.cpp
+index e9c22bb3..b7beda52 100644
+--- a/src/plugins/platforms/ohos/qohosplatformservices.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformservices.cpp
+@@ -71,6 +71,7 @@ void QOhosColorPicker::pickColor()
+                 });
+         });
+ }
++
+ } // namespace
+ 
+ QOhosPlatformServices::QOhosPlatformServices() = default;
+@@ -121,7 +122,7 @@ bool QOhosPlatformServices::openUrl(const QUrl &url)
+                                     QNapi::makeObject(
+                                         jsState.env(),
+                                         {
+-                                            {"fileUri", tryMapPathToOhosFileUri(url.path().toStdString()).value_or("")},
++                                            {"fileUri", tryMapPathToCanonicalDocsUri(url.path(), true).value_or(QString()).toStdString()},
+                                         })
+                                 },
+                             })
+@@ -129,7 +130,7 @@ bool QOhosPlatformServices::openUrl(const QUrl &url)
+                             jsState.env(),
+                             {
+                                 {"action", "ohos.want.action.viewData"},
+-                                {"uri", tryMapPathToOhosFileUri(url.path().toStdString()).value_or("")},
++                                {"uri", tryMapPathToCanonicalDocsUri(url.path(), false).value_or(QString()).toStdString()},
+                                 {
+                                     "flags",
+                                     jsState.mapOhosEnumToJs(QOhosWantConstantFlags::FLAG_AUTH_READ_URI_PERMISSION).Int32Value()
+diff --git a/src/corelib/platform/ohos/qohospathutils.cpp b/src/corelib/platform/ohos/qohospathutils.cpp
+index 74750a79..dd1afba1 100644
+--- a/src/corelib/platform/ohos/qohospathutils.cpp
++++ b/src/corelib/platform/ohos/qohospathutils.cpp
+@@ -6,6 +6,9 @@
+ #include <QtCore/private/qohoscommon_p.h>
+ #include <QtCore/private/qohoslogger_p.h>
+ #include <QtCore/qscopeguard.h>
++#include <QtCore/qstring.h>
++#include <QtCore/qstringlist.h>
++#include <QtCore/qurl.h>
+ #include <cstdlib>
+ #include <filemanagement/file_uri/oh_file_uri.h>
+ 
+@@ -42,4 +45,47 @@ std::optional<std::string> tryMapOhosFileUriToPath(const std::string &ohosFileUr
+     return tryCallOhFileUriConversionFunc(Q_OHOS_NAMED_FUNC(::OH_FileUri_GetPathFromUri), ohosFileUri);
+ }
+ 
++// The file picker and the system file manager only accept canonical
++// "file://docs/storage/Users/currentUser/..." URIs: converting a physical path with
++// OH_FileUri_GetUriFromPath() produces a form those services reject or ignore. Map paths
++// below the public user-files root to the canonical URI, optionally collapsing to the
++// top-level directory because the file manager cannot navigate deeper than the whitelisted
++// top-level directory (e.g. Download). Keep the plain conversion for anything else.
++std::optional<QString> tryMapPathToCanonicalDocsUri(const QString &path, bool collapseToTopLevelDirectory)
++{
++    static const QStringList userFilesRoots = {
++        QStringLiteral("/storage/media/100/local/files/Docs"),
++        QStringLiteral("/mnt/hmdfs/100/account/device_view/local/files/Docs"),
++        QStringLiteral("/storage/Users/currentUser"),
++    };
++
++    std::optional<QString> relativePath;
++    for (const auto &root : userFilesRoots) {
++        const QString prefix = root + u'/';
++        if (path.startsWith(prefix))
++            relativePath = path.mid(prefix.size());
++    }
++
++    if (relativePath.has_value() && !relativePath->isEmpty()) {
++        QString effectivePath = *relativePath;
++        if (collapseToTopLevelDirectory)
++            effectivePath = effectivePath.section(u'/', 0, 0);
++
++        QString encodedPath;
++        const auto segments = effectivePath.split(u'/');
++        for (qsizetype index = 0; index < segments.size(); ++index) {
++            if (index)
++                encodedPath += u'/';
++            encodedPath += QString::fromUtf8(QUrl::toPercentEncoding(segments.at(index)));
++        }
++        return QStringLiteral("file://docs/storage/Users/currentUser/")
++            + encodedPath;
++    }
++
++    auto converted = tryMapPathToOhosFileUri(path.toStdString());
++    if (!converted.has_value())
++        return std::nullopt;
++    return QString::fromStdString(*converted);
++}
++
+ QT_END_NAMESPACE
+diff --git a/src/corelib/platform/ohos/qohospathutils_p.h b/src/corelib/platform/ohos/qohospathutils_p.h
+index 4e159a32..61dd8933 100644
+--- a/src/corelib/platform/ohos/qohospathutils_p.h
++++ b/src/corelib/platform/ohos/qohospathutils_p.h
+@@ -16,6 +16,7 @@
+ //
+ 
+ #include <QtCore/qglobal.h>
++#include <QtCore/qstring.h>
+ #include <optional>
+ #include <string>
+ 
+@@ -23,6 +24,7 @@ QT_BEGIN_NAMESPACE
+ 
+ Q_CORE_EXPORT std::optional<std::string> tryMapPathToOhosFileUri(const std::string &path);
+ Q_CORE_EXPORT std::optional<std::string> tryMapOhosFileUriToPath(const std::string &ohosFileUri);
++Q_CORE_EXPORT std::optional<QString> tryMapPathToCanonicalDocsUri(const QString &path, bool collapseToTopLevelDirectory);
+ 
+ QT_END_NAMESPACE
+ 

@@ -1,0 +1,135 @@
+diff --git a/UI/Qt/Popover.cpp b/UI/Qt/Popover.cpp
+--- a/UI/Qt/Popover.cpp
++++ b/UI/Qt/Popover.cpp
+@@ -31,6 +31,12 @@
+ #include <QVBoxLayout>
+ #include <QVariantAnimation>
+ #include <QWindow>
++
++#if defined(AK_OS_OHOS)
++#    include <QGraphicsPathItem>
++#    include <QGraphicsScene>
++#    include <QPainterPath>
++#endif
+ 
+ #if defined(AK_OS_MACOS)
+ #    include <UI/Qt/MacWindow.h>
+@@ -596,7 +602,7 @@
+                   : POPOVER_SHADOW_MARGINS)
+         , m_corner_radius(corner_radius)
+         , m_kind(kind)
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_OHOS)
+         , m_tone(tone)
+ #endif
+     {
+@@ -604,9 +610,11 @@
+         setAttribute(Qt::WA_TranslucentBackground);
+         setAttribute(Qt::WA_ShowWithoutActivating);
+         setAttribute(Qt::WA_TransparentForMouseEvents);
++#    if !defined(AK_OS_OHOS)
+         auto* layout = new QVBoxLayout(this);
+         layout->setContentsMargins(m_margins);
+         layout->addWidget(new FloatingShadowCaster(*this, corner_radius, tone, kind));
++#    endif
+ #endif
+ 
+         watch_surface_and_its_ancestors();
+@@ -626,6 +634,12 @@
+ #if !defined(AK_OS_MACOS)
+     virtual void paintEvent(QPaintEvent*) override
+     {
++#    if defined(AK_OS_OHOS)
++        {
++            QPainter painter(this);
++            painter.drawPixmap(QPoint(), cached_shadow());
++        }
++#    endif
+         if (m_kind != FloatingShadowKind::FocusedField)
+             return;
+         QPainter painter(this);
+@@ -637,6 +651,63 @@
+         painter.drawRoundedRect(surface_rect.adjusted(-ring_outset, -ring_outset, ring_outset, ring_outset), m_corner_radius + ring_outset, m_corner_radius + ring_outset);
+         painter.setPen(QPen(Theme::focus_edge(), 1));
+         painter.drawRoundedRect(surface_rect.adjusted(-0.5, -0.5, 0.5, 0.5), m_corner_radius + 0.5, m_corner_radius + 0.5);
++    }
++#endif
++
++#if defined(AK_OS_OHOS)
++    // NB: A live QGraphicsDropShadowEffect blurs its whole shadow again whenever anything beneath the shadow repaints,
++    //     which for a page scrolling under a card or the find bar is every frame, and on a HarmonyOS tablet took longer
++    //     than a frame. The shadow changes only with its size, scale and colors, so it is drawn once with the same
++    //     effect, and the picture is reused until one of those changes.
++    QPixmap const& cached_shadow()
++    {
++        auto device_pixel_ratio = devicePixelRatioF();
++        auto is_dark = m_tone == FloatingShadowTone::Dark || Theme::is_dark();
++        auto fill_color = m_tone == FloatingShadowTone::Dark ? QColor(28, 28, 30) : Theme::panel().surface;
++        if (!m_shadow_pixmap.isNull() && m_shadow_size == size() && m_shadow_device_pixel_ratio == device_pixel_ratio
++            && m_shadow_is_dark == is_dark && m_shadow_fill_color == fill_color)
++            return m_shadow_pixmap;
++
++        m_shadow_size = size();
++        m_shadow_device_pixel_ratio = device_pixel_ratio;
++        m_shadow_is_dark = is_dark;
++        m_shadow_fill_color = fill_color;
++
++        QImage image(size() * device_pixel_ratio, QImage::Format_ARGB32_Premultiplied);
++        if (image.isNull()) {
++            m_shadow_pixmap = QPixmap();
++            return m_shadow_pixmap;
++        }
++        image.setDevicePixelRatio(device_pixel_ratio);
++        image.fill(Qt::transparent);
++
++        // The shape that casts the shadow lies under the surface, so only the shadow around it shows.
++        auto surface_rect = QRectF(rect().marginsRemoved(m_margins));
++        QPainterPath shape;
++        shape.addRoundedRect(QRectF(QPointF(), surface_rect.size()), m_corner_radius, m_corner_radius);
++        QGraphicsScene scene;
++        auto* caster = scene.addPath(shape, Qt::NoPen, fill_color);
++        caster->setPos(surface_rect.topLeft());
++        auto* shadow = new QGraphicsDropShadowEffect;
++        if (m_kind == FloatingShadowKind::Sheet) {
++            shadow->setBlurRadius(ChromeStyle::drop_shadow_blur_radius(40));
++            shadow->setOffset(0, 18);
++            shadow->setColor(QColor(0, 0, 0, is_dark ? 140 : 56));
++        } else {
++            shadow->setBlurRadius(ChromeStyle::drop_shadow_blur_radius(36));
++            shadow->setOffset(0, 14);
++            shadow->setColor(QColor(0, 0, 0, is_dark ? 115 : 41));
++        }
++        caster->setGraphicsEffect(shadow);
++
++        {
++            QPainter painter(&image);
++            painter.setRenderHint(QPainter::Antialiasing);
++            auto area = QRectF(QPointF(), QSizeF(size()));
++            scene.render(&painter, area, area);
++        }
++        m_shadow_pixmap = QPixmap::fromImage(AK::move(image));
++        return m_shadow_pixmap;
+     }
+ #endif
+ 
+@@ -715,10 +786,19 @@
+     bool m_is_following { false };
+     qreal m_corner_radius { 0 };
+     FloatingShadowKind m_kind { FloatingShadowKind::Popover };
+-#if defined(AK_OS_MACOS)
++#if defined(AK_OS_MACOS) || defined(AK_OS_OHOS)
+     FloatingShadowTone m_tone { FloatingShadowTone::FollowTheme };
++#endif
++#if defined(AK_OS_MACOS)
+     AppKitViewShadow m_view_shadow;
+ #endif
++#if defined(AK_OS_OHOS)
++    QPixmap m_shadow_pixmap;
++    QSize m_shadow_size;
++    qreal m_shadow_device_pixel_ratio { 0 };
++    bool m_shadow_is_dark { false };
++    QColor m_shadow_fill_color;
++#endif
+ };
+ 
+ QWidget& cast_floating_shadow(QWidget& surface, qreal corner_radius, FloatingShadowTone tone, FloatingShadowKind kind)

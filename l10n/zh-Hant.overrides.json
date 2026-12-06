@@ -1,0 +1,13 @@
+{
+ "&Undo": "復原",
+ "Undo": "復原",
+ "Apply": "套用",
+ "Cu&t": "剪下",
+ "Bing": "Bing",
+ "Paste and Go to {}": "貼上並前往 {}",
+ "Device pixel ratio": "裝置像素比",
+ "bytes": "位元組",
+ "%done% of %total% bytes": "%done% / %total% 位元組",
+ "%n% bytes/s": "%n% 位元組/秒",
+ "%n% bytes": "%n% 位元組"
+}

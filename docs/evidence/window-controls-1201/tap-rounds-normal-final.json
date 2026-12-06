@@ -1,0 +1,17 @@
+{
+ "rounds": [
+  true,
+  true
+ ],
+ "mouseHoverFill": [
+  210,
+  210,
+  212
+ ],
+ "background": [
+  220,
+  219,
+  224
+ ],
+ "mouseHoverShows": true
+}

@@ -193,6 +193,8 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
         envelope.set("jsJitRequested"sv, requested && std::strcmp(requested, "1") == 0);
         auto* gc_threads = getenv("OH_LADYBIRD_WEB_GC_TWO_THREADS");
         envelope.set("webGcTwoThreads"sv, gc_threads && std::strcmp(gc_threads, "1") == 0);
+        if (auto* time_zone = getenv("OH_LADYBIRD_TIME_ZONE"))
+            envelope.set("timeZone"sv, TRY(String::from_utf8(StringView { time_zone, std::strlen(time_zone) })));
     }
     envelope.set("experimentalWebGL"sv, type == ProcessType::Compositor
         && Ladybird::OHOS::LadybirdExperimentalWebGLEnabled());
@@ -278,7 +280,8 @@ ErrorOr<NativeHelperProcess> launch_native_helper(ProcessType type, Core::Proces
         passed.append({ "stderr", descriptors[5] });
 #endif
     }
-    auto isolation = type == ProcessType::RequestServer || type == ProcessType::MediaServer
+    // NB: An isolated AudioServer can't reach the system's audio policy service, so it couldn't play anything.
+    auto isolation = type == ProcessType::RequestServer || type == ProcessType::MediaServer || type == ProcessType::AudioServer
         ? Isolation::Shared : Isolation::IndependentUid;
     if (type == ProcessType::Compositor && !Ladybird::OHOS::compositor_has_independent_uid())
         isolation = Isolation::Shared;

@@ -1,0 +1,66 @@
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -145,6 +145,12 @@
+ #    include <QAbstractNativeEventFilter>
+ #endif
+ 
++#ifdef AK_OS_OHOS
++#    include <qpa/qplatformnativeinterface.h>
++#    include <functional>
++#    include <string>
++#endif
++
+ template<>
+ constexpr bool AllocatedWithSystemAllocator<QWidget> = true;
+ 
+@@ -1377,6 +1383,25 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
+     qputenv("NO_AT_BRIDGE", "1");
+ #endif
+     m_application = make<LadybirdQApplication>(arguments);
++#ifdef AK_OS_OHOS
++    // Automatic downloads go to the user's public Download directory when ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY
++    // is granted (see Application::default_path_for_downloaded_file in LibWebView). LibCore resolves the download
++    // directory from XDG_DOWNLOAD_DIR in every process, so publish the platform location before spawning children,
++    // and ask the user once for the permission that writing there requires. Downloads fall back to the private
++    // sandbox when the permission is denied, and explicit saves still go through the system picker.
++    if (qgetenv("XDG_DOWNLOAD_DIR").isEmpty()) {
++        auto download_location = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
++        if (!download_location.isEmpty())
++            qputenv("XDG_DOWNLOAD_DIR", download_location.toUtf8());
++    }
++    if (auto* native_interface = QGuiApplication::platformNativeInterface()) {
++        using RequestOhosUserPermission = void (*)(std::string const&, std::function<void(bool)>);
++        auto request_permission = reinterpret_cast<RequestOhosUserPermission>(
++            native_interface->platformFunction("requestOhosUserPermission"));
++        if (request_permission)
++            request_permission("ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY", [](bool) { });
++    }
++#endif
+ #if defined(AK_OS_MACOS)
+     // NB: Qt owns its converters, and deletes them along with the QApplication.
+     new PNGMimeConverter;
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -63,6 +63,7 @@
+ #include <LibWebView/NoOpMicrophoneAuthorizer.h>
+ #ifdef AK_OS_OHOS
+ #    include <LibWebView/MicrophoneAuthorizerOHOS.h>
++#    include <accesstoken/ability_access_control.h>
+ #endif
+ #include <LibWebView/NoOpNotificationBackend.h>
+ #include <LibWebView/PageTranslation.h>
+@@ -2811,6 +2812,12 @@ ErrorOr<LexicalPath> Application::default_path_for_downloaded_file(ByteString co
+     auto downloads_directory = Core::StandardPaths::downloads_directory();
+ 
+ #ifdef AK_OS_OHOS
++    // The Qt frontend points XDG_DOWNLOAD_DIR at the user's public Download directory and asks the user once at
++    // startup for ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY. Writing to the public directory without the grant
++    // fails with EACCES, so automatic downloads keep the private home fallback until the user allows access.
++    if (!OH_AT_CheckSelfPermission("ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY"))
++        downloads_directory = LexicalPath::join(Core::StandardPaths::home_directory(), "Downloads"sv).string();
++
+     if (!FileSystem::is_directory(downloads_directory) && downloads_directory == LexicalPath::join(Core::StandardPaths::home_directory(), "Downloads"sv).string()) {
+         auto result = Core::System::mkdir(downloads_directory, 0700);
+         if (result.is_error() && result.error().code() != EEXIST)

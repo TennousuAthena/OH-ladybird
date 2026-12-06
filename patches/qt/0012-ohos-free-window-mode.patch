@@ -1,0 +1,237 @@
+diff --git a/src/harmonyos/templates/entry/src/main/ets/qability/QAbility.ets b/src/harmonyos/templates/entry/src/main/ets/qability/QAbility.ets
+index ca5ee26..6dd1c86 100644
+--- a/src/harmonyos/templates/entry/src/main/ets/qability/QAbility.ets
++++ b/src/harmonyos/templates/entry/src/main/ets/qability/QAbility.ets
+@@ -35,6 +35,36 @@ export default class QAbility extends UIAbility {
+   onWindowStageCreate(windowStage: Window.WindowStage) {
+     hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility::onWindowStageCreate(): this.launchWant.parameters: ' + JSON.stringify(this.launchWant.parameters));
+     qpa.handleAbilityOnWindowStageCreate(this, windowStage);
++    this.reportFreeWindowMode(windowStage);
++  }
++
++  // A free window (自由多窗 on a tablet) has a desktop's title bar buttons, like a window of PC mode. The plugin learns
++  // whether the main window is one now and whenever that changes (API 22). Before the window is shown the query may
++  // fail, so it is asked again when it is.
++  private reportFreeWindowMode(windowStage: Window.WindowStage) {
++    let mainWindow: Window.Window;
++    try {
++      mainWindow = windowStage.getMainWindowSync();
++      mainWindow.on('freeWindowModeChange', (inFreeWindowMode: boolean) => qpa.setFreeWindowMode(inFreeWindowMode));
++    } catch (error) {
++      hilog.info(LOG_DOMAIN, LOG_TAG, 'QAbility: free window mode is not reported: ' + JSON.stringify(error));
++      return;
++    }
++    const query = (): boolean => {
++      try {
++        qpa.setFreeWindowMode(mainWindow.isInFreeWindowMode());
++        return true;
++      } catch (error) {
++        return false;
++      }
++    };
++    if (query())
++      return;
++    const onShown = (event: Window.WindowStageEventType) => {
++      if (event === Window.WindowStageEventType.SHOWN && query())
++        windowStage.off('windowStageEvent', onShown);
++    };
++    windowStage.on('windowStageEvent', onShown);
+   }
+ 
+   onWindowStageRestore(windowStage: Window.WindowStage): void {
+diff --git a/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts b/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts
+index f9c26ad..0bb0d9d 100644
+--- a/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts
++++ b/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts
+@@ -38,3 +38,4 @@ export const handleAbilityStageOnDestroy: (abilityStage: AbilityStage) => void;
+ export const runQtChildProcess: (params: QtChildProcessParams) => void;
+ export const setupQtApplication: (params: QtApplicationSetupParams) => void;
+ export const handleBackPress: () => boolean;
++export const setFreeWindowMode: (inFreeWindowMode: boolean) => void;
+diff --git a/src/plugins/platforms/ohos/qohosjsmain.cpp b/src/plugins/platforms/ohos/qohosjsmain.cpp
+index 5c86cf9..038fbb6 100644
+--- a/src/plugins/platforms/ohos/qohosjsmain.cpp
++++ b/src/plugins/platforms/ohos/qohosjsmain.cpp
+@@ -60,6 +60,7 @@
+ #include "qohosnouichildprocess.h"
+ #include "qohosplatformintegration.h"
+ #include "qohosplatformwindow.h"
++#include <render/qohosview.h>
+ #include "qohosqabilityinstancesmanager.h"
+ #include "qohosutils.h"
+ #include "qohoswatchdog.h"
+@@ -69,6 +70,9 @@
+ 
+ QT_BEGIN_NAMESPACE
+ 
++// qohosplatformintegration.cpp
++void qohosSetInFreeWindowMode(bool inFreeWindowMode);
++
+ using namespace std::chrono_literals;
+ 
+ static QList<QByteArray> s_applicationParams;
+@@ -1789,6 +1793,30 @@ QNapi::Value checkIsAdapterCApiSupported(const CallbackInfo &cbInfo)
+     return QNapi::Boolean::New(cbInfo.Env(), adapterCApiSupported);
+ }
+ 
++// The main window's page reports whether the window is a free window (自由多窗), when it's created and whenever that
++// changes (Window.isInFreeWindowMode() and 'freeWindowModeChange', API 22). Free windows are managed like those of PC
++// mode, so the application learns of it through the WindowManagement capability, and through the application's
++// "ohosWindowManagement" property, whose change it can watch for.
++QNapi::Value setFreeWindowMode(const CallbackInfo &cbInfo)
++{
++    const bool inFreeWindowMode = cbInfo.getFirstArg<QNapi::Boolean>(Q_FUNC_INFO);
++    QtOhos::invokeInQtThread([inFreeWindowMode]() {
++        qohosSetInFreeWindowMode(inFreeWindowMode);
++        // A frameless main window hides the system's title bar buttons, which a free window has.
++        if (inFreeWindowMode) {
++            for (auto *window : QGuiApplication::topLevelWindows()) {
++                auto *platformWindow = static_cast<QOhosPlatformWindow *>(window->handle());
++                if (auto *view = platformWindow != nullptr ? platformWindow->ownedViewOrNull() : nullptr)
++                    view->reapplyWindowFrame();
++            }
++        }
++        auto *integration = QOhosPlatformIntegration::instance();
++        if (qApp != nullptr && integration != nullptr)
++            qApp->setProperty("ohosWindowManagement", integration->hasCapability(QPlatformIntegration::WindowManagement));
++    });
++    return cbInfo.Env().Undefined();
++}
++
+ // The system's back gesture and back key on a window's page. The page leaves them to the application: the window with
+ // the keyboard focus gets a Qt::Key_Back press and release. When nothing takes it, a popup or dialog closes as for
+ // Escape, and a main window is hidden as the system hides an app on back.
+@@ -1948,6 +1976,7 @@ static napi_value Init(napi_env env, napi_value exports)
+                 QtOhos::makeXComponentIdForMainWindowWithQAbilityInstanceId),
+             Napi::PropertyDescriptor::Function("checkIsAdapterCApiSupported", QtOhos::checkIsAdapterCApiSupported),
+             Napi::PropertyDescriptor::Function("handleBackPress", QtOhos::handleBackPress),
++            Napi::PropertyDescriptor::Function("setFreeWindowMode", QtOhos::setFreeWindowMode),
+         });
+ 
+     // Here put elements that
+diff --git a/src/plugins/platforms/ohos/qohosplatformintegration.cpp b/src/plugins/platforms/ohos/qohosplatformintegration.cpp
+index df6a184..dc3f4d0 100644
+--- a/src/plugins/platforms/ohos/qohosplatformintegration.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformintegration.cpp
+@@ -47,8 +47,25 @@
+ #include "qohosplatformvulkaninstance.h"
+ #endif
+ 
++#include <atomic>
++
+ QT_BEGIN_NAMESPACE
+ 
++// Whether the main window is a free window (自由多窗), as its page reports (qohosjsmain.cpp, setFreeWindowMode).
++static std::atomic<bool> s_inFreeWindowMode { false };
++
++void qohosSetInFreeWindowMode(bool inFreeWindowMode);
++
++bool qohosIsInFreeWindowMode()
++{
++    return s_inFreeWindowMode.load();
++}
++
++void qohosSetInFreeWindowMode(bool inFreeWindowMode)
++{
++    s_inFreeWindowMode.store(inFreeWindowMode);
++}
++
+ namespace {
+ 
+ bool isInputDeviceOfType(QtOhos::JsState &jsState, std::uint32_t deviceId, const std::string &type)
+@@ -333,8 +350,10 @@ bool QOhosPlatformIntegration::hasCapability(Capability cap) const
+             return (QOhosDeviceInfo::getProperty(QOhosDeviceInfo::Type::productModel).toString() == QString::fromUtf8("emulator"));
+         }
+         case MultipleWindows:
+-        case WindowManagement:
+             return QOhosSettings::instance().isWindowPcModeEnabled();
++        // A tablet's free windows (自由多窗) are managed like those of PC mode (电脑模式): moved, resized, minimized.
++        case WindowManagement:
++            return QOhosSettings::instance().isWindowPcModeEnabled() || qohosIsInFreeWindowMode();
+         // Outside PC mode the main window fills the screen, but popups, menus and tool tips are sub windows placed
+         // where Qt asks. Without this capability QWidget moves every top-level window to 0,0 and keeps the size it
+         // was created with, so on a tablet a menu showed one item in the top left corner. The main window still
+diff --git a/src/plugins/platforms/ohos/render/qohosview.cpp b/src/plugins/platforms/ohos/render/qohosview.cpp
+index 2455e09..0081fc6 100644
+--- a/src/plugins/platforms/ohos/render/qohosview.cpp
++++ b/src/plugins/platforms/ohos/render/qohosview.cpp
+@@ -1533,6 +1533,22 @@ void QOhosView::setWindowMinMaxCloseButtonState(const WindowMinMaxCloseButtonsSt
+     setSystemUpdateProperty(&SystemUpdateData::windowMinMaxCloseButtonsState, state);
+ }
+ 
++void QOhosView::reapplyWindowFrame()
++{
++    if (m_ownerWindow == nullptr || viewType() != ViewType::MainWindow)
++        return;
++    // As QOhosPlatformWindow::setWindowFlags() corrects the flags.
++    const auto flags = m_ownerWindow->flags();
++    const bool frameless = flags.testFlag(Qt::FramelessWindowHint);
++    const bool allButtons = !frameless && !flags.testFlag(Qt::CustomizeWindowHint);
++    setWindowMinMaxCloseButtonState(WindowMinMaxCloseButtonsState{
++        .maxButtonShown = !frameless && (allButtons || flags.testFlag(Qt::WindowMaximizeButtonHint)),
++        .minButtonShown = !frameless && (allButtons || flags.testFlag(Qt::WindowMinimizeButtonHint)),
++        .closeButtonShown = !frameless && (allButtons || flags.testFlag(Qt::WindowCloseButtonHint)),
++    });
++    setFramelessWindow(frameless);
++}
++
+ void QOhosView::setWindowStaysOnTop(bool staysOnTop)
+ {
+     setSystemUpdateProperty(&SystemUpdateData::windowStaysOnTop, staysOnTop);
+diff --git a/src/plugins/platforms/ohos/render/qohosview.h b/src/plugins/platforms/ohos/render/qohosview.h
+index 5b085ee..f4c0c35 100644
+--- a/src/plugins/platforms/ohos/render/qohosview.h
++++ b/src/plugins/platforms/ohos/render/qohosview.h
+@@ -30,6 +30,9 @@
+ 
+ QT_BEGIN_NAMESPACE
+ 
++// Whether the main window is a free window (自由多窗) (qohosplatformintegration.cpp).
++bool qohosIsInFreeWindowMode();
++
+ enum class ViewGeometryPersistencePolicy
+ {
+     Disabled,
+@@ -123,6 +126,9 @@ public:
+     bool isFullscreenImmersiveModeEnabled();
+     bool isSubWindowCoveringFullScreen() const;
+     void setWindowMinMaxCloseButtonState(const WindowMinMaxCloseButtonsState &state);
++    // Gives the system the frame and title bar buttons the window's flags ask for again, for a main window that just
++    // became a free window: until then the system only took them for windows of PC mode.
++    void reapplyWindowFrame();
+     void setWindowStaysOnTop(bool staysOnTop);
+     void setFramelessWindow(bool frameless);
+     void setWindowShadowDisabled();
+@@ -313,7 +319,8 @@ void QOhosView::setSystemUpdateProperty(SystemUpdateDataProperty<T, SupportedMod
+         && (supportedModes.testFlag(QOhosRuntimeDeviceTypeAndMode::_2in1)
+             || supportedModes.testFlag(QOhosRuntimeDeviceTypeAndMode::HandheldDeviceWindowPcMode));
+ 
+-    if (windowModeOnly && !QOhosSettings::instance().isWindowPcModeEnabled()
++    // NB: A tablet's free window (自由多窗) is a window like those of PC mode.
++    if (windowModeOnly && !QOhosSettings::instance().isWindowPcModeEnabled() && !qohosIsInFreeWindowMode()
+         && viewType() == ViewType::MainWindow) {
+         return;
+     }
+diff --git a/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp b/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp
+index 2327039..ae6d015 100644
+--- a/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp
++++ b/src/plugins/platforms/ohos/render/qohoswindowproxy.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+ 
+ #include <render/qohoswindowproxy.h>
++#include <render/qohosview.h>
+ 
+ #include <QtCore/qcoreapplication.h>
+ #include <QtCore/qset.h>
+@@ -1048,8 +1049,9 @@ void QOhosWindowProxy::setWindowTitleButtonVisible(bool maximizeVisible, bool mi
+     if (!qtIsMainWindow())
+         return;
+ 
++    // NB: A tablet's free window (自由多窗) has the title bar buttons of a window of PC mode.
+     if (!QOhosDeviceInfo::is2in1()
+-        && !(QOhosDeviceInfo::isTablet() && QOhosSettings::instance().isWindowPcModeEnabled()))
++        && !(QOhosDeviceInfo::isTablet() && (QOhosSettings::instance().isWindowPcModeEnabled() || qohosIsInFreeWindowMode())))
+         return;
+ 
+     QtOhos::runInJsThreadAndWait(

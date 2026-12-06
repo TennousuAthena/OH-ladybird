@@ -104,44 +104,30 @@ static void report_page_gpu_runtime()
 }
 
 #ifdef OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX
-static void show_experimental_features(QWidget* window)
+// WebGL sits on the single 实验性功能 page next to GPU acceleration; it keeps its own settings file and consent.
+static void add_webgl_controls(QDialog* dialog, SettingsCard* card, SettingsColors const& colors)
 {
-    if (auto* existing = window->findChild<QDialog*>(QStringLiteral("OHOSExperimentalFeatures"))) {
-        existing->show();
-        existing->raise();
-        return;
-    }
-    auto* dialog = new QDialog(window);
-    dialog->setObjectName(QStringLiteral("OHOSExperimentalFeatures"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(QStringLiteral("实验性功能"));
-    SettingsDialogLayout settings_layout(dialog);
-    auto* layout = settings_layout.body;
-    auto* description = new QLabel(QStringLiteral("WebGL 用于网页中的 3D 图形。支持 WebGL 1 和 WebGL 2，仍在试验中，可能出现显示异常或崩溃。"), dialog);
-    description->setWordWrap(true);
-    layout->addWidget(description);
-    auto* checkbox = new QCheckBox(QStringLiteral("启用 WebGL 1 / 2（实验性）"), dialog);
+    auto* checkbox = new SettingsSwitch(colors, dialog);
     checkbox->setObjectName(QStringLiteral("OHOSExperimentalWebGL"));
     checkbox->setChecked(saved_webgl_enabled());
-    layout->addWidget(checkbox);
-    auto* status = new QLabel(dialog);
-    status->setWordWrap(true);
+    auto* row = new SettingsRow(ui_qstring("WebGL (3D graphics on web pages)"),
+        ui_qstring("Lets pages show 3D graphics. While it’s on, the process that draws pages can access this app’s data and the network."), checkbox, card);
+    card->add_row(row);
+    auto* status = row->add_detail({}, QStringLiteral("OHOSExperimentalWebGLStatus"));
     auto update_status = [status] {
         auto saved = saved_webgl_enabled();
-        status->setText(saved == s_webgl_enabled
-            ? (s_webgl_enabled ? QStringLiteral("当前已开启。") : QStringLiteral("当前已关闭。"))
-            : (saved ? QStringLiteral("已保存。完全退出并重新打开浏览器后开启。")
-                     : QStringLiteral("已保存。完全退出并重新打开浏览器后关闭，并恢复绘图进程的隔离。")));
+        status->setVisible(saved != s_webgl_enabled);
+        status->setText(saved ? ui_qstring("WebGL is saved as on and takes effect after a restart.")
+                              : ui_qstring("WebGL is saved as off. After a restart, it takes effect and the drawing process is isolated again."));
         s_report["experimentalWebGLSaved"] = saved;
         s_report["experimentalWebGLRestartRequired"] = saved != s_webgl_enabled;
         save_report();
     };
     update_status();
-    layout->addWidget(status);
     QObject::connect(checkbox, &QCheckBox::toggled, dialog, [dialog, checkbox, update_status](bool enabled) {
         if (enabled) {
-            SettingsConsentDialog confirmation(dialog, QStringLiteral("OHOSExperimentalWebGLConsent"), QStringLiteral("开启实验性 WebGL？"),
-                QStringLiteral("开启后，负责绘图的独立进程会获得访问本应用数据和使用网络的权限。处理网页内容的进程仍保持隔离。\n\n此功能可能出现显示异常或崩溃。确认开启，并在重启浏览器后生效？"));
+            SettingsConsentDialog confirmation(dialog, QStringLiteral("OHOSExperimentalWebGLConsent"), ui_qstring("Turn On Experimental WebGL?"),
+                ui_qstring("When it’s on, the separate process that draws pages can access this app’s data and use the network. The processes that handle web content stay isolated.\n\nThis feature may cause display problems or crashes. Turn it on? It takes effect after the browser restarts."));
             if (confirmation.exec() != QDialog::Accepted) {
                 QSignalBlocker blocker(checkbox);
                 checkbox->setChecked(false);
@@ -151,30 +137,10 @@ static void show_experimental_features(QWidget* window)
         if (!save_webgl_setting(enabled)) {
             QSignalBlocker blocker(checkbox);
             checkbox->setChecked(saved_webgl_enabled());
-            QMessageBox::critical(dialog, QStringLiteral("未能保存"), QStringLiteral("设置保存失败，请稍后重试。"));
+            QMessageBox::critical(dialog, ui_qstring("Couldn’t Save"), ui_qstring("The setting couldn’t be saved. Try again later."));
             return;
         }
         update_status();
     });
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
-    buttons->button(QDialogButtonBox::Close)->setText(QStringLiteral("关闭"));
-    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
-    settings_layout.show(dialog, window, buttons);
-}
-
-static void install_experimental_features(QWidget* window)
-{
-    auto* menu = window->findChild<QMenu*>(QStringLiteral("LadybirdMenu"));
-    if (!menu)
-        menu = window->findChild<QMenu*>(QStringLiteral("OHOSBrowserMenu"));
-    if (!menu || menu->property("experimentalFeaturesInstalled").toBool())
-        return;
-    menu->setProperty("experimentalFeaturesInstalled", true);
-    auto* action = new QAction(QStringLiteral("实验性功能…"), menu);
-    action->setObjectName(QStringLiteral("OHOSExperimentalFeaturesAction"));
-    auto actions = menu->actions();
-    menu->insertAction(actions.isEmpty() ? nullptr : actions.last(), action);
-    QObject::connect(action, &QAction::triggered, window, [window] { show_experimental_features(window); });
-    s_report["experimentalFeaturesMenuInstalled"] = true;
 }
 #endif

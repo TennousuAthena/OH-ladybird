@@ -46,7 +46,7 @@ static void begin_webgl_consent_smoke()
                     if (!message || message->objectName() != QStringLiteral("OHOSExperimentalWebGLConsent"))
                         continue;
                     for (auto* button : message->findChildren<QPushButton*>()) {
-                        if (button->text() == QStringLiteral("取消")) {
+                        if (button->text() == ui_qstring("Cancel")) {
                             s_report["webglConsentCancelButtonObserved"] = true;
                             button->click();
                             return;
@@ -65,7 +65,7 @@ static void begin_webgl_consent_smoke()
                         if (!message || message->objectName() != QStringLiteral("OHOSExperimentalWebGLConsent"))
                             continue;
                         for (auto* button : message->findChildren<QPushButton*>()) {
-                            if (button->text() == QStringLiteral("确认开启")) {
+                            if (button->text() == ui_qstring("Turn On")) {
                                 s_report["webglConsentAcceptButtonObserved"] = true;
                                 button->click();
                                 return;

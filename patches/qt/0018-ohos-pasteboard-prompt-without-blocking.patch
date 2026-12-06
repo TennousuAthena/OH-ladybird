@@ -1,0 +1,78 @@
+diff --git a/src/plugins/platforms/ohos/qohosclipboardobject.cpp b/src/plugins/platforms/ohos/qohosclipboardobject.cpp
+--- a/src/plugins/platforms/ohos/qohosclipboardobject.cpp
++++ b/src/plugins/platforms/ohos/qohosclipboardobject.cpp
+@@ -18,6 +18,7 @@
+ #include <qarkui/qarkuiutils.h>
+ #include <qohosapppermissions_p.h>
+ #include <qohosenums.h>
++#include <qohosjsutils.h>
+ #include <qohosplugincore.h>
+ #include <qohosudmfconversions.h>
+ #include <qohosutils.h>
+@@ -316,23 +317,40 @@ QOhosClipboardObject::PasteboardData QOhosClipboardObject::getPasteboardDataWith
+             }
+ 
+             if (optPermissionStatus == OhosPermissionStatus::NOT_DETERMINED && allowPrompt) {
+-                auto optQAbility = QtOhos::tryMapOptMainWindowToQAbility(jsState, optFocusedWindowRef);
+-                if (optQAbility) {
+-                    QOhosAppPermissions::requestAppPermissionFromUser(
+-                        jsState, optQAbility.value(), ohosGetPasteboardDataPermission,
+-                        [jsScopeData, sharedEvalPromise, readSystemPasteboard = std::move(readSystemPasteboard)](
+-                            QtOhos::JsState &jsState, bool permissionGranted) {
+-                            // The permission result is not always reliable for restricted permissions, so the
+-                            // authoritative status is queried again before the one retry.
+-                            auto optRetriedStatus = tryGetSelfPermissionStatus(jsState, "ohos.permission.READ_PASTEBOARD");
+-                            if (permissionGranted || optRetriedStatus == OhosPermissionStatus::GRANTED) {
+-                                readSystemPasteboard();
++                // The caller stays blocked until this function answers, so waiting for the user here would freeze
++                // the application for as long as a dialog is open, which the system records as an app freeze.
++                // Devices that grant without a dialog (2in1) answer at once and get the content. Otherwise give up
++                // after a second; the next paste reads with whatever the user has chosen by then.
++                if (!jsScopeData->readPermissionRequestPending) {
++                    auto optQAbility = QtOhos::tryMapOptMainWindowToQAbility(jsState, optFocusedWindowRef);
++                    if (optQAbility) {
++                        jsScopeData->readPermissionRequestPending = true;
++                        auto answered = std::make_shared<bool>(false);
++                        auto answerOnce = [answered, sharedEvalPromise, readSystemPasteboard](bool permissionGranted) {
++                            if (std::exchange(*answered, true))
+                                 return;
+-                            }
+-                            (*sharedEvalPromise)(makeEmptyResult());
+-                        });
+-                    return;
++                            if (permissionGranted)
++                                readSystemPasteboard();
++                            else
++                                (*sharedEvalPromise)(makeEmptyResult());
++                        };
++                        QOhosAppPermissions::requestAppPermissionFromUser(
++                            jsState, optQAbility.value(), ohosGetPasteboardDataPermission,
++                            [jsScopeData, answerOnce](QtOhos::JsState &jsState, bool permissionGranted) {
++                                jsScopeData->readPermissionRequestPending = false;
++                                // The permission result is not always reliable for restricted permissions, so the
++                                // authoritative status is queried as well.
++                                auto optStatus = tryGetSelfPermissionStatus(jsState, "ohos.permission.READ_PASTEBOARD");
++                                answerOnce(permissionGranted || optStatus == OhosPermissionStatus::GRANTED);
++                            });
++                        QtOhos::setJsTimeout(
++                            jsState, [answerOnce](const QtOhos::CallbackInfo &) { answerOnce(false); },
++                            std::chrono::milliseconds(1000));
++                        return;
++                    }
+                 }
++                (*sharedEvalPromise)(makeEmptyResult());
++                return;
+             }
+ 
+             if (optPermissionStatus == OhosPermissionStatus::NOT_DETERMINED) {
+diff --git a/src/plugins/platforms/ohos/qohosclipboardobject.h b/src/plugins/platforms/ohos/qohosclipboardobject.h
+--- a/src/plugins/platforms/ohos/qohosclipboardobject.h
++++ b/src/plugins/platforms/ohos/qohosclipboardobject.h
+@@ -37,6 +37,7 @@ public:
+         std::optional<uint32_t> ownChangeCount;
+         bool readPermissionUnavailableLogged = false;
+         bool readPermissionDeniedLogged = false;
++        bool readPermissionRequestPending = false;
+     };
+ 
+     static std::unique_ptr<QOhosClipboardObject> makeInstance(

@@ -1,0 +1,114 @@
+diff --git a/src/plugins/platforms/ohos/qohosjsmain.cpp b/src/plugins/platforms/ohos/qohosjsmain.cpp
+--- a/src/plugins/platforms/ohos/qohosjsmain.cpp
++++ b/src/plugins/platforms/ohos/qohosjsmain.cpp
+@@ -36,6 +36,8 @@
+ #include <limits>
+ #include <qohossinglethreadexecutor.h>
+ #include <qpa/qwindowsysteminterface.h>
++#include <QtGui/qguiapplication.h>
++#include <QtGui/qwindow.h>
+ #include <map>
+ #include <qohosapppermissions_p.h>
+ #include <qohosdeviceinfo_p.h>
+@@ -1785,6 +1787,43 @@
+ {
+     constexpr bool adapterCApiSupported = true;
+     return QNapi::Boolean::New(cbInfo.Env(), adapterCApiSupported);
++}
++
++// The system's back gesture and back key on a window's page. The page leaves them to the application: the window with
++// the keyboard focus gets a Qt::Key_Back press and release. When nothing takes it, a popup or dialog closes as for
++// Escape, and a main window is hidden as the system hides an app on back.
++QNapi::Value handleBackPress(const CallbackInfo &cbInfo)
++{
++    QtOhos::invokeInQtThread([]() {
++        QWindow *window = QGuiApplication::focusWindow();
++        if (window == nullptr) {
++            const auto windows = QGuiApplication::topLevelWindows();
++            for (auto *candidate : windows) {
++                if (candidate->isVisible() && candidate->type() == Qt::Window) {
++                    window = candidate;
++                    break;
++                }
++            }
++        }
++        if (window == nullptr)
++            return;
++        const bool accepted = QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
++            window, QEvent::KeyPress, Qt::Key_Back, Qt::NoModifier);
++        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
++            window, QEvent::KeyRelease, Qt::Key_Back, Qt::NoModifier);
++        if (accepted)
++            return;
++        const auto type = window->type();
++        if (type == Qt::Popup || type == Qt::Dialog || type == Qt::Sheet || type == Qt::Tool) {
++            QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
++                window, QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
++            QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
++                window, QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier);
++            return;
++        }
++        window->showMinimized();
++    });
++    return QNapi::Boolean::New(cbInfo.Env(), true);
+ }
+ 
+ }
+@@ -1908,6 +1947,7 @@
+                 "makeXComponentIdForMainWindowWithQAbilityInstanceId",
+                 QtOhos::makeXComponentIdForMainWindowWithQAbilityInstanceId),
+             Napi::PropertyDescriptor::Function("checkIsAdapterCApiSupported", QtOhos::checkIsAdapterCApiSupported),
++            Napi::PropertyDescriptor::Function("handleBackPress", QtOhos::handleBackPress),
+         });
+ 
+     // Here put elements that
+diff --git a/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts b/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts
+--- a/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts
++++ b/src/harmonyos/templates/entry/src/main/qt/libqohos.d.ts
+@@ -37,3 +37,4 @@
+ 
+ export const runQtChildProcess: (params: QtChildProcessParams) => void;
+ export const setupQtApplication: (params: QtApplicationSetupParams) => void;
++export const handleBackPress: () => boolean;
+diff --git a/src/harmonyos/templates/entry/src/main/ets/pages/MainWindowNativeNode.ets b/src/harmonyos/templates/entry/src/main/ets/pages/MainWindowNativeNode.ets
+--- a/src/harmonyos/templates/entry/src/main/ets/pages/MainWindowNativeNode.ets
++++ b/src/harmonyos/templates/entry/src/main/ets/pages/MainWindowNativeNode.ets
+@@ -1,3 +1,5 @@
++import qpa from 'libqohos.so';
++
+ interface WindowNativeNodeCreateInfo {
+   xComponentId: string
+   onAppear: () => void
+@@ -17,6 +19,11 @@
+     }
+   }
+ 
++  // The system's back gesture and back key: the Qt application decides what they do.
++  onBackPress(): boolean {
++    return qpa.handleBackPress();
++  }
++
+   build() {
+     Stack() {
+       if (this.createInfo !== undefined) {
+diff --git a/src/harmonyos/templates/entry/src/main/ets/pages/SubWindowNativeNode.ets b/src/harmonyos/templates/entry/src/main/ets/pages/SubWindowNativeNode.ets
+--- a/src/harmonyos/templates/entry/src/main/ets/pages/SubWindowNativeNode.ets
++++ b/src/harmonyos/templates/entry/src/main/ets/pages/SubWindowNativeNode.ets
+@@ -1,3 +1,5 @@
++import qpa from 'libqohos.so';
++
+ interface SubWindowNativeNodeCreateInfo {
+   xComponentId: string
+   onAppear: () => void
+@@ -16,6 +18,11 @@
+     }
+   }
+ 
++  // The system's back gesture and back key: the Qt application decides what they do.
++  onBackPress(): boolean {
++    return qpa.handleBackPress();
++  }
++
+   build() {
+     Stack() {
+       if (this.createInfo !== undefined) {

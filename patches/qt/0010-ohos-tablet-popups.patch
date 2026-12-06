@@ -1,0 +1,42 @@
+diff --git a/src/plugins/platforms/ohos/qohosfloatingwindow.cpp b/src/plugins/platforms/ohos/qohosfloatingwindow.cpp
+--- a/src/plugins/platforms/ohos/qohosfloatingwindow.cpp
++++ b/src/plugins/platforms/ohos/qohosfloatingwindow.cpp
+@@ -25,9 +25,18 @@
+ bool isWindowRotatedByTabletScreenRotation(
+     QWindow *window, QOhosWindowProxy::RectChangeOptions rectChangeOptions)
+ {
++    // A rotation turns the long side of a window to the other axis. OHOS reports the rect in physical pixels
++    // while Qt's geometry is in device-independent pixels, so comparing the rectangles themselves would take
++    // every change at a device pixel ratio other than 1 for a rotation. A popup or tool tip is placed after it
++    // is created, which is no rotation either: closing the popups then would close the popup being shown.
++    const auto windowType = window->type();
++    if (windowType == Qt::Popup || windowType == Qt::ToolTip)
++        return false;
++    const auto geometry = window->geometry();
++    const auto rect = rectChangeOptions.rect;
+     return !QOhosSettings::instance().isWindowPcModeEnabled()
+-        && rectChangeOptions.rect.isValid()
+-        && window->geometry() != rectChangeOptions.rect
++        && rect.isValid() && !rect.isEmpty() && !geometry.isEmpty()
++        && (geometry.width() > geometry.height()) != (rect.width() > rect.height())
+         && rectChangeOptions.reason == QOhosWindowProxy::RectChangeReason::UNDEFINED;
+ }
+ 
+diff --git a/src/plugins/platforms/ohos/qohosplatformintegration.cpp b/src/plugins/platforms/ohos/qohosplatformintegration.cpp
+--- a/src/plugins/platforms/ohos/qohosplatformintegration.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformintegration.cpp
+@@ -334,8 +334,13 @@
+         }
+         case MultipleWindows:
+         case WindowManagement:
+-        case NonFullScreenWindows:
+             return QOhosSettings::instance().isWindowPcModeEnabled();
++        // Outside PC mode the main window fills the screen, but popups, menus and tool tips are sub windows placed
++        // where Qt asks. Without this capability QWidget moves every top-level window to 0,0 and keeps the size it
++        // was created with, so on a tablet a menu showed one item in the top left corner. The main window still
++        // ignores the geometry Qt asks for (QOhosFloatingWindow::setGeometry), as the system decides it.
++        case NonFullScreenWindows:
++            return true;
+         case TopStackedNativeChildWindows: return false;
+         default:
+             return QPlatformIntegration::hasCapability(cap);

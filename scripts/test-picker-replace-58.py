@@ -141,16 +141,18 @@ with tempfile.TemporaryDirectory() as temporary:
     subprocess.run(['c++', '-include', 'cstdlib', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I',
                     (root / HEADER).parent, '-x', 'c++', '-', '-o', program], input=BINDING, text=True, check=True)
     messages = subprocess.check_output([program, 'messages'], text=True).splitlines()
-    assert messages == ['权限不足', '权限不足', '文件正被占用', '文件正被占用', '可用空间不足', '可用空间不足',
-                        '文件超过存储大小限制', '存储位置只读', '所选文件已改变，请重新选择',
-                        '目标已存在或不可安全覆盖，请重新选择', '读写文件时出错', '文件操作未能完成，请重试']
+    assert messages == ['permission denied', 'permission denied', 'the file is in use', 'the file is in use',
+                        'not enough free space', 'not enough free space', 'the file is too large for this storage',
+                        'the storage location is read-only', 'the selected file has changed; choose it again',
+                        'the target already exists or can’t be replaced safely; choose again',
+                        'an error occurred while reading or writing the file', 'the file operation didn’t finish; try again']
     downloader = '\n'.join(line[1:] for line in PATCH.read_text().splitlines() if line.startswith('+'))
-    ui_lines = [line for line in downloader.splitlines() if 'String::formatted(' in line and '“{}”' in line]
+    ui_lines = [line for line in downloader.splitlines() if 'picker_message(' in line and '“{}”' in line]
     assert len(ui_lines) == 5 and all('errno' not in line and 'reason' in line for line in ui_lines)
-    assert any('完整备份位置' in line and 'result.backup' in line and 'picker_error_reason(result.restore_error)' in line for line in ui_lines)
+    assert any('complete backup' in line and 'result.backup' in line and 'picker_error_reason(result.restore_error)' in line for line in ui_lines)
     assert 'download_storage_error(download, true, "selection",' in downloader
     assert 'download_storage_error(*download, active->may_replace_destination, "save",' in downloader
-    print('12 项中文原因、选择授权、空目标和恢复正文检查通过')
+    print('12 项失败原因、选择授权、空目标和恢复正文检查通过')
     for case in CASES:
         work = Path(temporary) / case
         work.mkdir()

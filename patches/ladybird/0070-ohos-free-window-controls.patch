@@ -1,0 +1,54 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+index de290e7..ee5d850 100644
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -36,6 +36,7 @@
+ #    include <UI/Qt/MacWindow.h>
+ #endif
+ #ifdef AK_OS_OHOS
++#    include <QEvent>
+ #    include <QKeyEvent>
+ #    include <QtGui/private/qguiapplication_p.h>
+ #    include <qpa/qplatformintegration.h>
+@@ -105,6 +106,27 @@ public:
+ private:
+     BrowserWindow& m_window;
+ };
++
++// Calls a function for each event of the application, which it sees before anyone else and leaves to them.
++class OhosApplicationEventWatcher final : public QObject {
++public:
++    OhosApplicationEventWatcher(QObject& owner, Function<void(QEvent&)> on_event)
++        : QObject(&owner)
++        , m_on_event(move(on_event))
++    {
++        qApp->installEventFilter(this);
++    }
++
++    virtual bool eventFilter(QObject* watched, QEvent* event) override
++    {
++        if (watched == qApp)
++            m_on_event(*event);
++        return false;
++    }
++
++private:
++    Function<void(QEvent&)> m_on_event;
++};
+ #endif
+ 
+ #if defined(AK_OS_MACOS)
+@@ -437,6 +459,13 @@ BrowserWindow::BrowserWindow(Vector<URL::URL> const& initial_urls, IsPopupWindow
+     initialize_window_context_menu();
+ #ifdef AK_OS_OHOS
+     installEventFilter(new OhosSystemBackFilter(*this));
++    // NB: The platform plugin sets the application's "ohosWindowManagement" property when the main window becomes, or
++    //     stops being, a free window (自由多窗), which the window's own resizing may come before.
++    new OhosApplicationEventWatcher(*this, [this](QEvent& event) {
++        if (event.type() == QEvent::DynamicPropertyChange
++            && static_cast<QDynamicPropertyChangeEvent&>(event).propertyName() == "ohosWindowManagement")
++            update_menu_bar_visibility();
++    });
+ #endif
+     update_chrome_style();
+ 

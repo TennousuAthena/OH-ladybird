@@ -84,6 +84,9 @@ public:
     // True while poll() has work to do; the caller runs a timer meanwhile.
     bool needs_polling() const;
 
+    // True while the page moves on after the fingers left it; a touch now only stops it.
+    bool is_flinging() const { return m_mode == Mode::Momentum; }
+
 private:
     enum class Mode : uint8_t {
         Idle,

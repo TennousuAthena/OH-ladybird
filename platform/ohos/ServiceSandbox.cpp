@@ -40,7 +40,8 @@ ErrorOr<void> apply_sandbox(StringView)
 namespace AudioServer {
 ErrorOr<void> apply_sandbox(StringView)
 {
-    return Ladybird::OHOS::verify_service_sandbox("AudioServer"sv, true);
+    // NB: It runs with the application's UID: SELinux denies isolated processes the audio policy service.
+    return Ladybird::OHOS::verify_service_sandbox("AudioServer"sv, false);
 }
 }
 #elif defined(OHOS_SANDBOX_VIDEO)

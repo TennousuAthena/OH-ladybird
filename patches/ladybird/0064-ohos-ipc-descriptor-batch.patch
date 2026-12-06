@@ -1,0 +1,55 @@
+diff --git a/Libraries/LibCore/Socket.cpp b/Libraries/LibCore/Socket.cpp
+index 2e4df5a..b6d9911 100644
+--- a/Libraries/LibCore/Socket.cpp
++++ b/Libraries/LibCore/Socket.cpp
+@@ -452,6 +452,16 @@ ErrorOr<Bytes> LocalSocket::receive_message(AK::Bytes buffer, int flags, Vector<
+         }
+         AK_IGNORE_DIAGNOSTIC("-Wsign-compare", cmsg = CMSG_NXTHDR(&msg, cmsg));
+     }
++#ifdef AK_OS_OHOS
++    // NB: Descriptors the system dropped can't be waited for: the message they belong to would never complete, and
++    //     every message after it would wait behind it. Fail instead, as the Rust transport does.
++    if (msg.msg_flags & MSG_CTRUNC) {
++        for (auto fd : fds)
++            (void)Core::System::close(fd);
++        fds.clear();
++        return Error::from_string_literal("Socket control message was truncated");
++    }
++#endif
+     return buffer.trim(nread);
+ }
+ 
+diff --git a/Libraries/LibCore/Socket.h b/Libraries/LibCore/Socket.h
+index 7e4f4a3..98251b5 100644
+--- a/Libraries/LibCore/Socket.h
++++ b/Libraries/LibCore/Socket.h
+@@ -347,7 +347,13 @@ public:
+ 
+     virtual ~LocalSocket() { close(); }
+ 
++#ifdef AK_OS_OHOS
++    // NB: HarmonyOS delivers at most 32 descriptors of one message and drops the rest. Messages with more are sent in
++    //     frames of this many (see LibIPC's TransportSocket), so a smaller limit only means more frames.
++    static constexpr size_t MAX_TRANSFER_FDS = 32;
++#else
+     static constexpr size_t MAX_TRANSFER_FDS = 128;
++#endif
+ 
+ private:
+     explicit LocalSocket(PreventSIGPIPE prevent_sigpipe = PreventSIGPIPE::Yes)
+diff --git a/Libraries/LibIPC/Rust/src/socket.rs b/Libraries/LibIPC/Rust/src/socket.rs
+index 716f6ac..31565da 100644
+--- a/Libraries/LibIPC/Rust/src/socket.rs
++++ b/Libraries/LibIPC/Rust/src/socket.rs
+@@ -17,8 +17,9 @@ use std::io;
+ use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+ use std::os::unix::net::UnixStream;
+ 
+-/// The most descriptors one `sendmsg()` carries, as `Core::LocalSocket::MAX_TRANSFER_FDS`.
+-pub const MAX_TRANSFER_FDS: usize = 128;
++/// The most descriptors one `sendmsg()` carries, as `Core::LocalSocket::MAX_TRANSFER_FDS`. HarmonyOS delivers at most
++/// 32 of one message and drops the rest.
++pub const MAX_TRANSFER_FDS: usize = if cfg!(target_env = "ohos") { 32 } else { 128 };
+ 
+ fn control_buffer_size(fd_count: usize) -> usize {
+     // NB: CMSG_SPACE() only computes a size.

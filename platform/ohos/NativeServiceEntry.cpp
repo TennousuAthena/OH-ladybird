@@ -101,6 +101,19 @@ ErrorOr<void> verify_service_sandbox(StringView expected_role, bool independent_
 }
 }
 
+// The Compositor presents every frame of every page. HarmonyOS raises the CPU for the threads that draw a foreground
+// app's own frames, which do not include this process, so on its own it ran on slow cores at a low clock and missed
+// frames. The thread that presents asks for the interactive QoS level instead (libqos, API 12).
+static int request_interactive_thread_qos()
+{
+    static constexpr int qos_user_interactive = 5; // QoS_Level::QOS_USER_INTERACTIVE
+    auto* library = dlopen("libqos.so", RTLD_NOW | RTLD_LOCAL);
+    if (!library)
+        return -1;
+    auto set_thread_qos = reinterpret_cast<int (*)(int)>(dlsym(library, "OH_QoS_SetThreadQoS"));
+    return set_thread_qos ? set_thread_qos(qos_user_interactive) : -2;
+}
+
 static ErrorOr<int> service_main(NativeChildProcess_Args args)
 {
     int ipc_fd = -1;
@@ -304,7 +317,7 @@ static ErrorOr<int> service_main(NativeChildProcess_Args args)
     AK::set_assertion_failure_callback(report_assertion);
     auto independent_uid = service_role == "Compositor"sv
         ? Ladybird::OHOS::compositor_has_independent_uid()
-        : service_role != "RequestServer"sv && service_role != "MediaServer"sv;
+        : service_role != "RequestServer"sv && service_role != "MediaServer"sv && service_role != "AudioServer"sv;
     TRY(Ladybird::OHOS::verify_service_sandbox(service_role, independent_uid));
     JsonObject startup;
 #ifdef OHOS_SANDBOX_RENDERER
@@ -312,6 +325,10 @@ static ErrorOr<int> service_main(NativeChildProcess_Args args)
     if ((two_gc_threads ? setenv("LIBGC_MARKER_THREADS", "2", 1) : unsetenv("LIBGC_MARKER_THREADS")) != 0)
         return Error::from_syscall("configure WebContent GC marker threads"sv, errno);
     startup.set("webGcTwoThreads"sv, two_gc_threads);
+    // Helpers do not inherit the environment, so the launch names the system's time zone for LibUnicode.
+    auto time_zone = object.get_string("timeZone"sv);
+    if (time_zone.has_value() && setenv("OH_LADYBIRD_TIME_ZONE", time_zone->to_byte_string().characters(), 1) != 0)
+        return Error::from_syscall("configure WebContent time zone"sv, errno);
     bool requested = object.get_bool("jsJitRequested"sv).value_or(false);
     int error = 0;
     auto* reason = LadybirdConfigureJsJit(requested, &error);
@@ -323,6 +340,8 @@ static ErrorOr<int> service_main(NativeChildProcess_Args args)
     startup.set("libJsJit"sv, move(jit));
 #endif
     startup.set("role"sv, service_role);
+    if (service_role == "Compositor"sv)
+        startup.set("interactiveThreadQoS"sv, request_interactive_thread_qos());
     startup.set("parentPid"sv, owner_pid.value());
     startup.set("parentUid"sv, owner_uid.value());
     startup.set("pid"sv, static_cast<u32>(getpid()));

@@ -139,6 +139,7 @@ cmake --preset "$browser_preset" -B "$package_build" -DOH_LADYBIRD_CORE_BUILD="$
     -DOH_LADYBIRD_ENABLE_WEBGL_CONSENT_SMOKE="$consent_smoke" \
     -DOH_LADYBIRD_ENABLE_WEBGL_VALIDATION="$webgl_validation" \
     -DOH_LADYBIRD_ENABLE_WEBGL2_VALIDATION="$webgl2_validation" \
+    -DOH_LADYBIRD_PASTEBOARD_PERMISSION="${OH_LADYBIRD_PASTEBOARD_PERMISSION:-AUTO}" \
     -DOH_LADYBIRD_JIT_SIGNING_PROFILE:FILEPATH="${OH_LADYBIRD_JIT_SIGNING_PROFILE:-}"
 cmake --build "$package_build" --target qt_widgets_probe_make_hap --parallel 4
 hap="$package_build/harmonyos-build/entry/build/default/outputs/default/entry-default-signed.hap"

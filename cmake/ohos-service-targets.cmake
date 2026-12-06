@@ -63,7 +63,7 @@ foreach(service WebContent RequestServer ImageDecoder MediaServer AudioServer Vi
 endforeach()
 target_sources(audioserverservice PRIVATE "${probe_root}/platform/ohos/OhosPlaybackStream.cpp")
 target_compile_definitions(audioserverservice PRIVATE AUDIOSERVER_PLAYBACK_BACKEND=1)
-target_link_libraries(audioserverservice PRIVATE ohaudio)
+target_link_libraries(audioserverservice PRIVATE ohaudio hilog_ndk.z)
 # The CPU baseline keeps the upstream GL entry points linked to the SDK.
 # The explicit WebGL option uses the separately named actual ANGLE libraries.
 if(OH_LADYBIRD_ENABLE_PAGE_GPU)

@@ -30,12 +30,12 @@ index aa56a248..5f5ebc69 100644
 +#ifdef AK_OS_OHOS
 +    m_ohos_actions = new QToolButton(m_toolbar);
 +    m_ohos_actions->setText(QStringLiteral("⋯"));
-+    m_ohos_actions->setAccessibleName(tr("标签与导航"));
++    m_ohos_actions->setAccessibleName(tr("Tabs and Navigation"));
 +    m_ohos_actions->setToolTip(m_ohos_actions->accessibleName());
 +    m_ohos_actions->setPopupMode(QToolButton::InstantPopup);
 +    auto* compact_menu = new QMenu(m_ohos_actions);
-+    compact_menu->addAction(tr("所有标签页"), this, [this] { browser_window().show_all_tabs(); });
-+    compact_menu->addAction(tr("新建标签页"), this, [this] { browser_window().open_new_tab(); });
++    compact_menu->addAction(tr("All Tabs"), this, [this] { browser_window().show_all_tabs(); });
++    compact_menu->addAction(tr("New Tab"), this, [this] { browser_window().open_new_tab(); });
 +    compact_menu->addSeparator();
 +    compact_menu->addAction(&m_navigate_forward_action.action());
 +    compact_menu->addAction(m_reload_action);

@@ -1,0 +1,33 @@
+diff --git a/Libraries/LibUnicode/TimeZone.cpp b/Libraries/LibUnicode/TimeZone.cpp
+--- a/Libraries/LibUnicode/TimeZone.cpp
++++ b/Libraries/LibUnicode/TimeZone.cpp
+@@ -17,6 +17,10 @@
+ #include <unicode/timezone.h>
+ #include <unicode/ucal.h>
+ 
++#if defined(AK_OS_OHOS)
++#    include <stdlib.h>
++#endif
++
+ namespace Unicode {
+ 
+ struct SystemTimeZoneCache {
+@@ -51,6 +55,18 @@ static Utf16String current_time_zone_impl(OwnPtr<icu::TimeZone> time_zone)
+ 
+ static Utf16String current_host_time_zone()
+ {
++#if defined(AK_OS_OHOS)
++    // ICU cannot read HarmonyOS's setting: with no /etc/localtime it guesses from the abbreviation, and takes China's
++    // "CST" for America/Chicago. The launcher asks the system and names the zone here. It becomes ICU's default too,
++    // for code that asks ICU rather than this file.
++    if (auto const* name = getenv("OH_LADYBIRD_TIME_ZONE"); name && *name) {
++        auto time_zone = adopt_own_if_nonnull(icu::TimeZone::createTimeZone(icu::UnicodeString::fromUTF8(name)));
++        if (time_zone && *time_zone != icu::TimeZone::getUnknown()) {
++            icu::TimeZone::setDefault(*time_zone);
++            return current_time_zone_impl(move(time_zone));
++        }
++    }
++#endif
+     return current_time_zone_impl(adopt_own_if_nonnull(icu::TimeZone::detectHostTimeZone()));
+ }
+ 

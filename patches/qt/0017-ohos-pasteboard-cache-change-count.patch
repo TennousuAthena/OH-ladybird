@@ -1,0 +1,115 @@
+diff --git a/src/plugins/platforms/ohos/qohosclipboardobject.cpp b/src/plugins/platforms/ohos/qohosclipboardobject.cpp
+--- a/src/plugins/platforms/ohos/qohosclipboardobject.cpp
++++ b/src/plugins/platforms/ohos/qohosclipboardobject.cpp
+@@ -360,13 +360,25 @@
+     };
+ }
+ 
+-void QOhosClipboardObject::setMimeDataSync(
++std::uint32_t QOhosClipboardObject::getChangeCountSync()
++{
++    return QtOhos::evalInJsThread(
++        [&](QtOhos::JsState &) {
++            return QArkUi::callArkUi(
++                Q_OHOS_NAMED_FUNC(::OH_Pasteboard_GetChangeCount),
++                m_jsScopeData->pasteboard.get());
++        },
++        Q_FUNC_INFO);
++}
++
++std::uint32_t QOhosClipboardObject::setMimeDataSync(
+     std::shared_ptr<QMimeData> mimeData, const std::optional<bool> &shareInAppOnly)
+ {
+     if (!mimeData)
+-        return;
++        return getChangeCountSync();
+ 
+     auto udmfDataFactory = makeLazyProcessingUdmfDataFactoryFromQMimeData(mimeData, shareInAppOnly);
++    std::uint32_t changeCount = 0;
+ 
+     QtOhos::runInJsThreadAndWait(
+         [&](QtOhos::JsState &) {
+@@ -375,16 +387,19 @@
+             int res = QArkUi::callArkUi(
+                 Q_OHOS_NAMED_FUNC(::OH_Pasteboard_SetData),
+                 m_jsScopeData->pasteboard.get(), udmfData.nativePtr());
++            changeCount = QArkUi::callArkUi(
++                Q_OHOS_NAMED_FUNC(::OH_Pasteboard_GetChangeCount),
++                m_jsScopeData->pasteboard.get());
+             if (res != ::PASTEBOARD_ErrCode::ERR_OK) {
+                 qOhosPrintfError("%s: cannot set data for pasteboard.", Q_FUNC_INFO);
+                 return;
+             }
+ 
+-            m_jsScopeData->ownChangeCount = QArkUi::callArkUi(
+-                Q_OHOS_NAMED_FUNC(::OH_Pasteboard_GetChangeCount),
+-                m_jsScopeData->pasteboard.get());
++            m_jsScopeData->ownChangeCount = changeCount;
+         },
+         Q_FUNC_INFO);
++
++    return changeCount;
+ }
+ 
+ QT_END_NAMESPACE
+diff --git a/src/plugins/platforms/ohos/qohosclipboardobject.h b/src/plugins/platforms/ohos/qohosclipboardobject.h
+--- a/src/plugins/platforms/ohos/qohosclipboardobject.h
++++ b/src/plugins/platforms/ohos/qohosclipboardobject.h
+@@ -43,7 +43,10 @@
+         std::function<void(std::optional<PasteboardDataSource>)> &&pasteboardUpdatesNotifier);
+ 
+     PasteboardData getPasteboardDataWithLazyFetch();
+-    void setMimeDataSync(
++    // System-wide content change counter. Needs no permission and does not read the content.
++    std::uint32_t getChangeCountSync();
++    // Returns the change counter observed right after writing.
++    std::uint32_t setMimeDataSync(
+         std::shared_ptr<QMimeData> mimeData, const std::optional<bool> &shareInAppOnly);
+ 
+ protected:
+diff --git a/src/plugins/platforms/ohos/qohosplatformclipboard.cpp b/src/plugins/platforms/ohos/qohosplatformclipboard.cpp
+--- a/src/plugins/platforms/ohos/qohosplatformclipboard.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformclipboard.cpp
+@@ -49,6 +49,16 @@
+     Q_UNUSED(mode);
+     Q_ASSERT(supportsMode(mode));
+ 
++    // Cached content, ours included, is only valid while the system clipboard is unchanged. The
++    // change notification that also drops it is asynchronous and may not have arrived when the
++    // user pastes, so compare the change counter at the time of use.
++    const auto changeCount = m_clipboardObject->getChangeCountSync();
++    if (changeCount != m_mimeDataChangeCount) {
++        m_mimeData = nullptr;
++        m_mimeDataIsOurs = false;
++        m_mimeDataChangeCount = changeCount;
++    }
++
+     // FIXME:
+     // as per client's request - try to fetch the clipboard content if the previous attempt resulted
+     // in an empty QMimeData object (in this case: due to clipboard content being inaccessible for
+@@ -69,11 +79,11 @@
+             m_mimeData = std::shared_ptr<QMimeData>(mimeData);
+         m_mimeDataIsOurs = true;
+         if (mimeData != nullptr) {
+-            m_clipboardObject->setMimeDataSync(m_mimeData, shareInAppOnlyFlagRef());
++            m_mimeDataChangeCount = m_clipboardObject->setMimeDataSync(m_mimeData, shareInAppOnlyFlagRef());
+             // HACK: reset share option state for next to come UdmfData to cross-app + cross-device.
+             shareInAppOnlyFlagRef() = {};
+         } else {
+-            m_clipboardObject->setMimeDataSync(std::make_shared<QMimeData>(), {});
++            m_mimeDataChangeCount = m_clipboardObject->setMimeDataSync(std::make_shared<QMimeData>(), {});
+         }
+     }
+ }
+diff --git a/src/plugins/platforms/ohos/qohosplatformclipboard.h b/src/plugins/platforms/ohos/qohosplatformclipboard.h
+--- a/src/plugins/platforms/ohos/qohosplatformclipboard.h
++++ b/src/plugins/platforms/ohos/qohosplatformclipboard.h
+@@ -35,6 +35,8 @@
+ 
+     std::shared_ptr<QMimeData> m_mimeData;
+     bool m_mimeDataIsOurs = false;
++    // System change counter that m_mimeData belongs to.
++    std::uint32_t m_mimeDataChangeCount = 0;
+     std::shared_ptr<QOhosClipboardObject> m_clipboardObject;
+ };
+ 

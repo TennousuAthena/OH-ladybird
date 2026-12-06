@@ -1,0 +1,129 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>文件与剪贴板验收 1203</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+button, input { font-size: 16px; margin: 4px; padding: 6px; }
+.row { margin: 10px 0; padding: 8px; border: 1px solid #ccc; border-radius: 8px; }
+#status { white-space: pre-wrap; background: #f4f4f4; padding: 8px; font-size: 13px; }
+</style>
+<h1>文件与剪贴板验收</h1>
+<div class="row">
+  <b>1. 复制</b>：选中标记文本并复制（全选后 Ctrl+C 或长按菜单复制）。<br>
+  <input id="marker" readonly tabindex="1" style="width:24em">
+  <button id="copyApi">用 clipboard API 复制标记</button>
+</div>
+<div class="row">
+  <b>2. 粘贴</b>：点下方输入框，Ctrl+V（或长按菜单粘贴）。<br>
+  <input id="destination" autocomplete="off" aria-label="粘贴测试目标" tabindex="2" style="width:24em">
+  <button id="readApi">用 clipboard API 读取</button>
+</div>
+<div class="row">
+  <b>3. 下载</b>：<a id="download">自动下载样本</a>　<a id="downloadSave">链接另存为样本</a>
+</div>
+<div class="row">
+  <b>4. 完成</b>：<button id="finish">提交本轮结果</button>
+</div>
+<pre id="status"></pre>
+<script>
+'use strict';
+const token = location.pathname.split('/')[1];
+const markerText = 'Ladybird-FC-' + token;
+const fileName = 'ladybird-fc-' + token + '.txt';
+const bytes = new TextEncoder().encode(markerText + '\n');
+const results = {};
+const element = id => document.getElementById(id);
+function record(key, value) {
+  results[key] = value;
+  element('status').textContent = JSON.stringify(results, null, 2);
+  fetch('report', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, value }) }).catch(() => {});
+}
+element('marker').value = markerText;
+element('download').href = 'file/' + fileName;
+element('download').download = fileName;
+element('downloadSave').href = 'file/' + fileName;
+
+element('marker').addEventListener('copy', event => {
+  event.clipboardData.setData('text/plain', markerText);
+  event.preventDefault();
+  record('copyEvent', 'fired');
+});
+element('copyApi').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(markerText);
+    record('copyApi', 'ok');
+  } catch (error) {
+    record('copyApi', error.name || 'error');
+  }
+};
+element('destination').addEventListener('paste', event => {
+  const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+  record('pasteEvent', text === markerText ? 'match' : 'mismatch:' + JSON.stringify(text).slice(0, 60));
+});
+element('destination').addEventListener('input', event => {
+  if (event.inputType === 'insertFromPaste') {
+    record('pasteInput', event.target.value === markerText ? 'match' : 'mismatch');
+  } else if (event.inputType) {
+    record('pasteInput', 'typed:' + event.inputType);
+  }
+});
+element('readApi').onclick = async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    record('readApi', text === markerText ? 'match' : 'other:' + JSON.stringify(text).slice(0, 60));
+  } catch (error) {
+    record('readApi', error.name || 'error');
+  }
+};
+element('download').addEventListener('click', () => record('downloadClicked', Date.now()));
+element('downloadSave').addEventListener('click', () => record('saveAsClicked', Date.now()));
+element('finish').onclick = async () => {
+  const response = await fetch('finish', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(results) });
+  element('finish').textContent = response.ok ? '已提交' : '提交失败';
+};
+// Mirror every key event so the harness can tell whether Ctrl+V reaches the page at all.
+addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+    record('pasteKey', 'ctrlV');
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+    record('copyKey', 'ctrlC');
+  }
+  if (event.key === 'Tab') {
+    record('tabKey', (event.shiftKey ? 'shiftTab:' : 'tab:') + (document.activeElement && document.activeElement.id || 'body'));
+  }
+});
+element('marker').addEventListener('focus', () => record('focusIn', 'marker'));
+element('destination').addEventListener('focus', () => record('focusIn', 'destination'));
+element('destination').addEventListener('blur', () => record('focusOut', 'destination'));
+// Report which element is focused right now, so the harness can poll it cheaply.
+setInterval(() => {
+  const active = document.activeElement;
+  const id = active && active.id || '';
+  if (results.activeNow !== id) {
+    record('activeNow', id);
+  }
+}, 600);
+// Command channel: the acceptance harness drops small scripts the page picks up by polling.
+async function pollCommands() {
+  try {
+    const response = await fetch('cmd', { cache: 'no-store' });
+    if (response.ok) {
+      const code = await response.text();
+      if (code) {
+        try {
+          let value = eval(code);
+          if (value && typeof value.then === 'function') {
+            value = await value;
+          }
+          record('cmdResult', String(value).slice(0, 600));
+        }
+        catch (error) { record('cmdError', String(error).slice(0, 120)); }
+      }
+    }
+  } catch (_) {}
+  setTimeout(pollCommands, 400);
+}
+pollCommands();
+</script></html>

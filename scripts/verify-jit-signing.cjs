@@ -74,4 +74,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { checkVariant };
+module.exports = { checkVariant, profileForProduct, readProfile };

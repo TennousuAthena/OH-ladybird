@@ -45,22 +45,31 @@ int main(int argc, char** argv)
         || ToolbarMetrics::for_window(720, 2, metrics).target < 96)
         return 5;
     for (const auto size : { QSize(360, 780), QSize(600, 900), QSize(840, 1200), QSize(1280, 800), QSize(1920, 1080), QSize(780, 360) }) {
-        for (bool performance : { false, true }) {
-            QWidget window;
-            window.resize(size);
-            window.show();
-            (performance ? show_performance_options : show_experimental_features)(&window);
-            application.processEvents();
-            auto* dialog = window.findChild<QDialog*>();
-            if (!dialog || !check_dialog(*dialog, size))
-                return 1;
+        QWidget window;
+        window.resize(size);
+        window.show();
+        show_performance_options(&window);
+        application.processEvents();
+        auto* dialog = window.findChild<QDialog*>();
+        if (!dialog || !check_dialog(*dialog, size))
+            return 1;
+        // Only the user-facing experimental features appear; fixed release tuning stays hidden.
+        if (dialog->findChild<QCheckBox*>("OHOSPerformanceOption_partialRepaint")
+            || dialog->findChild<QCheckBox*>("OHOSPerformanceOption_gpuImageSharing"))
+            return 7;
+        // GPU acceleration is on by default and turns off without a confirmation; the remaining confirmations are
+        // WebGL and JIT.
+        auto* gpu = dialog->findChild<QCheckBox*>("OHOSPerformanceOption_pageGpuPainting");
+        if (!gpu || !gpu->isChecked())
+            return 8;
+        for (auto const* control : { "OHOSExperimentalWebGL", "OHOSPerformanceOption_javascriptJit" }) {
             auto save = [&](QDialog& widget, QString suffix) {
-                auto file = QStringLiteral("%1x%2-%3-%4.png").arg(size.width()).arg(size.height()).arg(performance ? "performance" : "features", suffix);
+                auto file = QStringLiteral("%1x%2-%3-%4.png").arg(size.width()).arg(size.height()).arg(QString::fromUtf8(control), suffix);
                 return output.isEmpty() || widget.grab().save(QDir(output).filePath(file));
             };
             if (!save(*dialog, QStringLiteral("settings")))
                 return 6;
-            auto* checkbox = dialog->findChild<QCheckBox*>(performance ? "OHOSPerformanceOption_pageGpuPainting" : "OHOSExperimentalWebGL");
+            auto* checkbox = dialog->findChild<QCheckBox*>(control);
             if (!checkbox || checkbox->isChecked())
                 return 2;
             bool confirmed_geometry = false;

@@ -1,0 +1,830 @@
+diff --git a/Libraries/LibWeb/HTML/HTMLInputElement.cpp b/Libraries/LibWeb/HTML/HTMLInputElement.cpp
+index 2e46bb0..ee34b10 100644
+--- a/Libraries/LibWeb/HTML/HTMLInputElement.cpp
++++ b/Libraries/LibWeb/HTML/HTMLInputElement.cpp
+@@ -70,6 +70,10 @@
+ #include <LibWeb/UIEvents/InputEvent.h>
+ #include <LibWeb/UIEvents/InputTypes.h>
+ #include <LibWeb/UIEvents/MouseEvent.h>
++#ifdef AK_OS_OHOS
++#    include <LibWeb/UIEvents/PointerEvent.h>
++#    include <LibWeb/UIEvents/PointerTypes.h>
++#endif
+ #include <LibWeb/WebIDL/DOMException.h>
+ #include <LibWeb/WebIDL/ExceptionOr.h>
+ #include <LibWebCommon/HTML/SelectedFile.h>
+@@ -1597,7 +1601,12 @@ void HTMLInputElement::create_range_input_shadow_tree()
+         }),
+         0, Utf16FlyString {}, &HTML::relevant_realm(*this));
+     auto wheel_callback = GC::Heap::the().allocate<WebIDL::CallbackType>(*wheel_callback_function, HTML::relevant_realm(*this));
++#ifndef AK_OS_OHOS
++    // NB: A finger that scrolls the page across a slider sends wheel events too, which must not move the slider.
+     add_event_listener_without_options(UIEvents::EventNames::wheel, DOM::IDLEventListener::create(wheel_callback));
++#else
++    (void)wheel_callback;
++#endif
+ 
+     auto update_slider_by_mouse = GC::create_function<void(JS::VM&)>(GC::Heap::the(), GC::captures(*this), [](HTMLInputElement& self, JS::VM& vm) {
+         if (self.type_state() != TypeAttributeState::Range)
+@@ -1622,6 +1631,64 @@ void HTMLInputElement::create_range_input_shadow_tree()
+         self.user_interaction_did_change_input_value();
+     });
+ 
++#ifdef AK_OS_OHOS
++    // NB: On a touch screen a slider follows the finger from pointer events, as a touch gives mouse events only once it
++    //     ends. A finger that lands on a slider may be about to scroll the page past it, though: the slider follows the
++    //     finger once it moves more sideways than up or down, and a finger that lifts without scrolling sets the slider
++    //     where it lifts. A touch the browser takes for scrolling ends in pointercancel and leaves the slider alone.
++    auto mousedown_callback_function = JS::NativeFunction::create(
++        HTML::relevant_realm(*this), GC::create_function<JS::ThrowCompletionOr<JS::Value>(JS::VM&)>(GC::Heap::the(), GC::captures(*this, update_slider_by_mouse), [](HTMLInputElement& self, auto& update_slider_by_mouse, JS::VM& vm) {
++            auto const* pointer_event = vm.argument(0).is_object() ? Bindings::impl_from<UIEvents::PointerEvent>(&vm.argument(0).as_object()) : nullptr;
++            bool is_touch = pointer_event && pointer_event->pointer_type() == UIEvents::PointerTypes::Touch;
++            double start_x = pointer_event ? pointer_event->client_x() : 0;
++            double start_y = pointer_event ? pointer_event->client_y() : 0;
++            // NB: Only this pointer moves the slider. The listeners outlive a touch that ends in pointercancel (one of the
++            //     two `once` registrations stays), so a later touch must not count as this one.
++            WebIDL::Long pointer_id = pointer_event ? pointer_event->pointer_id() : 0;
++            if (!is_touch)
++                update_slider_by_mouse->function()(vm);
++
++            auto mousemove_callback_function = JS::NativeFunction::create(
++                HTML::relevant_realm(self), GC::create_function<JS::ThrowCompletionOr<JS::Value>(JS::VM&)>(GC::Heap::the(), GC::captures(update_slider_by_mouse, is_touch, start_x, start_y, pointer_id), [](auto& update_slider_by_mouse, bool is_touch, double start_x, double start_y, WebIDL::Long pointer_id, JS::VM& vm) {
++                    if (is_touch) {
++                        auto const* move = vm.argument(0).is_object() ? Bindings::impl_from<UIEvents::PointerEvent>(&vm.argument(0).as_object()) : nullptr;
++                        if (!move || move->pointer_id() != pointer_id)
++                            return JS::js_undefined();
++                        auto dx = AK::fabs(move->client_x() - start_x);
++                        auto dy = AK::fabs(move->client_y() - start_y);
++                        if (dx <= dy || dx < 6)
++                            return JS::js_undefined();
++                    }
++                    update_slider_by_mouse->function()(vm);
++                    return JS::js_undefined();
++                }),
++                0, Utf16FlyString {}, &HTML::relevant_realm(self));
++            auto mousemove_callback = GC::Heap::the().allocate<WebIDL::CallbackType>(*mousemove_callback_function, HTML::relevant_realm(self));
++            auto mousemove_listener = DOM::IDLEventListener::create(mousemove_callback);
++            auto& window = relevant_window(self);
++            window.add_event_listener_without_options(UIEvents::EventNames::pointermove, mousemove_listener);
++
++            auto mouseup_callback_function = JS::NativeFunction::create(
++                HTML::relevant_realm(self), GC::create_function<JS::ThrowCompletionOr<JS::Value>(JS::VM&)>(GC::Heap::the(), GC::captures(self, mousemove_listener, update_slider_by_mouse, is_touch, pointer_id), [](HTMLInputElement& self, auto& mousemove_listener, auto& update_slider_by_mouse, bool is_touch, WebIDL::Long pointer_id, JS::VM& vm) {
++                    auto& window = relevant_window(self);
++                    window.remove_event_listener_without_options(UIEvents::EventNames::pointermove, mousemove_listener);
++                    auto const* end = vm.argument(0).is_object() ? Bindings::impl_from<UIEvents::PointerEvent>(&vm.argument(0).as_object()) : nullptr;
++                    if (is_touch && end && end->pointer_id() == pointer_id && end->type() == UIEvents::EventNames::pointerup)
++                        update_slider_by_mouse->function()(vm);
++                    return JS::js_undefined();
++                }),
++                0, Utf16FlyString {}, &HTML::relevant_realm(self));
++            auto mouseup_callback = GC::Heap::the().allocate<WebIDL::CallbackType>(*mouseup_callback_function, HTML::relevant_realm(self));
++            DOM::EventTarget::AddEventListenerOptions mouseup_listener_options;
++            mouseup_listener_options.once = true;
++            auto mouseup_listener = DOM::IDLEventListener::create(mouseup_callback);
++            window.add_event_listener(UIEvents::EventNames::pointerup, mouseup_listener, mouseup_listener_options);
++            window.add_event_listener(UIEvents::EventNames::pointercancel, mouseup_listener, mouseup_listener_options);
++
++            return JS::js_undefined();
++        }),
++        0, Utf16FlyString {}, &HTML::relevant_realm(*this));
++#else
+     auto mousedown_callback_function = JS::NativeFunction::create(
+         HTML::relevant_realm(*this), GC::create_function<JS::ThrowCompletionOr<JS::Value>(JS::VM&)>(GC::Heap::the(), GC::captures(*this, update_slider_by_mouse), [](HTMLInputElement& self, auto& update_slider_by_mouse, JS::VM& vm) {
+             update_slider_by_mouse->function()(vm);
+@@ -1652,8 +1719,13 @@ void HTMLInputElement::create_range_input_shadow_tree()
+             return JS::js_undefined();
+         }),
+         0, Utf16FlyString {}, &HTML::relevant_realm(*this));
++#endif
+     auto mousedown_callback = GC::Heap::the().allocate<WebIDL::CallbackType>(*mousedown_callback_function, HTML::relevant_realm(*this));
++#ifdef AK_OS_OHOS
++    add_event_listener_without_options(UIEvents::EventNames::pointerdown, DOM::IDLEventListener::create(mousedown_callback));
++#else
+     add_event_listener_without_options(UIEvents::EventNames::mousedown, DOM::IDLEventListener::create(mousedown_callback));
++#endif
+ }
+ 
+ void HTMLInputElement::user_interaction_did_change_input_value(Utf16FlyString const& input_type, Optional<Utf16String> const& data)
+diff --git a/Libraries/LibWeb/HTML/Navigator.cpp b/Libraries/LibWeb/HTML/Navigator.cpp
+index 908d4cd..1ba4b7a 100644
+--- a/Libraries/LibWeb/HTML/Navigator.cpp
++++ b/Libraries/LibWeb/HTML/Navigator.cpp
+@@ -14,6 +14,7 @@
+ #include <LibWeb/CredentialManagement/CredentialsContainer.h>
+ #include <LibWeb/DOM/Document.h>
+ #include <LibWeb/Geolocation/Geolocation.h>
++#include <LibWeb/HTML/OhosTouchScreen.h>
+ #include <LibWeb/HTML/Navigator.h>
+ #include <LibWeb/HTML/Scripting/Environments.h>
+ #include <LibWeb/HTML/Window.h>
+@@ -144,6 +145,11 @@ GC::Ref<CredentialManagement::CredentialsContainer> Navigator::credentials()
+ // https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints
+ WebIDL::Long Navigator::max_touch_points()
+ {
++#ifdef AK_OS_OHOS
++    // NB: OHOS touch screens track ten fingers.
++    if (ohos_device_is_touch_first())
++        return 10;
++#endif
+     // FIXME: Implement this for touch-capable devices.
+     return 0;
+ }
+diff --git a/Libraries/LibWeb/HTML/OhosTouchScreen.h b/Libraries/LibWeb/HTML/OhosTouchScreen.h
+new file mode 100644
+index 0000000..99cbc59
+--- /dev/null
++++ b/Libraries/LibWeb/HTML/OhosTouchScreen.h
+@@ -0,0 +1,30 @@
++/*
++ * Copyright (c) 2026, the OH-Ladybird contributors
++ *
++ * SPDX-License-Identifier: BSD-2-Clause
++ */
++
++#pragma once
++
++#ifdef AK_OS_OHOS
++#    include <dlfcn.h>
++#    include <string.h>
++
++namespace Web::HTML {
++
++// NB: A phone or tablet is used with the fingers first; a 2-in-1 with its touchpad and mouse. Pages ask through
++//     navigator.maxTouchPoints and the pointer and hover media features, and lay themselves out for touch by it.
++inline bool ohos_device_is_touch_first()
++{
++    static bool const touch_first = [] {
++        auto* library = dlopen("libdeviceinfo_ndk.z.so", RTLD_NOW | RTLD_LOCAL);
++        using GetDeviceType = char const* (*)();
++        auto get_device_type = library ? reinterpret_cast<GetDeviceType>(dlsym(library, "OH_GetDeviceType")) : nullptr;
++        auto const* type = get_device_type ? get_device_type() : nullptr;
++        return type && (strcmp(type, "tablet") == 0 || strcmp(type, "phone") == 0);
++    }();
++    return touch_first;
++}
++
++}
++#endif
+diff --git a/Libraries/LibWeb/HTML/Window.cpp b/Libraries/LibWeb/HTML/Window.cpp
+index 8e1d3e2..0246a4a 100644
+--- a/Libraries/LibWeb/HTML/Window.cpp
++++ b/Libraries/LibWeb/HTML/Window.cpp
+@@ -47,6 +47,7 @@
+ #include <LibWeb/DOM/HTMLCollection.h>
+ #include <LibWeb/DOMURL/DOMURL.h>
+ #include <LibWeb/FileAPI/BlobURLStore.h>
++#include <LibWeb/HTML/OhosTouchScreen.h>
+ #include <LibWeb/HTML/AnimationFrameCallbackDriver.h>
+ #include <LibWeb/HTML/BrowsingContext.h>
+ #include <LibWeb/HTML/CloseWatcherManager.h>
+@@ -614,8 +615,16 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+     // https://www.w3.org/TR/mediaqueries-5/#media-descriptor-table
+     switch (media_feature) {
+     case CSS::MediaFeatureID::AnyHover:
++#ifdef AK_OS_OHOS
++        if (ohos_device_is_touch_first())
++            return ident_media_feature_value(CSS::Keyword::None);
++#endif
+         return ident_media_feature_value(CSS::Keyword::Hover);
+     case CSS::MediaFeatureID::AnyPointer:
++#ifdef AK_OS_OHOS
++        if (ohos_device_is_touch_first())
++            return ident_media_feature_value(CSS::Keyword::Coarse);
++#endif
+         return ident_media_feature_value(CSS::Keyword::Fine);
+     case CSS::MediaFeatureID::AspectRatio:
+         return ratio_media_feature_value(inner_width(), inner_height());
+@@ -649,6 +658,10 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+     case CSS::MediaFeatureID::HorizontalViewportSegments:
+         return integer_media_feature_value(1);
+     case CSS::MediaFeatureID::Hover:
++#ifdef AK_OS_OHOS
++        if (ohos_device_is_touch_first())
++            return ident_media_feature_value(CSS::Keyword::None);
++#endif
+         return ident_media_feature_value(CSS::Keyword::Hover);
+     case CSS::MediaFeatureID::InvertedColors:
+         return ident_media_feature_value(CSS::Keyword::None);
+@@ -663,6 +676,10 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+     case CSS::MediaFeatureID::OverflowInline:
+         return ident_media_feature_value(CSS::Keyword::Scroll);
+     case CSS::MediaFeatureID::Pointer:
++#ifdef AK_OS_OHOS
++        if (ohos_device_is_touch_first())
++            return ident_media_feature_value(CSS::Keyword::Coarse);
++#endif
+         return ident_media_feature_value(CSS::Keyword::Fine);
+     case CSS::MediaFeatureID::PrefersColorScheme: {
+         // https://github.com/w3c/csswg-drafts/issues/7213
+diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
+index ba1ed3c..75ae432 100644
+--- a/Libraries/LibWeb/Page/EventHandler.cpp
++++ b/Libraries/LibWeb/Page/EventHandler.cpp
+@@ -19,6 +19,7 @@
+ #include <LibGfx/Bitmap.h>
+ #include <LibUnicode/CharacterTypes.h>
+ #include <LibUnicode/Segmenter.h>
++#include <LibWeb/CSS/CSSStyleProperties.h>
+ #include <LibWeb/CSS/ComputedValues.h>
+ #include <LibWeb/CSS/StyleComputer.h>
+ #include <LibWeb/CSS/StyleEngineInput.h>
+@@ -5004,6 +5005,78 @@ void EventHandler::update_pointer_hover(Layout::BegunRead const& read, PointerSt
+ }
+ 
+ // https://w3c.github.io/touch-events/#touchevent-interface
++#ifdef AK_OS_OHOS
++// NB: The OHOS view pans and zooms the page for a touch the page leaves alone, as other browsers do. It learns from the
++//     results of a touch's input events whether the page took the touch for itself: by canceling touchstart or
++//     touchmove, or by a touch-action that forbids the movement of the finger. A touch that moved is no tap either.
++struct OhosTouchArbitration {
++    bool pan_x { true };
++    bool pan_y { true };
++    bool zoom { true };
++    bool moved { false };
++    bool page_owns { false };
++    CSSPixelPoint start;
++};
++
++static HashMap<i32, OhosTouchArbitration>& ohos_touch_arbitrations()
++{
++    static HashMap<i32, OhosTouchArbitration> arbitrations;
++    return arbitrations;
++}
++
++// https://w3c.github.io/pointerevents/#determining-supported-direct-manipulation-behavior
++static void restrict_ohos_touch_by_touch_action(OhosTouchArbitration& touch, DOM::Node& node)
++{
++    auto* element = is<DOM::Element>(node) ? &as<DOM::Element>(node) : node.parent_or_shadow_host_element();
++    for (; element; element = element->parent_or_shadow_host_element()) {
++        // INTEROP: A horizontal slider follows the finger sideways, as the sliders of Blink and WebKit do.
++        if (auto* input = as_if<HTML::HTMLInputElement>(*element); input && input->type_state() == HTML::HTMLInputElement::TypeAttributeState::Range)
++            touch.pan_x = false;
++        auto property = CSS::CSSStyleProperties::create_resolved_style(DOM::AbstractElement { *element })->get_property(CSS::PropertyID::TouchAction);
++        if (!property.has_value())
++            continue;
++        auto value = property->value->to_string(CSS::SerializationMode::Normal);
++        auto keywords = value.bytes_as_string_view();
++        if (keywords.is_one_of("auto"sv, "manipulation"sv, ""sv))
++            continue;
++        bool pan_x = false;
++        bool pan_y = false;
++        bool zoom = false;
++        for (auto keyword : keywords.split_view(' ')) {
++            if (keyword.is_one_of("pan-x"sv, "pan-left"sv, "pan-right"sv))
++                pan_x = true;
++            else if (keyword.is_one_of("pan-y"sv, "pan-up"sv, "pan-down"sv))
++                pan_y = true;
++            else if (keyword == "pinch-zoom"sv)
++                zoom = true;
++        }
++        touch.pan_x = touch.pan_x && pan_x;
++        touch.pan_y = touch.pan_y && pan_y;
++        touch.zoom = touch.zoom && zoom;
++    }
++}
++
++// The view starts to pan once a finger has moved 10 logical pixels. Deciding a little earlier settles the page's part
++// before the view asks for it.
++static constexpr double ohos_touch_decision_distance = 6;
++static constexpr double ohos_touch_tap_slop = 10;
++
++static void track_ohos_touch_movement(OhosTouchArbitration& touch, CSSPixelPoint screen_position, bool& suppress_click)
++{
++    auto delta = screen_position - touch.start;
++    auto dx = AK::fabs(delta.x().to_double());
++    auto dy = AK::fabs(delta.y().to_double());
++    auto distance = AK::sqrt(dx * dx + dy * dy);
++    if (distance > ohos_touch_tap_slop)
++        suppress_click = true;
++    if (touch.moved || distance <= ohos_touch_decision_distance)
++        return;
++    touch.moved = true;
++    if ((dx >= dy && !touch.pan_x) || (dy > dx && !touch.pan_y))
++        touch.page_owns = true;
++}
++#endif
++
+ bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target, Utf16FlyString const& name, MouseEventCoordinates const& coordinates, CSSPixelPoint screen_position)
+ {
+     auto original_target = GC::Ref<DOM::EventTarget> { target };
+@@ -5321,6 +5394,12 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+             if (!dispatch_touch_event(pointer, *original_touch_target, touch_name, coordinates, screen_position)) {
+                 pointer.prevent_mouse_event = true;
+                 pointer.suppress_click = true;
++#ifdef AK_OS_OHOS
++                if (touch_name != UIEvents::EventNames::touchcancel) {
++                    if (auto it = ohos_touch_arbitrations().find(properties->pointer_id); it != ohos_touch_arbitrations().end())
++                        it->value.page_owns = true;
++                }
++#endif
+             }
+             if (m_navigable->active_document() != document)
+                 return EventResult::Handled;
+@@ -5349,6 +5428,27 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+     auto button = input.type == Web::MouseEvent::Type::MouseMove ? i16 { -1 } : UIEvents::mouse_button_to_button_code(input.button);
+     auto movement = name == UIEvents::EventNames::pointermove && previous_position.has_value() ? screen_position - previous_position->screen_position : CSSPixelPoint {};
+     pointer.last_position = PointerEventPosition { coordinates, screen_position };
++#ifdef AK_OS_OHOS
++    if (is_touch && name == UIEvents::EventNames::pointerdown) {
++        auto& arbitrations = ohos_touch_arbitrations();
++        // NB: Entries of touches whose end never arrived (a document that went away) must not pile up.
++        if (arbitrations.size() > 32)
++            arbitrations.clear();
++        OhosTouchArbitration touch;
++        touch.start = screen_position;
++        restrict_ohos_touch_by_touch_action(touch, *target);
++        bool another_finger_is_down = false;
++        for (auto const& entry : arbitrations) {
++            if (entry.key != properties->pointer_id)
++                another_finger_is_down = true;
++        }
++        touch.page_owns = (!touch.pan_x && !touch.pan_y && !touch.zoom) || (another_finger_is_down && !touch.zoom);
++        arbitrations.set(properties->pointer_id, touch);
++    } else if (is_touch && name == UIEvents::EventNames::pointermove && pointer.buttons) {
++        if (auto it = ohos_touch_arbitrations().find(properties->pointer_id); it != ohos_touch_arbitrations().end())
++            track_ohos_touch_movement(it->value, screen_position, pointer.suppress_click);
++    }
++#endif
+     if (name == UIEvents::EventNames::pointerdown) {
+         pointer.down_target = target;
+         if (pointer.properties.pointer_type == PointerType::Touch && is<DOM::Element>(*target))
+@@ -5423,6 +5523,10 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+         if (!allowed && touch_name != UIEvents::EventNames::touchcancel) {
+             pointer.prevent_mouse_event = true;
+             pointer.suppress_click = true;
++#ifdef AK_OS_OHOS
++            if (auto it = ohos_touch_arbitrations().find(properties->pointer_id); it != ohos_touch_arbitrations().end())
++                it->value.page_owns = true;
++#endif
+         }
+         if (m_navigable->active_document() != document)
+             return EventResult::Handled;
+@@ -5544,6 +5648,16 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+             m_additional_pointers.remove(properties->pointer_id);
+         }
+     }
++#ifdef AK_OS_OHOS
++    if (is_touch) {
++        auto it = ohos_touch_arbitrations().find(properties->pointer_id);
++        bool page_owns = it != ohos_touch_arbitrations().end() && it->value.page_owns;
++        if (name == UIEvents::EventNames::pointerup || cancelled)
++            ohos_touch_arbitrations().remove(properties->pointer_id);
++        if (page_owns)
++            return EventResult::Cancelled;
++    }
++#endif
+     return EventResult::Handled;
+ }
+ 
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index 32055dd..49bab3b 100644
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -1717,8 +1717,14 @@ void ViewImplementation::did_finish_handling_input_event(Badge<WebContentPage>,
+     // A view can decide what a mouse event goes on to do by whether the page handled it, such as whether the page
+     // claimed the press that starts a drag.
+     if (auto const* mouse_event = event.get_pointer<Web::MouseEvent>()) {
+-        if (mouse_event->pointer_data.ptr())
++        if (mouse_event->pointer_data.ptr()) {
++#ifdef AK_OS_OHOS
++            // NB: The OHOS view scrolls for a touch only once it knows that the page left the touch alone.
++            if (on_finish_handling_mouse_event)
++                on_finish_handling_mouse_event(*mouse_event, event_result);
++#endif
+             return;
++        }
+         if (on_finish_handling_mouse_event)
+             on_finish_handling_mouse_event(*mouse_event, event_result);
+ 
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index 7bbfc44..f629e5c 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -192,6 +192,9 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+     m_ohos_touch_timer.setInterval(16);
+     m_ohos_touch_timer.setTimerType(Qt::PreciseTimer);
+     QObject::connect(&m_ohos_touch_timer, &QTimer::timeout, this, [this] { poll_ohos_touch_gestures(); });
++    on_finish_handling_mouse_event = [this](Web::MouseEvent const& event, Web::EventResult result) {
++        did_finish_ohos_touch_input(event, result);
++    };
+ #endif
+ 
+     setFocusPolicy(Qt::FocusPolicy::StrongFocus);
+@@ -807,6 +810,11 @@ static bool is_browser_reserved_shortcut(QKeyEvent const& event)
+ {
+     // Browser chrome shortcuts that manage tabs, windows, focus, or chrome visibility should not wait for
+     // WebContent to decide whether the page wants to suppress them.
++#ifdef AK_OS_OHOS
++    // NB: The system's back gesture arrives as Qt::Key_Back, which the browser window takes (BrowserWindow).
++    if (event.key() == Qt::Key_Back)
++        return true;
++#endif
+     if (event.matches(QKeySequence::StandardKey::Close)
+         || event.matches(QKeySequence::StandardKey::New)
+         || event.matches(QKeySequence::StandardKey::Quit))
+@@ -866,6 +874,13 @@ static bool is_browser_reserved_shortcut(QKeyEvent const& event)
+ 
+ void WebContentView::keyPressEvent(QKeyEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    // NB: The system's back gesture (Qt::Key_Back) is the browser window's, not the page's.
++    if (event->key() == Qt::Key_Back) {
++        event->ignore();
++        return;
++    }
++#endif
+     if (m_compositor_layer_picker.has_value()) {
+         if (event->key() == Qt::Key_Escape) {
+             auto picker = m_compositor_layer_picker.release_value();
+@@ -2180,9 +2195,16 @@ void WebContentView::hideEvent(QHideEvent* event)
+ {
+ #ifdef AK_OS_OHOS
+     {
++        // A hidden page keeps neither the fingers nor a scroll in progress.
++        cancel_ohos_touch_contacts();
++        m_ohos_touch_held_actions.clear();
+         std::vector<Ladybird::OHOS::GestureAction> actions;
+         m_ohos_touch.cancel(actions);
+-        apply_ohos_touch_actions(actions);
++        if (m_ohos_touch_owner == OhosTouchOwner::Browser) {
++            for (auto const& action : actions)
++                apply_ohos_touch_action(action);
++        }
++        m_ohos_touch_owner = OhosTouchOwner::Undecided;
+         m_ohos_touch_timer.stop();
+     }
+ #endif
+@@ -2796,9 +2818,29 @@ QVariantMap WebContentView::ohos_touch_stats() const
+         { "pinchUpdates", stats.pinch_updates },
+         { "cancels", stats.cancels },
+         { "passedToQt", stats.passed_to_qt },
++        { "contactsSent", stats.contacts_sent },
++        { "pageOwned", stats.page_owned },
++        { "browserOwned", stats.browser_owned },
++        { "decidedByTimeout", stats.decided_by_timeout },
+     };
+ }
+ 
++// Pointer ids of touch contacts: above the mouse's, and different for every touch, so that late answers to an earlier
++// touch are told apart from answers to this one.
++static i32 ohos_touch_pointer_id(u32 sequence, int point_id)
++{
++    return 2 + static_cast<i32>((sequence % 0x100000u) * 16u + static_cast<u32>(point_id & 15));
++}
++
++static u32 ohos_touch_sequence_of_pointer_id(i32 pointer_id)
++{
++    return static_cast<u32>(pointer_id - 2) / 16u;
++}
++
++// The page has this long to answer a touch's events before the view scrolls anyway, so a busy page does not hold the
++// finger back.
++static constexpr u64 ohos_touch_answer_timeout_ms = 250;
++
+ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+ {
+     // `--disable-touch-gestures` hands touch back to Qt, which then synthesizes mouse events from it.
+@@ -2813,10 +2855,57 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+         m_ohos_touch_pinch_active = false;
+     std::vector<Ladybird::OHOS::GestureAction> actions;
+ 
++    if (event.type() == QEvent::TouchBegin) {
++        // A touch that stops a fling only stops it, so the page does not see it either.
++        auto stops_fling = m_ohos_touch.is_flinging();
++        ++m_ohos_touch_sequence;
++        m_ohos_touch_contacts.clear();
++        m_ohos_touch_held_actions.clear();
++        m_ohos_touch_sent = 0;
++        m_ohos_touch_answered = 0;
++        m_ohos_touch_decide_after = 0;
++        m_ohos_touch_page_canceled = false;
++        m_ohos_touch_forwarding = !stops_fling;
++        m_ohos_touch_owner = stops_fling ? OhosTouchOwner::Browser : OhosTouchOwner::Undecided;
++        // Qt does not synthesize mouse events for touch that was accepted, so give the view focus here as a press would.
++        setFocus(Qt::MouseFocusReason);
++    }
++
+     if (event.type() == QEvent::TouchCancel) {
+         ++m_ohos_touch_stats.cancels;
++        cancel_ohos_touch_contacts();
++        m_ohos_touch_held_actions.clear();
+         m_ohos_touch.cancel(actions);
+     } else {
++        // The page sees the contacts before the gesture they make.
++        if (m_ohos_touch_forwarding) {
++            for (auto const& point : event.points()) {
++                auto contact = std::find_if(m_ohos_touch_contacts.begin(), m_ohos_touch_contacts.end(), [&](auto const& contact) { return contact.point_id == point.id(); });
++                switch (point.state()) {
++                case QEventPoint::State::Pressed:
++                    if (contact == m_ohos_touch_contacts.end()) {
++                        m_ohos_touch_contacts.push_back({ point.id(), ohos_touch_pointer_id(m_ohos_touch_sequence, point.id()), point.position() });
++                        send_ohos_touch_contact(Web::MouseEvent::Type::MouseDown, m_ohos_touch_contacts.back(), &point);
++                    }
++                    break;
++                case QEventPoint::State::Updated:
++                    if (contact != m_ohos_touch_contacts.end() && contact->position != point.position()) {
++                        contact->position = point.position();
++                        send_ohos_touch_contact(Web::MouseEvent::Type::MouseMove, *contact, &point);
++                    }
++                    break;
++                case QEventPoint::State::Released:
++                    if (contact != m_ohos_touch_contacts.end()) {
++                        contact->position = point.position();
++                        send_ohos_touch_contact(Web::MouseEvent::Type::MouseUp, *contact, &point);
++                        m_ohos_touch_contacts.erase(contact);
++                    }
++                    break;
++                default:
++                    break;
++                }
++            }
++        }
+         std::vector<Ladybird::OHOS::TouchSample> samples;
+         for (auto const& point : event.points()) {
+             using State = Ladybird::OHOS::TouchSample::State;
+@@ -2850,7 +2939,7 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+ 
+ void WebContentView::schedule_ohos_touch_polling()
+ {
+-    if (m_ohos_touch.needs_polling()) {
++    if (m_ohos_touch.needs_polling() || !m_ohos_touch_held_actions.empty()) {
+         if (!m_ohos_touch_timer.isActive())
+             m_ohos_touch_timer.start();
+     } else {
+@@ -2860,63 +2949,184 @@ void WebContentView::schedule_ohos_touch_polling()
+ 
+ void WebContentView::poll_ohos_touch_gestures()
+ {
++    auto const now = ohos_touch_clock_ms();
+     std::vector<Ladybird::OHOS::GestureAction> actions;
+-    m_ohos_touch.poll(ohos_touch_clock_ms(), actions);
++    m_ohos_touch.poll(now, actions);
+     apply_ohos_touch_actions(actions);
++    if (!m_ohos_touch_held_actions.empty() && now - m_ohos_touch_hold_since_ms >= ohos_touch_answer_timeout_ms)
++        decide_ohos_touch_owner_if_possible(true);
+     schedule_ohos_touch_polling();
+ }
+ 
++void WebContentView::send_ohos_touch_contact(Web::MouseEvent::Type type, OhosTouchContact const& contact, QEventPoint const* point)
++{
++    Web::PointerProperties properties;
++    properties.pointer_id = contact.pointer_id;
++    properties.pointer_type = Web::PointerType::Touch;
++    // https://w3c.github.io/pointerevents/#dom-pointerevent-pressure
++    // A pointer without pressure sensing reports 0.5 while its buttons are down.
++    properties.pressure = 0.5;
++    if (point) {
++        if (auto diameters = point->ellipseDiameters(); diameters.width() > 0 && diameters.height() > 0) {
++            properties.width = diameters.width();
++            properties.height = diameters.height();
++        }
++        if (point->pressure() > 0)
++            properties.pressure = AK::min(point->pressure(), 1.0);
++    }
++    if (type == Web::MouseEvent::Type::MouseUp || type == Web::MouseEvent::Type::MouseCancel)
++        properties.pressure = 0;
++
++    auto const dpr = device_pixel_ratio();
++    Web::DevicePixelPoint position = { contact.position.x() * dpr, contact.position.y() * dpr };
++    auto const global_position = mapToGlobal(contact.position);
++    auto const screen_position = Gfx::IntPoint { global_position.x() * dpr, global_position.y() * dpr };
++    auto const button = type == Web::MouseEvent::Type::MouseMove ? Web::UIEvents::MouseButton::None : Web::UIEvents::MouseButton::Primary;
++    auto const buttons = type == Web::MouseEvent::Type::MouseDown || type == Web::MouseEvent::Type::MouseMove ? Web::UIEvents::MouseButton::Primary : Web::UIEvents::MouseButton::None;
++    auto const modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
++
++    Web::MouseEvent mouse_event { type, position, screen_position.to_type<Web::DevicePixels>(), button, buttons, modifiers, 0, 0, 0, 0, Web::WheelDeltaPrecision::Discrete, Web::ScrollGesturePhase::None, 1, nullptr };
++    mouse_event.pointer_data = Web::PointerInputData { properties };
++    ++m_ohos_touch_sent;
++    ++m_ohos_touch_stats.contacts_sent;
++    enqueue_input_event(AK::move(mouse_event));
++}
++
++void WebContentView::cancel_ohos_touch_contacts()
++{
++    // pointercancel and touchcancel: the page stops following the fingers, and they make no click.
++    for (auto const& contact : m_ohos_touch_contacts)
++        send_ohos_touch_contact(Web::MouseEvent::Type::MouseCancel, contact, nullptr);
++    m_ohos_touch_contacts.clear();
++    m_ohos_touch_forwarding = false;
++}
++
++void WebContentView::did_finish_ohos_touch_input(Web::MouseEvent const& event, Web::EventResult result)
++{
++    auto const* properties = event.pointer_data.ptr();
++    if (!properties || properties->pointer_type != Web::PointerType::Touch)
++        return;
++    if (ohos_touch_sequence_of_pointer_id(properties->pointer_id) != m_ohos_touch_sequence % 0x100000u)
++        return;
++    ++m_ohos_touch_answered;
++    if (result == Web::EventResult::Cancelled && event.type != Web::MouseEvent::Type::MouseUp && event.type != Web::MouseEvent::Type::MouseCancel)
++        m_ohos_touch_page_canceled = true;
++    decide_ohos_touch_owner_if_possible(false);
++}
++
++void WebContentView::decide_ohos_touch_owner_if_possible(bool waited_long_enough)
++{
++    if (m_ohos_touch_owner != OhosTouchOwner::Undecided)
++        return;
++    if (m_ohos_touch_page_canceled) {
++        m_ohos_touch_owner = OhosTouchOwner::Page;
++        ++m_ohos_touch_stats.page_owned;
++        m_ohos_touch_held_actions.clear();
++        // The page makes the gesture, so the view has none to finish: no momentum, no long press.
++        std::vector<Ladybird::OHOS::GestureAction> ignored;
++        m_ohos_touch.cancel(ignored);
++        schedule_ohos_touch_polling();
++        return;
++    }
++    // Until the fingers make a gesture there is nothing to decide.
++    if (m_ohos_touch_held_actions.empty())
++        return;
++    auto const answered_in_time = m_ohos_touch_answered >= m_ohos_touch_decide_after;
++    if (!answered_in_time && !waited_long_enough)
++        return;
++    if (!answered_in_time)
++        ++m_ohos_touch_stats.decided_by_timeout;
++    m_ohos_touch_owner = OhosTouchOwner::Browser;
++    ++m_ohos_touch_stats.browser_owned;
++    cancel_ohos_touch_contacts();
++    auto held = std::exchange(m_ohos_touch_held_actions, {});
++    for (auto const& action : held)
++        apply_ohos_touch_action(action);
++}
++
+ void WebContentView::apply_ohos_touch_actions(std::vector<Ladybird::OHOS::GestureAction> const& actions)
+ {
+     using Type = Ladybird::OHOS::GestureAction::Type;
+ 
+-    // The engine takes scroll distances in CSS pixels. A finger moves in Qt's logical pixels, which are CSS pixels only
+-    // at page zoom 1.
+-    auto const css_per_logical = 1.0 / zoom_level();
+-
+     for (auto const& action : actions) {
+         QPointF const position { action.x, action.y };
+         switch (action.type) {
+         case Type::Tap:
++            // The page clicks for a tap itself, from the touch's events.
+             ++m_ohos_touch_stats.taps;
+-            send_ohos_touch_click(position, Qt::LeftButton);
+             break;
+         case Type::LongPress:
+-            // A long press is the touch equivalent of a right click: it opens the context menu.
+             ++m_ohos_touch_stats.long_presses;
++            if (m_ohos_touch_owner == OhosTouchOwner::Page)
++                break;
++            // A long press is the touch equivalent of a right click: it opens the context menu, which ends the touch
++            // for the page.
++            if (m_ohos_touch_owner == OhosTouchOwner::Undecided)
++                ++m_ohos_touch_stats.browser_owned;
++            m_ohos_touch_owner = OhosTouchOwner::Browser;
++            m_ohos_touch_held_actions.clear();
++            cancel_ohos_touch_contacts();
+             send_ohos_touch_click(position, Qt::RightButton);
+             break;
+-        case Type::ScrollUpdate:
+-            ++m_ohos_touch_stats.scroll_updates;
+-            // The page follows the finger, so it scrolls the opposite way.
+-            enqueue_ohos_touch_scroll(position, -action.dx * css_per_logical, -action.dy * css_per_logical, Web::ScrollGesturePhase::Ongoing);
+-            break;
+-        case Type::ScrollEnd:
+-            ++m_ohos_touch_stats.scroll_ends;
+-            // With a fling, momentum events follow and the gesture ends with them.
+-            if (!action.fling)
+-                enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
+-            break;
+-        case Type::MomentumUpdate:
+-            ++m_ohos_touch_stats.momentum_updates;
+-            enqueue_ohos_touch_scroll(position, -action.dx * css_per_logical, -action.dy * css_per_logical, Web::ScrollGesturePhase::Momentum);
+-            break;
+-        case Type::MomentumEnd:
+-            ++m_ohos_touch_stats.momentum_ends;
+-            enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
+-            break;
+-        case Type::PinchUpdate: {
+-            ++m_ohos_touch_stats.pinch_updates;
+-            Web::PinchEvent pinch_event;
+-            pinch_event.position = { position.x() * device_pixel_ratio(), position.y() * device_pixel_ratio() };
+-            pinch_event.continues_gesture = m_ohos_touch_pinch_active;
+-            m_ohos_touch_pinch_active = true;
+-            pinch_event.modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
+-            pinch_event.scale_delta = action.scale_delta;
+-            enqueue_input_event(AK::move(pinch_event));
++        default:
++            if (m_ohos_touch_owner == OhosTouchOwner::Page)
++                break;
++            if (m_ohos_touch_owner == OhosTouchOwner::Browser) {
++                apply_ohos_touch_action(action);
++                break;
++            }
++            if (m_ohos_touch_held_actions.empty()) {
++                m_ohos_touch_hold_since_ms = ohos_touch_clock_ms();
++                m_ohos_touch_decide_after = m_ohos_touch_sent;
++            }
++            m_ohos_touch_held_actions.push_back(action);
++            decide_ohos_touch_owner_if_possible(false);
+             break;
+         }
+-        }
++    }
++}
++
++void WebContentView::apply_ohos_touch_action(Ladybird::OHOS::GestureAction const& action)
++{
++    using Type = Ladybird::OHOS::GestureAction::Type;
++
++    // NB: A finger moves in Qt's logical pixels. enqueue_input_event() turns a wheel event's distances into CSS pixels
++    //     at the page's zoom, so they are not divided by it here.
++    QPointF const position { action.x, action.y };
++    switch (action.type) {
++    case Type::Tap:
++    case Type::LongPress:
++        break;
++    case Type::ScrollUpdate:
++        ++m_ohos_touch_stats.scroll_updates;
++        // The page follows the finger, so it scrolls the opposite way.
++        enqueue_ohos_touch_scroll(position, -action.dx, -action.dy, Web::ScrollGesturePhase::Ongoing);
++        break;
++    case Type::ScrollEnd:
++        ++m_ohos_touch_stats.scroll_ends;
++        // With a fling, momentum events follow and the gesture ends with them.
++        if (!action.fling)
++            enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
++        break;
++    case Type::MomentumUpdate:
++        ++m_ohos_touch_stats.momentum_updates;
++        enqueue_ohos_touch_scroll(position, -action.dx, -action.dy, Web::ScrollGesturePhase::Momentum);
++        break;
++    case Type::MomentumEnd:
++        ++m_ohos_touch_stats.momentum_ends;
++        enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
++        break;
++    case Type::PinchUpdate: {
++        ++m_ohos_touch_stats.pinch_updates;
++        Web::PinchEvent pinch_event;
++        pinch_event.position = { position.x() * device_pixel_ratio(), position.y() * device_pixel_ratio() };
++        pinch_event.continues_gesture = m_ohos_touch_pinch_active;
++        m_ohos_touch_pinch_active = true;
++        pinch_event.modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
++        pinch_event.scale_delta = action.scale_delta;
++        enqueue_input_event(AK::move(pinch_event));
++        break;
++    }
+     }
+ }
+ 
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index d039336..5930b0f 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -293,9 +293,15 @@ private:
+         quint64 pinch_updates { 0 };
+         quint64 cancels { 0 };
+         quint64 passed_to_qt { 0 };
++        // The page sees each touch as touch and pointer events (patch 0065) and may take it for itself.
++        quint64 contacts_sent { 0 };
++        quint64 page_owned { 0 };
++        quint64 browser_owned { 0 };
++        quint64 decided_by_timeout { 0 };
+     };
+     bool handle_ohos_touch_event(QTouchEvent&);
+     void apply_ohos_touch_actions(std::vector<Ladybird::OHOS::GestureAction> const&);
++    void apply_ohos_touch_action(Ladybird::OHOS::GestureAction const&);
+     void poll_ohos_touch_gestures();
+     void schedule_ohos_touch_polling();
+     void send_ohos_touch_click(QPointF const& position, Qt::MouseButton);
+@@ -305,6 +311,35 @@ private:
+     QTimer m_ohos_touch_timer;
+     OhosTouchStats m_ohos_touch_stats;
+     bool m_ohos_touch_pinch_active { false };
++
++    // A touch goes to the page first. The view scrolls or zooms for it once every touch event it sent so far has come
++    // back and the page took none of them (canceled touchstart or touchmove, or touch-action forbade the movement);
++    // until then it holds back the gesture. When it scrolls, the page's contacts are canceled.
++    enum class OhosTouchOwner : u8 {
++        Undecided,
++        Browser,
++        Page,
++    };
++    struct OhosTouchContact {
++        int point_id { 0 };
++        i32 pointer_id { 0 };
++        QPointF position;
++    };
++    void send_ohos_touch_contact(Web::MouseEvent::Type, OhosTouchContact const&, QEventPoint const*);
++    void cancel_ohos_touch_contacts();
++    void did_finish_ohos_touch_input(Web::MouseEvent const&, Web::EventResult);
++    void decide_ohos_touch_owner_if_possible(bool waited_long_enough);
++    OhosTouchOwner m_ohos_touch_owner { OhosTouchOwner::Undecided };
++    std::vector<OhosTouchContact> m_ohos_touch_contacts;
++    std::vector<Ladybird::OHOS::GestureAction> m_ohos_touch_held_actions;
++    u32 m_ohos_touch_sequence { 0 };
++    // Touch events of this touch sent to the page, answered by it, and sent before the gesture began.
++    u32 m_ohos_touch_sent { 0 };
++    u32 m_ohos_touch_answered { 0 };
++    u32 m_ohos_touch_decide_after { 0 };
++    u64 m_ohos_touch_hold_since_ms { 0 };
++    bool m_ohos_touch_page_canceled { false };
++    bool m_ohos_touch_forwarding { false };
+ #endif
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     void schedule_frame_damage_repaint();

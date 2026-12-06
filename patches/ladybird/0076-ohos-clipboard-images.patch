@@ -1,0 +1,56 @@
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -146,6 +146,8 @@
+ #endif
+ 
+ #ifdef AK_OS_OHOS
++#    include <QBuffer>
++#    include <QImage>
+ #    include <qpa/qplatformnativeinterface.h>
+ #    include <functional>
+ #    include <string>
+@@ -2909,10 +2911,25 @@ Web::Clipboard::SystemClipboardItem Application::clipboard_item() const
+             // protocol requests, not pasteable data, and reading them can block until Qt's Wayland pipe times out.
+             if (!Web::MimeSniff::MimeType::parse(mime_type).has_value())
+                 continue;
++#if defined(AK_OS_OHOS)
++            // Qt's own name for the image it holds, with no bytes behind it; offered as image/png below.
++            if (mime_type == "application/x-qt-image"sv)
++                continue;
++#endif
+ 
+             auto data = ak_byte_string_from_qbytearray(mime_data->data(format));
+             representations.empend(move(mime_type), move(data));
+         }
++#if defined(AK_OS_OHOS)
++        // An image another HarmonyOS app copied arrives as pixels, which Qt does not encode by itself.
++        if (mime_data->hasImage() && !mime_data->hasFormat(QStringLiteral("image/png"))) {
++            QByteArray png;
++            QBuffer buffer(&png);
++            buffer.open(QIODevice::WriteOnly);
++            if (qvariant_cast<QImage>(mime_data->imageData()).save(&buffer, "PNG"))
++                representations.empend("image/png"_string, ak_byte_string_from_qbytearray(png));
++        }
++#endif
+     }
+ 
+     return { move(representations) };
+@@ -2921,6 +2938,17 @@ Web::Clipboard::SystemClipboardItem Application::clipboard_item() const
+ void Application::insert_clipboard_item(Web::Clipboard::SystemClipboardItem item)
+ {
+     auto* mime_data = new QMimeData();
++#if defined(AK_OS_OHOS)
++    // Other HarmonyOS apps paste an image only as pixels. Qt gives the system clipboard those for an image it holds, not
++    // for encoded image/png bytes. Set it first, so that it is the first type listed.
++    for (auto const& entry : item.system_clipboard_representations) {
++        auto const* data = entry.data.get_pointer<ByteString>();
++        if (!data || entry.name != "image/png"sv)
++            continue;
++        if (QImage image; image.loadFromData(qbytearray_from_ak_string(*data), "PNG"))
++            mime_data->setImageData(image);
++    }
++#endif
+     for (auto const& entry : item.system_clipboard_representations) {
+         if (auto const* data = entry.data.get_pointer<ByteString>())
+             mime_data->setData(qstring_from_ak_string(entry.name), qbytearray_from_ak_string(*data));

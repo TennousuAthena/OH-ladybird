@@ -1,0 +1,18 @@
+diff --git a/Libraries/LibFileSystem/FileSystem.cpp b/Libraries/LibFileSystem/FileSystem.cpp
+--- a/Libraries/LibFileSystem/FileSystem.cpp
++++ b/Libraries/LibFileSystem/FileSystem.cpp
+@@ -288,7 +288,13 @@ static ErrorOr<void> copy_to_new_file(StringView destination_path, StringView so
+             TRY(destination->write_until_depleted(bytes));
+         }
+ #    endif
+-        return Core::System::fchmod(destination->fd(), source_stat.st_mode & 07777);
++        auto permissions = Core::System::fchmod(destination->fd(), source_stat.st_mode & 07777);
++#    if defined(AK_OS_OHOS)
++        // The user's public folders, such as Download, set permissions themselves and refuse chmod. The copy is complete.
++        if (permissions.is_error() && permissions.error().is_errno() && permissions.error().code() == EPERM)
++            return {};
++#    endif
++        return permissions;
+     }();
+ 
+     // NB: A failed copy removes the file it created, but not another that has taken its place since.

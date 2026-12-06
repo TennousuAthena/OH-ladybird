@@ -79,6 +79,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     # Qt 6.12 exports module-wide permissions for optional file features.
     # This probe exercises app-local reports, lifecycle, and direct text input.
     # Filter these imported properties locally; the installed Qt kit is unchanged.
+    # Qt Gui's READ_PASTEBOARD is filtered too: it is a restricted ACL permission with
+    # an English literal reason. The browser declares its own further down, only when
+    # the signing profile allows it.
     foreach(qt_module Qt6::Core Qt6::Gui)
         get_target_property(module_permissions ${qt_module} _qt_harmonyos_permissions)
         set(probe_permissions "")
@@ -122,7 +125,7 @@ if(OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER)
     qt_add_executable(qt_widgets_probe MANUAL_FINALIZATION probes/browser/main.cpp)
     target_compile_options(qt_widgets_probe PRIVATE "$<$<CONFIG:Release>:-g>")
     target_link_options(qt_widgets_probe PRIVATE "$<$<CONFIG:Release>:-Wl,--build-id=sha1>")
-    target_link_libraries(qt_widgets_probe PRIVATE child_process)
+    target_link_libraries(qt_widgets_probe PRIVATE child_process time_service_ndk)
     set_property(TARGET qt_widgets_probe PROPERTY QT_HARMONYOS_ABILITY_ORIENTATION auto_rotation_restricted)
     if(OH_LADYBIRD_ENABLE_PAGE_GPU)
         target_compile_definitions(qt_widgets_probe PRIVATE OHOS_SKIA_GLES)
@@ -161,6 +164,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS" AND (OH_LADYBIRD_ENABLE_CHILD_PROBE OR OH_L
     qt_add_harmonyos_permission(qt_widgets_probe NAME "ohos.permission.INTERNET")
 endif()
 target_link_libraries(qt_widgets_probe PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::GuiPrivate)
+if(CMAKE_SYSTEM_NAME STREQUAL "OHOS" AND OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER)
+    # Automatic downloads are written to the user's public Download directory after
+    # this normal user_grant permission is allowed once; it is not a restricted ACL.
+    # user_grant permissions must carry a reason resource reference and a usedScene
+    # block or hvigor refuses to build the HAP; the localized strings are written
+    # into the packaged template below.
+    qt_add_harmonyos_permission(qt_widgets_probe
+        NAME "ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY"
+        REASON "$string:permission_reason_download"
+        USED_SCENE_WHEN inuse)
+endif()
 if(OH_LADYBIRD_JIT_SIGNING_PROFILE)
     if(NOT OH_LADYBIRD_ENABLE_ORIGINAL_BROWSER OR NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
         message(FATAL_ERROR "JIT signing is only supported for HarmonyOS browser packages")
@@ -513,34 +527,138 @@ if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
         list(APPEND probe_device_types tablet)
         set(probe_label "Ladybird")
         set(probe_bundle_name "moe.kiwi.ladybird")
-        set(ladybird_icon "${CMAKE_CURRENT_SOURCE_DIR}/.local/src/ladybird/UI/Icons/ladybird.png")
-        set(ladybird_app_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/harmonyos/ladybird-app-icon.png")
-        set(ladybird_icon_background "${CMAKE_CURRENT_SOURCE_DIR}/assets/harmonyos/ladybird-icon-background.png")
-        if(NOT EXISTS "${ladybird_icon}")
-            message(FATAL_ERROR "Missing official Ladybird icon: ${ladybird_icon}")
-        endif()
-        foreach(icon_asset IN ITEMS "${ladybird_app_icon}" "${ladybird_icon_background}")
-            if(NOT EXISTS "${icon_asset}")
-                message(FATAL_ERROR "Missing Ladybird HarmonyOS icon asset: ${icon_asset}")
-            endif()
-        endforeach()
+        set(ladybird_icons "${CMAKE_CURRENT_SOURCE_DIR}/assets/harmonyos/launcher")
         foreach(icon_path
                 "entry/src/main/resources/base/media/foreground.png"
                 "entry/src/main/resources/base/media/startIcon.png")
-            configure_file("${ladybird_icon}" "${probe_template}/${icon_path}" COPYONLY)
+            configure_file("${ladybird_icons}/foreground.png" "${probe_template}/${icon_path}" COPYONLY)
         endforeach()
-        configure_file("${ladybird_app_icon}"
+        configure_file("${ladybird_icons}/app_icon.png"
             "${probe_template}/AppScope/resources/base/media/app_icon.png" COPYONLY)
-        configure_file("${ladybird_icon_background}"
+        configure_file("${ladybird_icons}/background.png"
             "${probe_template}/entry/src/main/resources/base/media/background.png" COPYONLY)
+
+        # Localized display names: 七星浏览器 in Simplified and 七星瀏覽器 in Traditional Chinese, Ladybird elsewhere. harmonydeployqt overwrites
+        # QAbility_label and app_name with one literal label in every locale, so the launcher (ability) label and
+        # the app label use their own string ids, which it leaves alone.
+        function(oh_ladybird_set_string file name value)
+            if(EXISTS "${file}")
+                file(READ "${file}" json)
+            else()
+                set(json "{\"string\":[]}")
+            endif()
+            string(JSON count LENGTH "${json}" string)
+            set(index ${count})
+            if(count GREATER 0)
+                math(EXPR last "${count} - 1")
+                foreach(i RANGE ${last})
+                    string(JSON existing GET "${json}" string ${i} name)
+                    if("${existing}" STREQUAL "${name}")
+                        set(index ${i})
+                    endif()
+                endforeach()
+            endif()
+            string(JSON json SET "${json}" string ${index} "{\"name\":\"${name}\",\"value\":\"${value}\"}")
+            file(WRITE "${file}" "${json}\n")
+        endfunction()
+        # zh covers Chinese without a closer match; zh_Hant and its regions get the Traditional name.
+        foreach(entry "base=Ladybird" "en_US=Ladybird" "zh=七星浏览器" "zh_CN=七星浏览器" "zh_Hant=七星瀏覽器"
+                "zh_TW=七星瀏覽器" "zh_HK=七星瀏覽器" "zh_MO=七星瀏覽器")
+            string(REPLACE "=" ";" entry "${entry}")
+            list(GET entry 0 locale)
+            list(GET entry 1 display_name)
+            oh_ladybird_set_string("${probe_template}/entry/src/main/resources/${locale}/element/string.json"
+                browser_label "${display_name}")
+            if(NOT locale STREQUAL "en_US")
+                oh_ladybird_set_string("${probe_template}/AppScope/resources/${locale}/element/string.json"
+                    browser_name "${display_name}")
+            endif()
+        endforeach()
+        # user_grant permissions must reference a localized reason string; hvigor rejects
+        # literal or missing reasons. The permission declaration above points at this id.
+        foreach(entry "base=The browser saves downloaded files to your Download folder."
+                "en_US=The browser saves downloaded files to your Download folder."
+                "zh=浏览器将下载的文件保存到「下载」文件夹。"
+                "zh_CN=浏览器将下载的文件保存到「下载」文件夹。"
+                "zh_Hant=瀏覽器將下載的檔案儲存到「下載」資料夾。"
+                "zh_TW=瀏覽器將下載的檔案儲存到「下載」資料夾。"
+                "zh_HK=瀏覽器將下載的檔案儲存到「下載」資料夾。"
+                "zh_MO=瀏覽器將下載的檔案儲存到「下載」資料夾。")
+            string(REPLACE "=" ";" entry "${entry}")
+            list(GET entry 0 locale)
+            list(GET entry 1 reason_text)
+            oh_ladybird_set_string("${probe_template}/entry/src/main/resources/${locale}/element/string.json"
+                permission_reason_download "${reason_text}")
+        endforeach()
+
+        # Pasting what another app copied needs ohos.permission.READ_PASTEBOARD, a restricted ACL permission: the
+        # system refuses to install a HAP that declares it unless the signing profile allows it. AUTO declares it
+        # exactly when the profile of the local signing configuration does. ON is for obtaining such a profile,
+        # since DevEco takes the permissions to request from module.json5 (docs/build-and-package.md).
+        set(OH_LADYBIRD_PASTEBOARD_PERMISSION AUTO CACHE STRING "Declare ohos.permission.READ_PASTEBOARD: AUTO, ON or OFF")
+        set_property(CACHE OH_LADYBIRD_PASTEBOARD_PERMISSION PROPERTY STRINGS AUTO ON OFF)
+        if(NOT OH_LADYBIRD_PASTEBOARD_PERMISSION MATCHES "^(AUTO|ON|OFF)$")
+            message(FATAL_ERROR "OH_LADYBIRD_PASTEBOARD_PERMISSION must be AUTO, ON or OFF")
+        endif()
+        set(declare_pasteboard "${OH_LADYBIRD_PASTEBOARD_PERMISSION}")
+        if(declare_pasteboard STREQUAL "AUTO")
+            set(declare_pasteboard OFF)
+            if(EXISTS "${OH_LADYBIRD_LOCAL_BUILD_PROFILE}")
+                find_program(OH_LADYBIRD_NODE node
+                    HINTS "$ENV{NODE_HOME}/bin" /Applications/DevEco-Studio.app/Contents/tools/node/bin)
+                execute_process(
+                    COMMAND "${OH_LADYBIRD_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/signing-profile-allows.cjs"
+                        "${OH_LADYBIRD_LOCAL_BUILD_PROFILE}" ohos.permission.READ_PASTEBOARD
+                    OUTPUT_VARIABLE pasteboard_allowed OUTPUT_STRIP_TRAILING_WHITESPACE
+                    RESULT_VARIABLE pasteboard_check)
+                if(pasteboard_check EQUAL 0 AND pasteboard_allowed STREQUAL "yes")
+                    set(declare_pasteboard ON)
+                endif()
+            endif()
+        endif()
+        if(declare_pasteboard)
+            foreach(entry "base=Used to paste content you copied in other apps into web pages and the address bar."
+                    "en_US=Used to paste content you copied in other apps into web pages and the address bar."
+                    "zh=用于将您在其他应用中复制的内容粘贴到网页和地址栏。"
+                    "zh_CN=用于将您在其他应用中复制的内容粘贴到网页和地址栏。"
+                    "zh_Hant=用於將您在其他應用程式中複製的內容貼到網頁和網址列。"
+                    "zh_TW=用於將您在其他應用程式中複製的內容貼到網頁和網址列。"
+                    "zh_HK=用於將您在其他應用程式中複製的內容貼到網頁和網址列。"
+                    "zh_MO=用於將您在其他應用程式中複製的內容貼到網頁和網址列。")
+                string(REPLACE "=" ";" entry "${entry}")
+                list(GET entry 0 locale)
+                list(GET entry 1 reason_text)
+                oh_ladybird_set_string("${probe_template}/entry/src/main/resources/${locale}/element/string.json"
+                    permission_reason_pasteboard "${reason_text}")
+            endforeach()
+            qt_add_harmonyos_permission(qt_widgets_probe
+                NAME "ohos.permission.READ_PASTEBOARD"
+                REASON "$string:permission_reason_pasteboard"
+                USED_SCENE_WHEN inuse)
+            message(STATUS "Cross-application paste: ohos.permission.READ_PASTEBOARD is declared")
+        else()
+            message(WARNING "Pasting content copied in other apps will NOT work in this package: "
+                "ohos.permission.READ_PASTEBOARD is not declared (OH_LADYBIRD_PASTEBOARD_PERMISSION="
+                "${OH_LADYBIRD_PASTEBOARD_PERMISSION}). See docs/build-and-package.md.")
+        endif()
+        set(module_manifest "${probe_template}/entry/src/main/module.json5")
+        file(READ "${module_manifest}" module_json)
+        string(REPLACE "\"$string:QAbility_label\"" "\"$string:browser_label\"" module_json "${module_json}")
+        if(NOT module_json MATCHES "\\$string:browser_label")
+            message(FATAL_ERROR "Could not point the launcher label at browser_label in ${module_manifest}")
+        endif()
+        file(WRITE "${module_manifest}" "${module_json}")
+        set(probe_app_label "$string:browser_name")
+    else()
+        set(probe_app_label "${probe_label}")
     endif()
     set_target_properties(qt_widgets_probe PROPERTIES
         QT_HARMONYOS_APP_BUNDLE_NAME "${probe_bundle_name}"
         QT_HARMONYOS_APP_NAME "${probe_label}"
-        QT_HARMONYOS_APP_LABEL "${probe_label}"
+        QT_HARMONYOS_APP_LABEL "${probe_app_label}"
         QT_HARMONYOS_APP_VENDOR "OH-Ladybird"
-        QT_HARMONYOS_APP_VERSION_CODE "1"
-        QT_HARMONYOS_APP_VERSION_NAME "0.1.0"
+        QT_HARMONYOS_APP_VERSION_CODE "4"
+        QT_HARMONYOS_APP_VERSION_NAME "0.1.1"
         QT_HARMONYOS_MODULE_DEVICE_TYPES "${probe_device_types}"
         QT_HARMONYOS_COMPILE_SDK_VERSION "${OH_LADYBIRD_COMPILE_SDK_VERSION}"
         QT_HARMONYOS_TARGET_SDK_VERSION "${OH_LADYBIRD_TARGET_SDK_VERSION}"

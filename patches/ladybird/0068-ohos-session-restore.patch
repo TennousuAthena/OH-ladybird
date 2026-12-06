@@ -1,0 +1,139 @@
+diff --git a/Libraries/LibWebView/Settings.cpp b/Libraries/LibWebView/Settings.cpp
+index d259fce..c2be211 100644
+--- a/Libraries/LibWebView/Settings.cpp
++++ b/Libraries/LibWebView/Settings.cpp
+@@ -28,6 +28,11 @@ namespace WebView {
+ static constexpr auto FIRST_RUN_COMPLETE_KEY = "firstRunComplete"sv;
+ static constexpr auto NEW_TAB_PAGE_URL_KEY = "newTabPageURL"sv;
+ static constexpr auto RESTORE_PREVIOUS_SESSION_KEY = "restorePreviousSession"sv;
++#ifdef AK_OS_OHOS
++static constexpr bool default_restore_previous_session = true;
++#else
++static constexpr bool default_restore_previous_session = false;
++#endif
+ 
+ static constexpr auto LANGUAGES_KEY = "languages"sv;
+ #ifdef AK_OS_OHOS
+@@ -35,6 +40,10 @@ static constexpr auto LANGUAGES_KEY = "languages"sv;
+ //     the user's own. Settings saved before kept the system's list of that time; LANGUAGES_CHOSEN_KEY tells the user's
+ //     own list from those.
+ static constexpr auto LANGUAGES_CHOSEN_KEY = "languagesChosen"sv;
++// NB: Like a mobile browser's, the tabs come back by default: removing the browser from the recent tasks ends it the
++//     way quitting does, and the system brings back nothing of an app that the user ended. Settings saved before held
++//     upstream's default, so only a choice marked with RESTORE_PREVIOUS_SESSION_CHOSEN_KEY counts.
++static constexpr auto RESTORE_PREVIOUS_SESSION_CHOSEN_KEY = "restorePreviousSessionChosen"sv;
+ static Vector<String> s_platform_languages;
+ 
+ static Vector<String> system_languages()
+@@ -48,6 +57,10 @@ static JsonValue settings_to_save(JsonValue settings, Vector<String> const& lang
+         settings.as_object().remove(LANGUAGES_KEY);
+     else
+         settings.as_object().set(LANGUAGES_CHOSEN_KEY, true);
++    if (settings.as_object().get_bool(RESTORE_PREVIOUS_SESSION_KEY).value_or(true))
++        settings.as_object().remove(RESTORE_PREVIOUS_SESSION_KEY);
++    else
++        settings.as_object().set(RESTORE_PREVIOUS_SESSION_CHOSEN_KEY, true);
+     return settings;
+ }
+ #endif
+@@ -481,7 +494,7 @@ void Settings::load_from_json(JsonValue const& json_value)
+             m_new_tab_page_url = parsed_new_tab_page_url.release_value();
+     }
+ 
+-    m_restore_previous_session = json.get_bool(RESTORE_PREVIOUS_SESSION_KEY).value_or(false);
++    m_restore_previous_session = json.get_bool(RESTORE_PREVIOUS_SESSION_KEY).value_or(default_restore_previous_session);
+ 
+     if (auto languages = json.get(LANGUAGES_KEY); languages.has_value())
+         m_languages = parse_json_languages(*languages);
+@@ -793,6 +806,8 @@ Settings Settings::create(ByteString settings_path, Vector<String> platform_lang
+ #ifdef AK_OS_OHOS
+     if (auto& json = settings_json.value(); !json.get_bool(LANGUAGES_CHOSEN_KEY).value_or(false))
+         json.remove(LANGUAGES_KEY);
++    if (auto& json = settings_json.value(); !json.get_bool(RESTORE_PREVIOUS_SESSION_CHOSEN_KEY).value_or(false))
++        json.remove(RESTORE_PREVIOUS_SESSION_KEY);
+ #endif
+     settings.load_from_json(settings_json.value());
+ 
+@@ -811,6 +826,7 @@ void Settings::reset_to_defaults()
+ 
+     m_new_tab_page_url = default_new_tab_page_url();
+     m_languages = Web::default_preferred_languages();
++    m_restore_previous_session = default_restore_previous_session;
+ #ifdef AK_OS_OHOS
+     m_languages = system_languages();
+ #endif
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index f2775a6..8a0e44e 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -1616,6 +1616,20 @@ void Application::create_session_store(ByteString const& data_directory, bool pe
+         on_recently_closed_entries_changed();
+     };
+ 
++#ifdef AK_OS_OHOS
++    // NB: A browser in the background may be ended at any moment, and reopening it should bring back its tabs.
++    if (m_session_store->is_persistent()) {
++        QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, [this](Qt::ApplicationState state) {
++            if (!m_session_store)
++                return;
++            if (state == Qt::ApplicationActive)
++                m_session_store->application_entered_foreground();
++            else
++                m_session_store->application_entered_background();
++        });
++    }
++#endif
++
+ #if !defined(AK_OS_WINDOWS) && defined(LADYBIRD_HUB_IN_OWN_PROCESS)
+     // A run stopped by SIGINT or SIGTERM ends like a quit, rather than like a crash: It saves the session, leaves its
+     // windows for the next launch to recover, and records a clean exit. The Hub hears of a signal sent to it alone, and
+diff --git a/UI/Qt/SessionStore.cpp b/UI/Qt/SessionStore.cpp
+index 5a4bf04..2b6e1a4 100644
+--- a/UI/Qt/SessionStore.cpp
++++ b/UI/Qt/SessionStore.cpp
+@@ -2296,6 +2296,27 @@ void SessionStore::mark_clean_exit(AfterExit after_exit)
+         dbgln("Unable to record a clean exit in the session store: {}", result.error());
+ }
+ 
++#ifdef AK_OS_OHOS
++void SessionStore::application_entered_background()
++{
++    flush_dirty_state();
++    if (!m_persisted_storage.has_value())
++        return;
++    if (auto result = m_persisted_storage->write_lifecycle(true, 0); result.is_error())
++        dbgln("Unable to record that the session is saved while in the background: {}", result.error());
++}
++
++void SessionStore::application_entered_foreground()
++{
++    // A run that made it to the background and back restored its session without crashing, so it starts a fresh count.
++    m_consecutive_unclean_exits = 0;
++    if (!m_persisted_storage.has_value())
++        return;
++    if (auto result = m_persisted_storage->write_lifecycle(false, 0); result.is_error())
++        dbgln("Unable to record that the browser is running again: {}", result.error());
++}
++#endif
++
+ // A close that failed to write leaves what it closed among the open windows and tabs, where a pinned tab would be kept,
+ // and would write it back once it is tried again. Nothing closed is kept, so such a close removes its rows instead. Only
+ // the window that the next launch brings back is written as it was closed, since its pending close alone holds the latest
+diff --git a/UI/Qt/SessionStore.h b/UI/Qt/SessionStore.h
+index b057fa8..2519f41 100644
+--- a/UI/Qt/SessionStore.h
++++ b/UI/Qt/SessionStore.h
+@@ -186,6 +186,13 @@ public:
+     };
+     // Records that this run is ending normally. Only a normal teardown calls it, so a crash never records one.
+     void mark_clean_exit(AfterExit = AfterExit::KeepEverything);
++#ifdef AK_OS_OHOS
++    // HarmonyOS ends an app in the background without a word: the user removing it from the recent tasks, or the system
++    // reclaiming memory. Neither is a crash, so the session is written out and counts as left cleanly while the browser
++    // is in the background, and as running again once it is back in front.
++    void application_entered_background();
++    void application_entered_foreground();
++#endif
+ 
+     bool is_persistent() const { return m_persisted_storage.has_value(); }
+ 

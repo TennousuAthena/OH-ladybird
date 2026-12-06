@@ -77,6 +77,8 @@ OHOS 诊断构建可启用 CMake 选项 `OH_LADYBIRD_SERVICE_HILOG=ON`。普通�
     python3 scripts/media-measure/verify-browserbench.py build/accept-final-d8ecca134-device
 ## 0054 合入后的主机回归
 
+> 2026-12-01 更新：0054 已扩展为在 AK `Zone::new` 一处处理，鸿蒙上所有 zone 都先预留 32 MiB，再按需逐段翻倍；LibJS `work_zone.rs` 已还原为上游原样。起因是 bilibili.com 上 Wasm 编译线程的 zone 同样预留失败，见 [bilibili-wasm-zone-1201.md](bilibili-wasm-zone-1201.md)。下文记录的是旧版 0054 的验证。
+
 在冻结上游 d8ecca134 的独立工作树上顺序应用全部 48 个引擎补丁，并用校验模式复核。Zone 测试 13 项通过，AK 全部 64 项通过。两项扩容用例分别覆盖首段耗尽后原切片和总预算保持有效，以及向量跨到第二段后继续增长。这次结果与设备帧率、加载耗时和 PSS 分开统计。
 
 在移植仓库根目录复现，SOURCE 指向打好完整补丁的 Ladybird 源码目录。

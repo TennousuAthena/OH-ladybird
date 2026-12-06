@@ -1,0 +1,51 @@
+diff --git a/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp b/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp
+--- a/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp
+@@ -18,8 +18,11 @@
+ #include <QtCore/qmutex.h>
+ #include <QtCore/qstring.h>
+ #include <QtGui/private/qguiapplication_p.h>
++#include <qohosapppermissions_p.h>
+ #include <qohosplugincore.h>
++#include <functional>
+ #include <optional>
++#include <string>
+ 
+ QT_BEGIN_NAMESPACE
+ 
+@@ -50,6 +53,26 @@ QString acquireOhosDownloadDirectoryPath()
+     return result.value_or(QString());
+ }
+ 
++// Requests a user_grant permission once from the default UIAbility and reports the outcome
++// back on the Qt thread. The application remains responsible for limiting how often this
++// runs: the system stops showing the dialog after the user has denied the permission.
++void requestOhosUserPermission(const std::string &permissionName, std::function<void(bool)> resultCallback)
++{
++    auto sharedResultCallback = QtOhos::moveToSharedPtr(std::move(resultCallback));
++
++    QtOhos::invokeInJsThread(
++        [permissionName, sharedResultCallback](QtOhos::JsState &jsState) {
++            QOhosAppPermissions::requestAppPermissionFromUser(
++                jsState, permissionName,
++                [sharedResultCallback](QtOhos::JsState &, bool granted) {
++                    QtOhos::invokeInQtThread(
++                        [sharedResultCallback, granted]() {
++                            (*sharedResultCallback)(granted);
++                        });
++                });
++        });
++}
++
+ }
+ 
+ void *QOhosPlatformNativeInterface::nativeResourceForWindow(const QByteArray &resource, QWindow *window)
+@@ -100,6 +123,8 @@ QFunctionPointer QOhosPlatformNativeInterface::platformFunction(const QByteArray
+         return reinterpret_cast<QFunctionPointer>(&QOhosPlatformWindow::setSurfaceConsumer);
+     } else if (functionName == "acquireOhosDownloadDirectoryPath") {
+         return reinterpret_cast<QFunctionPointer>(&acquireOhosDownloadDirectoryPath);
++    } else if (functionName == "requestOhosUserPermission") {
++        return reinterpret_cast<QFunctionPointer>(&requestOhosUserPermission);
+     }
+ 
+     return QPlatformNativeInterface::platformFunction(functionName);

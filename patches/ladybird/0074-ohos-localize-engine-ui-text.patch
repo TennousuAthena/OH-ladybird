@@ -1,0 +1,571 @@
+diff --git a/Base/res/ladybird/about-pages/downloads.html b/Base/res/ladybird/about-pages/downloads.html
+--- a/Base/res/ladybird/about-pages/downloads.html
++++ b/Base/res/ladybird/about-pages/downloads.html
+@@ -278,7 +278,7 @@
+                         if (download.connectionCount > 1) parts.push(`${download.connectionCount} connections`);
+                     }
+ 
+-                    return parts.join(" · ");
++                    return parts.map(part => window.ladybirdTranslate?.(part) ?? part).join(" · ");
+                 }
+ 
+                 const unit = unitForDownloadSize(download.downloadedSize);
+diff --git a/Libraries/LibWebView/Autocomplete.cpp b/Libraries/LibWebView/Autocomplete.cpp
+--- a/Libraries/LibWebView/Autocomplete.cpp
++++ b/Libraries/LibWebView/Autocomplete.cpp
+@@ -22,6 +22,7 @@
+ #include <LibWebView/AutocompleteService.h>
+ #include <LibWebView/HistoryDebug.h>
+ #include <LibWebView/HistoryStore.h>
++#include <LibWebView/OhosUIText.h>
+ #include <LibWebView/URL.h>
+ #include <LibWebView/WebUI.h>
+ 
+@@ -192,8 +193,8 @@ static Optional<AutocompleteSuggestion> search_for_query_suggestion(Optional<Sea
+         return AutocompleteSuggestion {
+             .source = AutocompleteSuggestionSource::ChooseSearchEngine,
+             .text = "about:settings#search"_string,
+-            .title = "Choose a search engine…"_string,
+-            .subtitle = MUST(String::formatted("to search for “{}”", query_string)),
++            .title = ui_text_string("Choose a search engine…"sv),
++            .subtitle = ui_text_formatted("to search for “{}”"sv, query_string),
+             .favicon_png = {},
+             .highlight_input = {},
+             .relevance = contains_whitespace ? 1000 : 900,
+diff --git a/Libraries/LibWebView/CrashReportOutbox.cpp b/Libraries/LibWebView/CrashReportOutbox.cpp
+--- a/Libraries/LibWebView/CrashReportOutbox.cpp
++++ b/Libraries/LibWebView/CrashReportOutbox.cpp
+@@ -7,6 +7,7 @@
+ #include <AK/AnyOf.h>
+ #include <AK/NeverDestroyed.h>
+ #include <LibWebView/CrashReportOutbox.h>
++#include <LibWebView/OhosUIText.h>
+ 
+ namespace WebView {
+ 
+@@ -67,7 +68,7 @@ Optional<String> CrashReportOutbox::send_from_review(CrashReportReview& review,
+ {
+     auto name = review.report_name();
+     if (is_sending(name))
+-        return "This report is already being sent."_string;
++        return ui_text_string("This report is already being sent."sv);
+ 
+     if (auto reason = review.send(description, url); reason.has_value())
+         return reason;
+diff --git a/Libraries/LibWebView/CrashReportReview.cpp b/Libraries/LibWebView/CrashReportReview.cpp
+--- a/Libraries/LibWebView/CrashReportReview.cpp
++++ b/Libraries/LibWebView/CrashReportReview.cpp
+@@ -10,6 +10,7 @@
+ #include <LibURL/URL.h>
+ #include <LibWebView/CrashReportDiagnostics.h>
+ #include <LibWebView/CrashReportReview.h>
++#include <LibWebView/OhosUIText.h>
+ 
+ namespace WebView {
+ 
+@@ -111,16 +112,16 @@ Optional<String> CrashReportReview::website_from_url(URL::URL const& url)
+ Optional<String> CrashReportReview::validate(StringView description, Optional<StringView> url)
+ {
+     if (description.length() > maximum_description_bytes)
+-        return "This description is too long to include in a report."_string;
++        return ui_text_string("This description is too long to include in a report."sv);
+     if (!url.has_value())
+         return {};
+     if (url->is_empty())
+-        return "Enter a website URL or leave the option unchecked."_string;
++        return ui_text_string("Enter a website URL or leave the option unchecked."sv);
+     if (url->length() > maximum_url_bytes)
+-        return "This website URL is too long to include in a report."_string;
++        return ui_text_string("This website URL is too long to include in a report."sv);
+     if (!url->starts_with("http://"sv, CaseSensitivity::CaseInsensitive)
+         && !url->starts_with("https://"sv, CaseSensitivity::CaseInsensitive))
+-        return "Enter an http or https URL."_string;
++        return ui_text_string("Enter an http or https URL."sv);
+     return {};
+ }
+ 
+diff --git a/Libraries/LibWebView/CrashReportSubmission.cpp b/Libraries/LibWebView/CrashReportSubmission.cpp
+--- a/Libraries/LibWebView/CrashReportSubmission.cpp
++++ b/Libraries/LibWebView/CrashReportSubmission.cpp
+@@ -10,6 +10,7 @@
+ #include <LibWebView/CrashReportDiagnostics.h>
+ #include <LibWebView/CrashReportStore.h>
+ #include <LibWebView/CrashReportSubmission.h>
++#include <LibWebView/OhosUIText.h>
+ 
+ namespace WebView {
+ 
+@@ -75,11 +76,11 @@ ErrorOr<ReportSubmission::Payload, String> CrashReportSubmission::prepare()
+     auto report = m_store.saved_report(m_options.report_name);
+     if (report.is_error()) {
+         warnln("Could not read the crash report for sending: {}", report.error());
+-        return "Could not prepare this report."_string;
++        return ui_text_string("Could not prepare this report."sv);
+     }
+     if (sha256_hex(report.value().text.bytes()) != m_options.reviewed_text_digest) {
+         warnln("Crash report {} changed after it was reviewed", m_options.report_name);
+-        return "This report changed after it was reviewed, so it was not sent."_string;
++        return ui_text_string("This report changed after it was reviewed, so it was not sent."sv);
+     }
+ 
+     auto const& text = report.value().text;
+diff --git a/Libraries/LibWebView/FileDownloader.cpp b/Libraries/LibWebView/FileDownloader.cpp
+--- a/Libraries/LibWebView/FileDownloader.cpp
++++ b/Libraries/LibWebView/FileDownloader.cpp
+@@ -28,6 +28,7 @@
+ #include <LibWebView/DownloadSegmentation.h>
+ #include <LibWebView/DownloadStore.h>
+ #include <LibWebView/FileDownloader.h>
++#include <LibWebView/OhosUIText.h>
+ #include <LibWebView/RequestServerManager.h>
+ #ifdef AK_OS_OHOS
+ #    include <LibCore/StandardPaths.h>
+@@ -68,7 +69,7 @@ static String download_storage_error([[maybe_unused]] FileDownloader::Download c
+         return picker_message("Couldn’t save “{}”: {}.", download.destination.basename(), LadybirdLocalizeUIText(picker_error_reason(code)));
+     }
+ #endif
+-    return MUST(String::formatted("{}: {}", fallback, error));
++    return MUST(String::formatted("{}: {}", ui_text_view(fallback), error));
+ }
+ 
+ struct FileDownloader::Segment {
+@@ -242,12 +243,12 @@ static u32 maximum_allowed_download_connections()
+ static String status_to_error_string(Optional<Requests::NetworkError> const& network_error, Optional<u32> response_code, Optional<String> const& reason_phrase)
+ {
+     if (network_error.has_value())
+-        return MUST(String::formatted("Unable to download file: {}", Requests::network_error_to_string(*network_error)));
++        return ui_text_formatted("Unable to download file: {}"sv, ui_text_view(Requests::network_error_to_string(*network_error)));
+ 
+     VERIFY(response_code.has_value());
+     if (reason_phrase.has_value())
+-        return MUST(String::formatted("Received error response code {} while downloading file: {}", *response_code, *reason_phrase));
+-    return MUST(String::formatted("Received error response code {} while downloading file", *response_code));
++        return ui_text_formatted("Received error response code {} while downloading file: {}"sv, *response_code, *reason_phrase);
++    return ui_text_formatted("Received error response code {} while downloading file"sv, *response_code);
+ }
+ 
+ u64 FileDownloader::download_file(IsPrivate is_private, URL::URL const& url, LexicalPath destination, MayReplaceDestination may_replace_destination)
+@@ -281,12 +282,12 @@ void FileDownloader::start_download_request(u64 download_id, URL::URL const& url
+ 
+     auto client = Application::request_server_client(download->is_private);
+     if (client.is_error()) {
+-        fail_download(download_id, MUST(String::formatted("Unable to launch RequestServer: {}", client.error())));
++        fail_download(download_id, ui_text_formatted("Unable to launch RequestServer: {}"sv, client.error()));
+         return;
+     }
+     auto request = client.value()->start_request("GET"sv, url, active->same_site_context, *request_headers, {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes, Requests::RequestClient::TransferLease::No, 0u);
+     if (!request) {
+-        fail_download(download_id, "Unable to start request to download file"_string);
++        fail_download(download_id, ui_text_string("Unable to start request to download file"sv));
+         return;
+     }
+ 
+@@ -303,18 +304,18 @@ void FileDownloader::follow_download_redirect(u64 download_id, HTTP::HeaderList
+ 
+     auto location = response_headers.get("Location"sv);
+     if (!location.has_value()) {
+-        fail_download(download_id, "Received a redirect response without a location while downloading file"_string);
++        fail_download(download_id, ui_text_string("Received a redirect response without a location while downloading file"sv));
+         return;
+     }
+ 
+     if (++active->redirect_count > maximum_redirects) {
+-        fail_download(download_id, "Received too many redirects while downloading file"_string);
++        fail_download(download_id, ui_text_string("Received too many redirects while downloading file"sv));
+         return;
+     }
+ 
+     auto redirect_url = active->effective_url.complete_url(*location);
+     if (!redirect_url.has_value() || (redirect_url->scheme() != "http"sv && redirect_url->scheme() != "https"sv)) {
+-        fail_download(download_id, "Received an invalid redirect location while downloading file"_string);
++        fail_download(download_id, ui_text_string("Received an invalid redirect location while downloading file"sv));
+         return;
+     }
+ 
+@@ -352,7 +353,7 @@ u64 FileDownloader::adopt_download(IsPrivate is_private, URL::URL const& url, Le
+     if (auto request_server = RequestServerManager::the().instance_for_client(owner_client_id))
+         request = request_server->ui_client().adopt_request(request_server_client_id, request_server_request_id, Requests::RequestClient::TransferLease::No, owner_client_id);
+     if (!request) {
+-        fail_download(download_id, "Unable to adopt request to download file"_string);
++        fail_download(download_id, ui_text_string("Unable to adopt request to download file"sv));
+         return download_id;
+     }
+ 
+@@ -436,7 +437,7 @@ void FileDownloader::handle_segment_headers(u64 download_id, size_t segment_inde
+ 
+     if (response_code.has_value() && *response_code >= 400) {
+         if (is_ranged && *response_code == 416) {
+-            restart_download_from_zero(download_id, "The file on the server changed while it was being downloaded"_string);
++            restart_download_from_zero(download_id, ui_text_string("The file on the server changed while it was being downloaded"sv));
+             return;
+         }
+ 
+@@ -670,12 +671,12 @@ void FileDownloader::start_segment_request(u64 download_id, size_t segment_index
+ 
+     auto client = Application::request_server_client(download->is_private);
+     if (client.is_error()) {
+-        fail_download(download_id, MUST(String::formatted("Unable to launch RequestServer: {}", client.error())));
++        fail_download(download_id, ui_text_formatted("Unable to launch RequestServer: {}"sv, client.error()));
+         return;
+     }
+     auto request = client.value()->start_request("GET"sv, active->effective_url, active->same_site_context, *request_headers, {}, HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::Yes, Requests::RequestClient::TransferLease::No, static_cast<u32>(segment_index));
+     if (!request) {
+-        fail_download(download_id, "Unable to start request to download file"_string);
++        fail_download(download_id, ui_text_string("Unable to start request to download file"sv));
+         return;
+     }
+ 
+@@ -787,7 +788,7 @@ void FileDownloader::check_for_stalled_segments(u64 download_id)
+             continue;
+ 
+         if (segment.stall_restart_count >= maximum_stall_restarts) {
+-            fail_or_pause_download(download_id, "The download stalled and could not be revived"_string);
++            fail_or_pause_download(download_id, ui_text_string("The download stalled and could not be revived"sv));
+             return;
+         }
+ 
+@@ -898,7 +899,7 @@ void FileDownloader::handle_rate_limited_segment(u64 download_id, size_t segment
+     delay = min(delay, maximum_retry_delay);
+ 
+     if (!retry_segment_request(download_id, segment_index, delay)) {
+-        fail_download(download_id, "The server is refusing further requests for this file"_string);
++        fail_download(download_id, ui_text_string("The server is refusing further requests for this file"sv));
+         return;
+     }
+ 
+@@ -937,7 +938,7 @@ void FileDownloader::abandon_segmentation(u64 download_id)
+         return;
+     }
+ 
+-    restart_download_from_zero(download_id, "The server would not serve the rest of this file"_string);
++    restart_download_from_zero(download_id, ui_text_string("The server would not serve the rest of this file"sv));
+ }
+ 
+ void FileDownloader::restart_download_from_zero(u64 download_id, String reason_if_exhausted)
+@@ -1360,7 +1361,7 @@ void FileDownloader::resume_download(u64 id)
+     auto size_or_error = active->file->size();
+     if (size_or_error.is_error() || size_or_error.value() < required_size) {
+         download->status = DownloadStatus::InProgress;
+-        restart_download_from_zero(id, "The partially downloaded file is no longer usable"_string);
++        restart_download_from_zero(id, ui_text_string("The partially downloaded file is no longer usable"sv));
+         return;
+     }
+ 
+diff --git a/Libraries/LibWebView/OhosUIText.h b/Libraries/LibWebView/OhosUIText.h
+new file mode 100644
+--- /dev/null
++++ b/Libraries/LibWebView/OhosUIText.h
+@@ -0,0 +1,44 @@
++/*
++ * Copyright (c) 2026, the OH-Ladybird contributors.
++ *
++ * SPDX-License-Identifier: BSD-2-Clause
++ */
++
++#pragma once
++
++// Text that LibWebView words for people to read: menu items, address bar suggestions, download and report messages.
++// On HarmonyOS it is shown in the interface language, from the catalogs in l10n/ keyed by this English text
++// (platform/ohos/OhosLocalization.h); text without a translation stays in English. Elsewhere it passes through.
++
++#include <AK/Format.h>
++#include <AK/String.h>
++#include <AK/StringView.h>
++
++#if defined(AK_OS_OHOS)
++extern "C" char const* LadybirdLocalizeUITextView(char const*, size_t, size_t*);
++#endif
++
++namespace WebView {
++
++inline StringView ui_text_view(StringView text)
++{
++#if defined(AK_OS_OHOS)
++    size_t length = 0;
++    auto const* translated = LadybirdLocalizeUITextView(text.characters_without_null_termination(), text.length(), &length);
++    return { translated, length };
++#else
++    return text;
++#endif
++}
++
++inline String ui_text_string(StringView text) { return MUST(String::from_utf8(ui_text_view(text))); }
++
++// The catalogs are checked to keep each format string's fields (scripts/l10n/catalog_checks.py).
++template<typename... Parameters>
++String ui_text_formatted(StringView format, Parameters const&... parameters)
++{
++    AK::VariadicFormatParams<AK::AllowDebugOnlyFormatters::No, Parameters...> variadic_format_parameters { parameters... };
++    return MUST(String::vformatted(ui_text_view(format), variadic_format_parameters));
++}
++
++}
+diff --git a/Libraries/LibWebView/Omnibox.cpp b/Libraries/LibWebView/Omnibox.cpp
+--- a/Libraries/LibWebView/Omnibox.cpp
++++ b/Libraries/LibWebView/Omnibox.cpp
+@@ -8,6 +8,7 @@
+ #include <LibURL/Parser.h>
+ #include <LibWebView/AutocompleteMuxer.h>
+ #include <LibWebView/Omnibox.h>
++#include <LibWebView/OhosUIText.h>
+ #include <LibWebView/URL.h>
+ 
+ namespace WebView {
+@@ -933,9 +934,9 @@ String Omnibox::text_for_paste_and_go_action(String const& clipboard_text, bool
+ 
+     bool clipboard_holds_url = !clipboard_text.is_empty() && WebView::location_looks_like_url(clipboard_text);
+     if (clipboard_holds_url || !has_search_engine_enabled)
+-        return MUST(String::formatted("Paste and Go to {}", display_text));
++        return ui_text_formatted("Paste and Go to {}"sv, display_text);
+ 
+-    return MUST(String::formatted("Paste and Search for '{}'", display_text));
++    return ui_text_formatted("Paste and Search for '{}'"sv, display_text);
+ }
+ 
+ }
+diff --git a/Libraries/LibWebView/ReportSubmission.cpp b/Libraries/LibWebView/ReportSubmission.cpp
+--- a/Libraries/LibWebView/ReportSubmission.cpp
++++ b/Libraries/LibWebView/ReportSubmission.cpp
+@@ -24,6 +24,7 @@
+ #include <LibURL/Parser.h>
+ #include <LibWebView/Application.h>
+ #include <LibWebView/ReportSubmission.h>
++#include <LibWebView/OhosUIText.h>
+ 
+ namespace WebView {
+ 
+@@ -306,13 +307,13 @@ void ReportSubmission::request_challenge()
+         [this](ByteString response) {
+             auto challenge = parse_json_object(response);
+             if (!challenge.has_value()) {
+-                fail("The report server sent an unreadable challenge."_string, ShouldRetry::No);
++                fail(ui_text_string("The report server sent an unreadable challenge."sv), ShouldRetry::No);
+                 return;
+             }
+ 
+             auto algorithm = challenge->get_string("algorithm"sv);
+             if (!algorithm.has_value() || *algorithm != challenge_algorithm) {
+-                fail("Unsupported report challenge."_string, ShouldRetry::No);
++                fail(ui_text_string("Unsupported report challenge."sv), ShouldRetry::No);
+                 return;
+             }
+ 
+@@ -320,7 +321,7 @@ void ReportSubmission::request_challenge()
+             auto expected_work = challenge->get_integer<u64>("expected_work"sv);
+             if (!token.has_value() || token->bytes().size() > maximum_challenge_token_length
+                 || !expected_work.has_value() || *expected_work == 0 || *expected_work > maximum_expected_work) {
+-                fail("The report server supplied an invalid challenge."_string, ShouldRetry::No);
++                fail(ui_text_string("The report server supplied an invalid challenge."sv), ShouldRetry::No);
+                 return;
+             }
+ 
+@@ -354,7 +355,7 @@ void ReportSubmission::solve_proof(ByteString token, u64 expected_work)
+                     if (!self || self->m_attempt != attempt || self->m_proof_cancelled.load())
+                         return;
+                     if (!nonce.has_value()) {
+-                        self->fail("Could not compute the report's proof of work."_string, ShouldRetry::No);
++                        self->fail(ui_text_string("Could not compute the report's proof of work."sv), ShouldRetry::No);
+                         return;
+                     }
+                     self->send_report(ProofOfWork { move(token), *nonce });
+@@ -378,7 +379,7 @@ void ReportSubmission::send_report(ProofOfWork proof)
+         auto body = parse_json_object(response);
+         auto receipt = body.has_value() ? body->get_string("receipt"sv) : Optional<String const&> {};
+         if (!receipt.has_value() || receipt->is_empty()) {
+-            fail("Report server did not provide a receipt."_string, ShouldRetry::No);
++            fail(ui_text_string("Report server did not provide a receipt."sv), ShouldRetry::No);
+             return;
+         }
+         finish();
+@@ -410,7 +411,7 @@ void ReportSubmission::post(StringView path, StringView activity, StringView con
+ {
+     auto url = report_server_url(path);
+     if (!url.has_value()) {
+-        fail("Invalid report server configuration."_string, ShouldRetry::No);
++        fail(ui_text_string("Invalid report server configuration."sv), ShouldRetry::No);
+         return;
+     }
+ 
+@@ -443,13 +444,13 @@ void ReportSubmission::post(StringView path, StringView activity, StringView con
+ 
+     auto request_client = Application::request_server_client(IsPrivate::No);
+     if (request_client.is_error()) {
+-        fail("Could not start the report request."_string, ShouldRetry::Yes);
++        fail(ui_text_string("Could not start the report request."sv), ShouldRetry::Yes);
+         return;
+     }
+     m_request = request_client.value()->start_request("POST"sv, *url, {}, *headers, body.bytes(),
+         HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
+     if (!m_request) {
+-        fail("Could not connect to the report server."_string, ShouldRetry::Yes);
++        fail(ui_text_string("Could not connect to the report server."sv), ShouldRetry::Yes);
+         return;
+     }
+ 
+@@ -489,7 +490,7 @@ void ReportSubmission::arm_request_timeout()
+             if (request)
+                 request->stop();
+             self->cancel_post();
+-            self->fail("The report server did not respond in time."_string, ShouldRetry::Yes);
++            self->fail(ui_text_string("The report server did not respond in time."sv), ShouldRetry::Yes);
+         });
+     m_request_timeout->start();
+ }
+@@ -501,11 +502,11 @@ void ReportSubmission::did_receive_response(StringView activity, bool had_networ
+     m_request_timeout = nullptr;
+ 
+     if (had_network_error || !response_code.has_value()) {
+-        fail("Network error while contacting the report server."_string, ShouldRetry::Yes);
++        fail(ui_text_string("Network error while contacting the report server."sv), ShouldRetry::Yes);
+         return;
+     }
+     if (*response_code < 200 || *response_code >= 300) {
+-        fail(MUST(String::formatted("Report server returned {} while {}.", *response_code, activity)),
++        fail(ui_text_formatted("Report server returned {} while {}."sv, *response_code, ui_text_view(activity)),
+             is_transient_status(*response_code) ? ShouldRetry::Yes : ShouldRetry::No,
+             retry_after_ms(response_headers));
+         return;
+diff --git a/Libraries/LibWebView/SearchEngine.cpp b/Libraries/LibWebView/SearchEngine.cpp
+--- a/Libraries/LibWebView/SearchEngine.cpp
++++ b/Libraries/LibWebView/SearchEngine.cpp
+@@ -8,6 +8,7 @@
+ #include <LibURL/Parser.h>
+ #include <LibURL/URL.h>
+ #include <LibWebView/SearchEngine.h>
++#include <LibWebView/OhosUIText.h>
+ 
+ namespace WebView {
+ 
+@@ -50,7 +51,7 @@ String SearchEngine::format_search_query_for_display(StringView query) const
+     if (is_truncated)
+         query_view = query_view.unicode_substring_view(0, MAX_SEARCH_STRING_LENGTH);
+ 
+-    return MUST(String::formatted("Search {} for “{}{}”", name, query_view.as_string(), is_truncated ? "…"sv : ""sv));
++    return ui_text_formatted("Search {} for “{}{}”"sv, name, query_view.as_string(), is_truncated ? "…"sv : ""sv);
+ }
+ 
+ String SearchEngine::format_search_query_for_navigation(StringView query) const
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -35,6 +35,7 @@
+ #include <LibWebView/CrashReportReview.h>
+ #include <LibWebView/HelperProcess.h>
+ #include <LibWebView/HistoryDebug.h>
++#include <LibWebView/OhosUIText.h>
+ #include <LibWebView/PageTranslation.h>
+ #include <LibWebView/PermissionManager.h>
+ #include <LibWebView/RequestServerManager.h>
+@@ -1602,7 +1603,7 @@ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator
+             //    navigable, navigationParams's id, navigationParams's navigation timing type, and navigationParams's
+             //    user involvement.
+             // AD-HOC: We can't implement this directly, so show a warning dialog instead.
+-            auto error_message = MUST(String::formatted("No application is registered to open {}", url));
++            auto error_message = ui_text_formatted("No application is registered to open {}"sv, url);
+             Application::the().display_error_dialog(error_message);
+             if (auto current_view = ViewImplementation::find_view_by_id(view_id); current_view.has_value())
+                 current_view->complete_external_url_request();
+@@ -1619,7 +1620,7 @@ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator
+         if (action == ExternalURLAction::Launch) {
+             handler->launch(url, [view_id](bool success) {
+                 if (!success && ViewImplementation::find_view_by_id(view_id).has_value())
+-                    Application::the().display_error_dialog("Unable to open external URL"sv);
++                    Application::the().display_error_dialog(ui_text_view("Unable to open external URL"sv));
+             });
+             if (auto current_view = ViewImplementation::find_view_by_id(view_id); current_view.has_value())
+                 current_view->complete_external_url_request();
+@@ -1641,7 +1642,7 @@ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator
+             if (accepted) {
+                 handler->launch(url, [view_id](bool success) {
+                     if (!success && ViewImplementation::find_view_by_id(view_id).has_value())
+-                        Application::the().display_error_dialog("Unable to open external URL"sv);
++                        Application::the().display_error_dialog(ui_text_view("Unable to open external URL"sv));
+                 });
+             }
+             if (auto current_view = ViewImplementation::find_view_by_id(view_id); current_view.has_value())
+diff --git a/Libraries/LibWebView/WebCompatReport.cpp b/Libraries/LibWebView/WebCompatReport.cpp
+--- a/Libraries/LibWebView/WebCompatReport.cpp
++++ b/Libraries/LibWebView/WebCompatReport.cpp
+@@ -15,6 +15,7 @@
+ #include <LibWebCommon/WebView/PageInfo.h>
+ #include <LibWebView/Application.h>
+ #include <LibWebView/BuildInformation.h>
++#include <LibWebView/OhosUIText.h>
+ #include <LibWebView/ViewImplementation.h>
+ #include <LibWebView/WebCompatReport.h>
+ 
+@@ -76,9 +77,9 @@ NonnullRefPtr<Core::Promise<String>> WebCompatReport::request_page_dumps(ViewImp
+ Optional<String> WebCompatReport::validate(StringView description)
+ {
+     if (description.trim_whitespace().is_empty())
+-        return "Describe what is wrong with this website."_string;
++        return ui_text_string("Describe what is wrong with this website."sv);
+     if (description.length() > maximum_description_bytes)
+-        return "This description is too long to include in a report."_string;
++        return ui_text_string("This description is too long to include in a report."sv);
+     return {};
+ }
+ 
+@@ -92,15 +93,15 @@ WebCompatReport::~WebCompatReport() = default;
+ Vector<ReportDetail> WebCompatReport::details() const
+ {
+     Vector<ReportDetail> details;
+-    details.append({ "Website"_string, m_page.url.serialize(), false });
+-    details.append({ "User agent"_string, m_page.user_agent, true });
+-    details.append({ "Viewport size"_string, format_viewport_size(m_page.viewport_size), false });
+-    details.append({ "Device pixel ratio"_string, MUST(String::formatted("{}", m_page.device_pixel_ratio)), false });
+-    details.append({ "Zoom level"_string, format_zoom_level(m_page.zoom_level), false });
+-    details.append({ "Ladybird version"_string, to_string(browser_version), true });
+-    details.append({ "Platform"_string, to_string(platform), false });
+-    details.append({ "Architecture"_string, to_string(architecture), false });
+-    details.append({ "Git commit"_string, to_string(LADYBIRD_COMMIT), true });
++    details.append({ ui_text_string("Website"sv), m_page.url.serialize(), false });
++    details.append({ ui_text_string("User agent"sv), m_page.user_agent, true });
++    details.append({ ui_text_string("Viewport size"sv), format_viewport_size(m_page.viewport_size), false });
++    details.append({ ui_text_string("Device pixel ratio"sv), MUST(String::formatted("{}", m_page.device_pixel_ratio)), false });
++    details.append({ ui_text_string("Zoom level"sv), format_zoom_level(m_page.zoom_level), false });
++    details.append({ ui_text_string("Ladybird version"sv), to_string(browser_version), true });
++    details.append({ ui_text_string("Platform"sv), to_string(platform), false });
++    details.append({ ui_text_string("Architecture"sv), to_string(architecture), false });
++    details.append({ ui_text_string("Git commit"sv), to_string(LADYBIRD_COMMIT), true });
+     return details;
+ }
+ 
+@@ -147,7 +148,7 @@ Optional<String> WebCompatReport::send(String const& description, Optional<ByteB
+     if (auto error = validate(description); error.has_value())
+         return error;
+     if (screenshot_png.has_value() && screenshot_png->size() > maximum_screenshot_bytes)
+-        return "This screenshot is too large to include in a report."_string;
++        return ui_text_string("This screenshot is too large to include in a report."sv);
+ 
+     auto diagnostics_text = diagnostics(include_page_dumps, include_platform_features);
+     Vector<ReportSubmission::Attachment> attachments;
+diff --git a/Libraries/LibWebView/WebContentPage.cpp b/Libraries/LibWebView/WebContentPage.cpp
+--- a/Libraries/LibWebView/WebContentPage.cpp
++++ b/Libraries/LibWebView/WebContentPage.cpp
+@@ -30,6 +30,7 @@
+ #include <LibWebView/MicrophoneAuthorizer.h>
+ #include <LibWebView/NavigationLoader.h>
+ #include <LibWebView/NotificationManager.h>
++#include <LibWebView/OhosUIText.h>
+ #include <LibWebView/PageTranslation.h>
+ #include <LibWebView/PermissionManager.h>
+ #include <LibWebView/PictureInPictureManager.h>
+@@ -129,7 +130,7 @@ static Optional<LexicalPath> choose_download_destination_or_report_error(URL::UR
+     auto destination = Application::the().default_path_for_downloaded_file(suggested_filename);
+     if (destination.is_error()) {
+         if (!destination.error().is_errno() || destination.error().code() != ECANCELED)
+-            Application::the().display_error_dialog(ByteString::formatted("Unable to download {}: {}", url, destination.error()));
++            Application::the().display_error_dialog(ui_text_formatted("Unable to download {}: {}"sv, url, destination.error()));
+         return {};
+     }
+ 
+@@ -662,7 +663,7 @@ void WebContentPage::fail_renderer_owned_downloads()
+ {
+     auto& file_downloader = Application::the().file_downloader();
+     for (auto download_id : exchange(m_renderer_owned_downloads, {}))
+-        file_downloader.fail_download(download_id, "Download process exited"_string);
++        file_downloader.fail_download(download_id, ui_text_string("Download process exited"sv));
+ }
+ 
+ void WebContentPage::close()

@@ -84,7 +84,8 @@ StartResult ChildProcessManager::start(Helper helper, std::string const& name, I
         || parameters.find('\0') != std::string::npos || fds.size() > 16)
         return { NCP_ERR_INVALID_PARAM, -1 };
     if (helper != Helper::Probe && helper != Helper::LivenessProbe) {
-        auto expected_isolation = helper == Helper::RequestServer || helper == Helper::MediaServer
+        // NB: The AudioServer plays through OHAudio, whose audio policy service SELinux denies to isolated processes.
+        auto expected_isolation = helper == Helper::RequestServer || helper == Helper::MediaServer || helper == Helper::AudioServer
             ? Isolation::Shared : Isolation::IndependentUid;
         if (helper == Helper::Compositor && !compositor_has_independent_uid())
             expected_isolation = Isolation::Shared;

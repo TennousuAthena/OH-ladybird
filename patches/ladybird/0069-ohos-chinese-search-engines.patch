@@ -1,0 +1,117 @@
+diff --git a/Base/res/ladybird/about-pages/settings/search.js b/Base/res/ladybird/about-pages/settings/search.js
+index 8790971..5121a70 100644
+--- a/Base/res/ladybird/about-pages/settings/search.js
++++ b/Base/res/ladybird/about-pages/settings/search.js
+@@ -16,6 +16,13 @@ const searchSuggestionsDescription = document.querySelector("#search-suggestions
+ let SEARCH_ENGINE = {};
+ let ENGINES = [];
+ 
++// NB: Those who read Chinese see the engines most used in China first. The pages' translations name them.
++const ENGINES_FIRST_IN_CHINESE = ["Baidu", "Bing", "Sogou", "Yuanbao"];
++
++function engineDisplayName(name) {
++    return window.ladybirdTranslate?.(name) ?? name;
++}
++
+ function selectedEngine() {
+     return searchEngine.querySelector("input:checked");
+ }
+@@ -35,14 +42,14 @@ function createEngineChoice(name, supportsSuggestions) {
+     tile.setAttribute("aria-hidden", "true");
+     if (name) {
+         tile.className = "letter-tile";
+-        tile.textContent = name.charAt(0).toUpperCase();
++        tile.textContent = engineDisplayName(name).charAt(0).toUpperCase();
+     } else {
+         tile.className = "empty-tile";
+     }
+ 
+     const label = document.createElement("span");
+     label.className = "engine-name";
+-    label.textContent = name || "None";
++    label.textContent = name ? engineDisplayName(name) : "None";
+ 
+     const check = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+     check.setAttribute("class", "engine-check");
+@@ -62,12 +69,13 @@ function updateSearchSuggestionsControl() {
+     searchSuggestionsEnabled.disabled = !supportsSuggestions;
+     if (!engine?.value) searchSuggestionsDescription.textContent = "Choose a search engine to use search suggestions.";
+     else if (!supportsSuggestions)
+-        searchSuggestionsDescription.textContent = `Search suggestions aren't available for ${engine.value}.`;
+-    else searchSuggestionsDescription.textContent = `Sends what you type to ${engine.value}.`;
++        searchSuggestionsDescription.textContent = `Search suggestions aren't available for ${engineDisplayName(engine.value)}.`;
++    else searchSuggestionsDescription.textContent = `Sends what you type to ${engineDisplayName(engine.value)}.`;
+ }
+ 
+ function renderEngineSettings() {
+-    const engines = [...ENGINES, ...(SEARCH_ENGINE.custom || [])];
++    const first = document.documentElement.lang.startsWith("zh") ? ENGINES_FIRST_IN_CHINESE.map(name => ENGINES.find(engine => engine.name === name)).filter(Boolean) : [];
++    const engines = [...first, ...ENGINES.filter(engine => !first.includes(engine)), ...(SEARCH_ENGINE.custom || [])];
+     searchEngine.replaceChildren(
+         createEngineChoice("", false),
+         ...engines.map(engine =>
+diff --git a/Base/res/ladybird/about-pages/welcome.js b/Base/res/ladybird/about-pages/welcome.js
+index 5d36dc4..49f2a20 100644
+--- a/Base/res/ladybird/about-pages/welcome.js
++++ b/Base/res/ladybird/about-pages/welcome.js
+@@ -49,8 +49,17 @@ function updateSearchSuggestions() {
+         searchSuggestionsDescription.textContent = `Your typing in the address bar is sent to ${name} before you press Enter.`;
+ }
+ 
++// NB: Those who read Chinese see the engines most used in China first. The pages' translations name them.
++const ENGINES_FIRST_IN_CHINESE = ["Baidu", "Bing", "Sogou", "Yuanbao"];
++
++function engineDisplayName(name) {
++    return window.ladybirdTranslate?.(name) ?? name;
++}
++
+ function renderSearchEngines() {
+-    const names = engines.search.map(engine => engine.name).sort((a, b) => a.localeCompare(b));
++    const sorted = engines.search.map(engine => engine.name).sort((a, b) => a.localeCompare(b));
++    const first = document.documentElement.lang.startsWith("zh") ? ENGINES_FIRST_IN_CHINESE.filter(name => sorted.includes(name)) : [];
++    const names = [...first, ...sorted.filter(name => !first.includes(name))];
+ 
+     searchEngines.replaceChildren();
+     for (const name of names) {
+@@ -82,7 +91,7 @@ function renderSearchEngines() {
+         // NB: Engines are shown by name only. Logos would mean shipping other companies' trademarks, or contacting
+         //     their servers before anyone has chosen.
+         const label = document.createElement("span");
+-        label.textContent = name;
++        label.textContent = engineDisplayName(name);
+ 
+         tile.append(radio, label);
+         searchEngines.append(tile);
+diff --git a/Libraries/LibWebView/SearchEngine.cpp b/Libraries/LibWebView/SearchEngine.cpp
+index 7277c97..151ae62 100644
+--- a/Libraries/LibWebView/SearchEngine.cpp
++++ b/Libraries/LibWebView/SearchEngine.cpp
+@@ -11,7 +11,12 @@
+ 
+ namespace WebView {
+ 
++// NB: On HarmonyOS, Baidu, Sogou and Yuanbao Search (Tencent's) join them, for the many users in China. The pages show
++//     them first to those who read Chinese. Of the three, only Baidu offers suggestions in the OpenSearch format.
+ static auto const& s_builtin_search_engines = *new auto(to_array<SearchEngine>({
++#ifdef AK_OS_OHOS
++    { "Baidu"_string, "https://www.baidu.com/s?wd=%s"_string, "https://www.baidu.com/su?wd=%s&action=opensearch&ie=utf-8"_string },
++#endif
+     { "Bing"_string, "https://www.bing.com/search?q=%s"_string, "https://www.bing.com/osjson.aspx?query=%s"_string },
+     { "Brave"_string, "https://search.brave.com/search?q=%s"_string, "https://search.brave.com/api/suggest?q=%s"_string },
+     { "DuckDuckGo"_string, "https://duckduckgo.com/?q=%s"_string, "https://duckduckgo.com/ac/?q=%s&type=list"_string },
+@@ -20,9 +25,15 @@ static auto const& s_builtin_search_engines = *new auto(to_array<SearchEngine>({
+     { "Kagi"_string, "https://kagi.com/search?q=%s"_string, "https://kagisuggest.com/api/autosuggest?q=%s"_string },
+     { "Mojeek"_string, "https://www.mojeek.com/search?q=%s"_string },
+     { "Qwant"_string, "https://www.qwant.com/?q=%s&t=web"_string, "https://api.qwant.com/api/suggest/?client=opensearch&q=%s"_string },
++#ifdef AK_OS_OHOS
++    { "Sogou"_string, "https://www.sogou.com/web?query=%s"_string },
++#endif
+     { "Startpage"_string, "https://startpage.com/search?q=%s"_string, "https://www.startpage.com/osuggestions?q=%s"_string },
+     { "Yahoo"_string, "https://search.yahoo.com/search?p=%s"_string, "https://search.yahoo.com/sugg/gossip/gossip-us-ura/?output=fxjson&command=%s"_string },
+     { "Yandex"_string, "https://yandex.com/search/?text=%s"_string, "https://suggest.yandex.com/suggest-ff.cgi?part=%s&uil=en&v=3"_string },
++#ifdef AK_OS_OHOS
++    { "Yuanbao"_string, "https://so.qq.com/isearch?query=%s"_string },
++#endif
+ }));
+ 
+ ReadonlySpan<SearchEngine> builtin_search_engines()

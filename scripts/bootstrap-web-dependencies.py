@@ -179,7 +179,9 @@ def main():
                 "--enable-avcodec", "--enable-avformat", "--enable-swresample", "--enable-pthreads",
                 "--enable-runtime-cpudetect", "--enable-libdav1d", "--enable-zlib", "--pkg-config-flags=--static",
                 "--enable-ohcodec",
-                "--enable-decoder=h264,hevc,h264_oh,hevc_oh,vp8,vp9,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw",
+                # NB: aac: upstream decodes AAC with the platform's decoder (AudioToolbox, Media Foundation) or the system's FFmpeg
+                #     on Linux. HarmonyOS has neither for LibMedia, so the bundled FFmpeg decodes it (docs/site-fixes-1201.md).
+                "--enable-decoder=aac,h264,hevc,h264_oh,hevc_oh,vp8,vp9,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw",
                 "--enable-parser=vp8,vp9,av1,flac,mpegaudio", "--enable-demuxer=ogg,mov,flac,wav"]
             for stage, command in [("configure", configure), ("build", ["make", "-j4"]),
                                    ("install", ["make", "install-libs", "install-headers"])]:

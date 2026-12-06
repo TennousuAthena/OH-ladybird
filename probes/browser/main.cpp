@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QSaveFile>
 #include <QTimer>
 #include <QUrl>
@@ -14,6 +15,7 @@
 #include <QWidget>
 #include <QWindow>
 #include <AbilityKit/native_child_process.h>
+#include <BasicServicesKit/time_service.h>
 #include <cstdio>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -44,6 +46,30 @@ static void save_report();
 #endif
 
 static bool s_disable_touch_gestures = false;
+static QByteArray s_ui_language_override;
+
+// Before Ladybird builds any window: its interface, the launcher's dialogs and Qt's own texts follow the first system
+// language that has a catalog (English otherwise); --ui-language= picks one for tests.
+static void configure_ui_language()
+{
+    auto const languages = QLocale::system().uiLanguages();
+    QList<QByteArray> tags;
+    for (auto const& language : languages)
+        tags.append(language.toUtf8());
+    std::vector<char const*> pointers;
+    for (auto const& tag : tags)
+        pointers.push_back(tag.constData());
+    auto const& functions = ui_language_functions();
+    auto const* language = functions.configure
+        ? functions.configure(pointers.data(), pointers.size(), s_ui_language_override.isEmpty() ? nullptr : s_ui_language_override.constData())
+        : "en";
+    s_report["uiLanguage"] = QString::fromUtf8(language);
+    s_report["uiTranslations"] = static_cast<qint64>(functions.translation_count ? functions.translation_count() : 0);
+    s_report["systemUILanguages"] = QJsonArray::fromStringList(languages);
+    s_report["systemLocale"] = QLocale::system().name();
+    static UICatalogTranslator translator;
+    QCoreApplication::installTranslator(&translator);
+}
 
 static void save_report()
 {
@@ -57,9 +83,51 @@ static void save_report()
     }
 }
 
+// The optional GL window backing store discards widget paints made before the native surface can host its
+// framebuffer, and a later expose only flushes the clean widget backing store. On HAD-W32 the framebuffer became
+// usable between 250 ms and 1 s after the first expose, leaving most of the browser chrome unpainted until a
+// resize. Until the Qt plugin keeps those paints, repaint the exposed top-level widget a few times while the GL
+// backing store settles. Installed only when GPU image sharing is active.
+class GpuImageSharingExposeRepaint final : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() != QEvent::Expose) return false;
+        auto* window = qobject_cast<QWindow*>(object);
+        if (!window || !window->isExposed()) return false;
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (widget->windowHandle() != window) continue;
+            widget->update();
+            for (int delay : { 250, 1000, 3000 })
+                QTimer::singleShot(delay, widget, [widget] { widget->update(); });
+        }
+        return false;
+    }
+};
+
+// Qt paints and submits the browser window, page frames included, on this thread rather than on the app's ArkUI main
+// thread, so HarmonyOS does not raise the CPU for it the way it does for the frames of an app's own UI. It asks for
+// the interactive QoS level instead (libqos, API 12), as the Compositor's presenting thread does.
+static int request_interactive_thread_qos()
+{
+    static constexpr int qos_user_interactive = 5; // QoS_Level::QOS_USER_INTERACTIVE
+    auto* library = dlopen("libqos.so", RTLD_NOW | RTLD_LOCAL);
+    if (!library)
+        return -1;
+    auto set_thread_qos = reinterpret_cast<int (*)(int)>(dlsym(library, "OH_QoS_SetThreadQoS"));
+    return set_thread_qos ? set_thread_qos(qos_user_interactive) : -2;
+}
+
 static void observe_browser_window()
 {
+    configure_ui_language();
+    s_report["qtMainThreadInteractiveQoS"] = request_interactive_thread_qos();
     QApplication::instance()->setProperty("ohosGpuImageSharingEnabled", s_active_performance_options["gpuImageSharing"].toBool());
+    // The frontend's CPU painting notice is only meant for a GPU acceleration request that fell back to the CPU.
+    QApplication::instance()->setProperty("ohosPageGpuRequested", s_active_performance_options["pageGpuPainting"].toBool());
+    if (s_active_performance_options["gpuImageSharing"].toBool())
+        QApplication::instance()->installEventFilter(new GpuImageSharingExposeRepaint(QApplication::instance()));
     QApplication::instance()->setProperty("ohosGpuImageSharingFault", s_gpu_image_sharing_fault);
     QApplication::instance()->setProperty("ohosSharedLifecycleCheck", s_shared_lifecycle_check);
     s_report["sharedLifecycleDiagnostic"] = s_shared_lifecycle_check;
@@ -89,10 +157,6 @@ static void observe_browser_window()
             if (!window->isVisible()) continue;
             if (QByteArray(window->metaObject()->className()) == "Ladybird::BrowserWindow")
                 install_performance_options(window);
-#ifdef OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX
-            if (QByteArray(window->metaObject()->className()) == "Ladybird::BrowserWindow")
-                install_experimental_features(window);
-#endif
             QJsonObject item { {"class", window->metaObject()->className()}, {"title", window->windowTitle()},
                 {"width", window->width()}, {"height", window->height()},
                 {"lineEdits", window->findChildren<QLineEdit*>().size()} };
@@ -189,6 +253,19 @@ static void observe_browser_window()
 }
 Q_COREAPP_STARTUP_FUNCTION(observe_browser_window)
 
+// The engine cannot find HarmonyOS's time zone by itself (patches/ladybird/0075). Ask the system, and name the zone
+// for this process and, through the helper launch, for WebContent. A change of zone applies from the next start.
+static void configure_system_time_zone()
+{
+    char zone[128] {};
+    if (OH_TimeService_GetTimeZone(zone, sizeof(zone)) != TIMESERVICE_ERR_OK || !zone[0]) {
+        qunsetenv("OH_LADYBIRD_TIME_ZONE");
+        return;
+    }
+    qputenv("OH_LADYBIRD_TIME_ZONE", zone);
+    s_report["systemTimeZone"] = QString::fromUtf8(zone);
+}
+
 int main(int argc, char** argv)
 {
     umask(0077);
@@ -213,6 +290,12 @@ int main(int argc, char** argv)
             for (auto c : id)
                 if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return 2;
             s_report["diagnosticRunId"] = QString::fromLatin1(id);
+            continue;
+        }
+        if (argument.startsWith("--ui-language=")) {
+            if (!s_ui_language_override.isEmpty()) return 2;
+            s_ui_language_override = argument.mid(sizeof("--ui-language=") - 1);
+            if (s_ui_language_override.isEmpty() || s_ui_language_override.size() > 35) return 2;
             continue;
         }
         if (argument == "--disable-touch-gestures") {
@@ -382,7 +465,7 @@ int main(int argc, char** argv)
         window.setWindowTitle(QStringLiteral("Ladybird"));
         QVBoxLayout layout(&window);
         layout.setContentsMargins(24, 24, 24, 24);
-        QLabel message(QStringLiteral("此设备的系统不支持原生子进程。Ladybird 需要独立进程运行网络服务和网页内容，因此无法打开网页。"));
+        QLabel message(ui_qstring("This device’s system doesn’t support native child processes. Ladybird needs separate processes for networking and web content, so it can’t open web pages."));
         message.setWordWrap(true);
         layout.addWidget(&message);
         window.showMaximized();
@@ -411,6 +494,7 @@ int main(int argc, char** argv)
         save_report();
         return 1;
     }
+    configure_system_time_zone();
     save_report();
     auto* library = dlopen("libLadybird.so", RTLD_NOW | RTLD_LOCAL);
     if (!library) {
@@ -433,7 +517,14 @@ int main(int argc, char** argv)
     char screenshot_file[] = "/data/storage/el2/base/files/browser-shared-lifecycle-current.png";
     if (s_shared_lifecycle_check) { arguments.push_back(screenshot_option); arguments.push_back(screenshot_file); }
     if (!s_active_performance_options["pageGpuPainting"].toBool()) arguments.push_back(cpu);
-    for (auto* item : { profile_option, profile, content_lists, initial_url.data() }) arguments.push_back(item);
+    for (auto* item : { profile_option, profile, content_lists }) arguments.push_back(item);
+    // A URL the browser is given opens in a tab of its own, after the tabs it brings back. Opened from the home screen
+    // it gets none: it restores the last session, or else shows its usual first tab.
+#if defined(OH_LADYBIRD_BROWSER_SMOKE) || defined(OH_LADYBIRD_WEBGL_SMOKE) || defined(OH_LADYBIRD_WEBGL_CONSENT_SMOKE)
+    arguments.push_back(initial_url.data());
+#else
+    if (s_explicit_initial_url) arguments.push_back(initial_url.data());
+#endif
     auto argument_count = static_cast<int>(arguments.size());
     arguments.push_back(nullptr);
     s_report["paintingBackendRequested"] = s_active_performance_options["pageGpuPainting"].toBool() ? "GPU" : "CPU";

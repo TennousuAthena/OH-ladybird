@@ -1,0 +1,337 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+index 17e68cf..de290e7 100644
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -2076,6 +2076,15 @@ void BrowserWindow::resizeEvent(QResizeEvent* event)
+ {
+     QWidget::resizeEvent(event);
+     update_window_border();
++#ifdef AK_OS_OHOS
++    // NB: A tablet entering or leaving PC mode resizes the window, though it may stay maximized all along. Whether it
++    //     shows its own window controls follows the mode, which the platform plugin keeps up to date.
++    if (auto const pc_mode = QGuiApplicationPrivate::platformIntegration()->hasCapability(QPlatformIntegration::WindowManagement);
++        property("ohosPcMode") != QVariant(pc_mode)) {
++        setProperty("ohosPcMode", pc_mode);
++        update_menu_bar_visibility();
++    }
++#endif
+ 
+     for_each_tab([&](auto& tab) {
+         tab.view().set_window_size({ width(), height() });
+diff --git a/UI/Qt/WindowControlButton.cpp b/UI/Qt/WindowControlButton.cpp
+index 2922d38..5be9fd3 100644
+--- a/UI/Qt/WindowControlButton.cpp
++++ b/UI/Qt/WindowControlButton.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include <QBoxLayout>
+ #include <QEnterEvent>
++#include <QImage>
+ #include <QMouseEvent>
+ #include <QPainter>
+ #include <QPainterPath>
+@@ -49,6 +50,25 @@ static constexpr int ROUND_BUTTONS_TRAILING_GAP = 8;
+ static constexpr qreal ROUND_BUTTON_GLYPH_SIZE = 10;
+ static constexpr qreal ROUND_BUTTON_GLYPH_STROKE_WIDTH = 1.5;
+ 
++#ifdef AK_OS_OHOS
++// HarmonyOS's own title bar, as measured on a 2-in-1 (system Settings, 7.0.0.107, 1.9 px per vp): each button is a
++// 40 vp square, 12 vp from the next, the last one 16 vp from the window's edge. Its glyph is about 12 vp, drawn with a
++// 1.1 vp line in 90 % black (86 % white in dark mode). A hovered button gets a rounded square of 5 % black (10 % white);
++// a hovered close button turns red with a white glyph. The glyphs of an inactive window fade to 40 %.
++static constexpr int HARMONY_BUTTON_SIZE = 40;
++static constexpr int HARMONY_BUTTON_GAP = 12;
++static constexpr int HARMONY_BUTTONS_TRAILING_GAP = 16;
++static constexpr qreal HARMONY_BUTTON_RADIUS = 4;
++static constexpr qreal HARMONY_GLYPH_SIZE = 12;
++static constexpr qreal HARMONY_GLYPH_STROKE_WIDTH = 1.1;
++
++// NB: The tab strip is lower than the system's title bar, so the square shrinks to the button's height there.
++static int harmony_square_size(int button_height)
++{
++    return qMin(HARMONY_BUTTON_SIZE, button_height);
++}
++#endif
++
+ static constexpr auto pressed_outside_property = "pressedOutside";
+ 
+ static char const* object_name_for_type(ControlButton type)
+@@ -85,8 +105,111 @@ void WindowControlButton::set_round(bool is_round)
+     update();
+ }
+ 
++#ifdef AK_OS_OHOS
++void WindowControlButton::set_harmony(bool is_harmony)
++{
++    m_is_harmony = is_harmony;
++    if (m_is_harmony)
++        setFixedWidth(HARMONY_BUTTON_GAP + harmony_square_size(height()));
++    update();
++}
++
++void WindowControlButton::paint_harmony()
++{
++    auto const size = harmony_square_size(height());
++    // NB: A whole-pixel origin keeps the image from being resampled.
++    QPoint const square_origin { width() - size, (height() - size) / 2 };
++
++    // NB: The GPU build paints widgets through QOpenGLPaintDevice, which has no multisampling and so ignores
++    //     antialiasing: thin glyphs and the rounded square come out jagged. Paint on an image instead, in the byte
++    //     order every OpenGL ES texture takes as it is.
++    auto const device_pixel_ratio = devicePixelRatioF();
++    QImage image(QSize(size, size) * device_pixel_ratio, QImage::Format_RGBA8888_Premultiplied);
++    image.setDevicePixelRatio(device_pixel_ratio);
++    image.fill(Qt::transparent);
++
++    QPainter painter(&image);
++    painter.setRenderHint(QPainter::Antialiasing, true);
++    QRectF const square { 0, 0, static_cast<qreal>(size), static_cast<qreal>(size) };
++    auto const dark = Theme::is_dark(*this);
++    auto const is_close = m_type == ControlButton::Close;
++    auto const pressed = isDown() && !property(pressed_outside_property).toBool();
++    auto const hovered = pressed || (underMouse() && !isDown() && !m_released_by_touch);
++
++    QColor fill { Qt::transparent };
++    if (is_close && hovered)
++        fill = dark ? QColor(0xE6, 0x45, 0x48) : QColor(0xFA, 0x2A, 0x2D);
++    else if (hovered)
++        fill = dark ? QColor(255, 255, 255, 25) : QColor(0, 0, 0, 12);
++    if (pressed)
++        fill = is_close ? fill.darker(112) : (dark ? QColor(255, 255, 255, 38) : QColor(0, 0, 0, 25));
++    if (fill.alpha() != 0) {
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(fill);
++        painter.drawRoundedRect(square, HARMONY_BUTTON_RADIUS, HARMONY_BUTTON_RADIUS);
++    }
++
++    QColor glyph_color = dark ? QColor(255, 255, 255, 219) : QColor(0, 0, 0, 229);
++    if (ChromeStyle::window_activity(*this) == ChromeStyle::WindowActivity::Inactive)
++        glyph_color.setAlphaF(glyph_color.alphaF() * 0.4f);
++    if (is_close && hovered)
++        glyph_color = Qt::white;
++
++    // The system's corners are bent rather than mitred.
++    auto corner = [](QPainterPath& path, QPointF from, QPointF bend, QPointF to) {
++        static constexpr qreal radius = 1;
++        auto toward = [&](QPointF target) {
++            auto const delta = target - bend;
++            return bend + delta / qMax(qAbs(delta.x()), qAbs(delta.y())) * radius;
++        };
++        path.moveTo(from);
++        path.lineTo(toward(from));
++        path.quadTo(bend, toward(to));
++        path.lineTo(to);
++    };
++
++    QPainterPath glyph;
++    switch (m_type) {
++    case ControlButton::Minimize:
++        glyph.moveTo(0, 6);
++        glyph.lineTo(12, 6);
++        break;
++    case ControlButton::Maximize:
++        if (window()->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen)) {
++            // Restore: two corners that point at each other.
++            corner(glyph, { 4.5, 0.3 }, { 4.5, 4.5 }, { 0.3, 4.5 });
++            corner(glyph, { 7.6, 11.8 }, { 7.6, 7.6 }, { 11.8, 7.6 });
++        } else {
++            // Maximize: the top left and bottom right corners of a frame.
++            corner(glyph, { 0.6, 5.6 }, { 0.6, 0.6 }, { 5.6, 0.6 });
++            corner(glyph, { 11.4, 6.4 }, { 11.4, 11.4 }, { 6.4, 11.4 });
++        }
++        break;
++    case ControlButton::Close:
++        glyph.moveTo(1, 1);
++        glyph.lineTo(11, 11);
++        glyph.moveTo(11, 1);
++        glyph.lineTo(1, 11);
++        break;
++    }
++    painter.translate(square.center() - QPointF(HARMONY_GLYPH_SIZE / 2, HARMONY_GLYPH_SIZE / 2));
++    painter.setPen(QPen(glyph_color, HARMONY_GLYPH_STROKE_WIDTH, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++    painter.setBrush(Qt::NoBrush);
++    painter.drawPath(glyph);
++    painter.end();
++
++    QPainter(this).drawImage(square_origin, image);
++}
++#endif
++
+ void WindowControlButton::paintEvent(QPaintEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    if (m_is_harmony) {
++        paint_harmony();
++        return;
++    }
++#endif
+     if (!m_is_round) {
+         QToolButton::paintEvent(event);
+         return;
+@@ -153,6 +276,9 @@ struct DesktopWindowButtons {
+     bool maximize { true };
+     bool close { true };
+     bool round { true };
++#ifdef AK_OS_OHOS
++    bool harmony { false };
++#endif
+     bool on_left { false };
+     Vector<ControlButton, 3> order { ControlButton::Minimize, ControlButton::Maximize, ControlButton::Close };
+ };
+@@ -376,6 +502,11 @@ static DesktopWindowButtons read_desktop_window_buttons()
+     }
+ #elif defined(AK_OS_WINDOWS)
+     buttons.round = false;
++#elif defined(AK_OS_OHOS)
++    // HarmonyOS orders its title bar buttons maximize, minimize, close.
++    buttons.round = false;
++    buttons.harmony = true;
++    buttons.order = { ControlButton::Maximize, ControlButton::Minimize, ControlButton::Close };
+ #endif
+ 
+     return buttons;
+@@ -429,9 +560,16 @@ WindowControlButtons create_window_control_buttons(QWidget& parent, char const*
+     for (auto* button : { minimize, maximize, close }) {
+         button->setVisible(desktop_buttons.shows(button->type()));
+         button->set_round(desktop_buttons.round);
++#ifdef AK_OS_OHOS
++        button->set_harmony(desktop_buttons.harmony);
++#endif
+     }
+     if (desktop_buttons.round)
+         layout->setContentsMargins(0, 0, ROUND_BUTTONS_TRAILING_GAP, 0);
++#ifdef AK_OS_OHOS
++    if (desktop_buttons.harmony)
++        layout->setContentsMargins(0, 0, HARMONY_BUTTONS_TRAILING_GAP, 0);
++#endif
+ 
+     return { container, minimize, maximize, close };
+ }
+@@ -451,6 +589,10 @@ void WindowControlButton::enterEvent(QEnterEvent* event)
+ 
+     if (!m_tracking_press)
+         return;
++#ifdef AK_OS_OHOS
++    if (m_pressed_by_touch)
++        return;
++#endif
+ 
+     setDown(true);
+     set_pressed_outside(false);
+@@ -459,17 +601,42 @@ void WindowControlButton::enterEvent(QEnterEvent* event)
+ void WindowControlButton::leaveEvent(QEvent* event)
+ {
+     QToolButton::leaveEvent(event);
++#ifdef AK_OS_OHOS
++    m_released_by_touch = false;
++#endif
+ 
+     if (!m_tracking_press)
+         return;
++#ifdef AK_OS_OHOS
++    // NB: A mouse resting elsewhere moves the window's hover off the button while a finger presses it. The finger's
++    //     own moves say whether it is still on the button.
++    if (m_pressed_by_touch)
++        return;
++#endif
+ 
+     setDown(false);
+     set_pressed_outside(true);
+ }
+ 
++#ifdef AK_OS_OHOS
++static bool is_from_touch(QMouseEvent const& event)
++{
++    if (event.source() != Qt::MouseEventNotSynthesized)
++        return true;
++    auto const* device = event.pointingDevice();
++    return device && device->type() == QInputDevice::DeviceType::TouchScreen;
++}
++#endif
++
+ void WindowControlButton::mouseMoveEvent(QMouseEvent* event)
+ {
+     QToolButton::mouseMoveEvent(event);
++#ifdef AK_OS_OHOS
++    if (m_released_by_touch && !is_from_touch(*event)) {
++        m_released_by_touch = false;
++        update();
++    }
++#endif
+ 
+     if (m_tracking_press)
+         update_pressed_position(event->position().toPoint());
+@@ -486,6 +653,9 @@ void WindowControlButton::mousePressEvent(QMouseEvent* event)
+ {
+     if (event->button() == Qt::LeftButton) {
+         m_tracking_press = true;
++#ifdef AK_OS_OHOS
++        m_pressed_by_touch = is_from_touch(*event);
++#endif
+         set_pressed_outside(false);
+     }
+ 
+@@ -494,14 +664,25 @@ void WindowControlButton::mousePressEvent(QMouseEvent* event)
+ 
+ void WindowControlButton::mouseReleaseEvent(QMouseEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    // NB: Read before the base class, whose click may close the window and this button with it.
++    auto const released_by_touch = is_from_touch(*event);
++#endif
+     QToolButton::mouseReleaseEvent(event);
+ 
+     reset_transient_state();
++#ifdef AK_OS_OHOS
++    m_released_by_touch = released_by_touch;
++    update();
++#endif
+ }
+ 
+ void WindowControlButton::reset_transient_state()
+ {
+     m_tracking_press = false;
++#ifdef AK_OS_OHOS
++    m_pressed_by_touch = false;
++#endif
+     setDown(false);
+     set_pressed_outside(false);
+ }
+diff --git a/UI/Qt/WindowControlButton.h b/UI/Qt/WindowControlButton.h
+index d4bd310..8ddcfde 100644
+--- a/UI/Qt/WindowControlButton.h
++++ b/UI/Qt/WindowControlButton.h
+@@ -35,6 +35,10 @@ public:
+ 
+     // GNOME draws its window controls as small circles, at the trailing end of the button's room.
+     void set_round(bool);
++#ifdef AK_OS_OHOS
++    // HarmonyOS draws its window controls as bare glyphs, which a hovered or pressed button sets on a rounded square.
++    void set_harmony(bool);
++#endif
+ 
+ private:
+     virtual void paintEvent(QPaintEvent*) override;
+@@ -45,6 +49,9 @@ private:
+     virtual void mousePressEvent(QMouseEvent*) override;
+     virtual void mouseReleaseEvent(QMouseEvent*) override;
+ 
++#ifdef AK_OS_OHOS
++    void paint_harmony();
++#endif
+     void reset_transient_state();
+     void set_pressed_outside(bool);
+     void update_pressed_position(QPoint const&);
+@@ -52,6 +59,12 @@ private:
+     ControlButton m_type;
+     bool m_tracking_press { false };
+     bool m_is_round { false };
++#ifdef AK_OS_OHOS
++    bool m_is_harmony { false };
++    bool m_pressed_by_touch { false };
++    // A finger lifted from the button leaves it under the touch's pointer, which never moves off it again.
++    bool m_released_by_touch { false };
++#endif
+ };
+ 
+ struct WindowControlButtons {

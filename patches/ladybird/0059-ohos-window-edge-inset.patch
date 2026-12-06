@@ -1,0 +1,17 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -2099,7 +2099,13 @@
+ 
+     // The rectangular contents must fit inside the inner edge of the rounded outline. Child widgets paint after us,
+     // and native page surfaces on Wayland are not clipped by the window mask.
++#ifdef AK_OS_OHOS
++    // HarmonyOS clips free windows to its own rounded corners, so an inset only exposes the window background as a
++    // light frame around the tab strip and toolbar. Let the chrome reach the window edge.
++    auto contents_inset = 0;
++#else
+     auto contents_inset = draw_border ? qCeil(WINDOW_CORNER_RADIUS - ((WINDOW_CORNER_RADIUS - 1) / AK::sqrt(2.0))) : 0;
++#endif
+     setContentsMargins(contents_inset, contents_inset, contents_inset, contents_inset);
+ 
+     if (draw_border) {

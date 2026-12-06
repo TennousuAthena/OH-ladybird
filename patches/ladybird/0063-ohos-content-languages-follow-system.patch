@@ -1,0 +1,138 @@
+diff --git a/Libraries/LibWebView/Settings.cpp b/Libraries/LibWebView/Settings.cpp
+index 9256dae..d259fce 100644
+--- a/Libraries/LibWebView/Settings.cpp
++++ b/Libraries/LibWebView/Settings.cpp
+@@ -30,6 +30,27 @@ static constexpr auto NEW_TAB_PAGE_URL_KEY = "newTabPageURL"sv;
+ static constexpr auto RESTORE_PREVIOUS_SESSION_KEY = "restorePreviousSession"sv;
+ 
+ static constexpr auto LANGUAGES_KEY = "languages"sv;
++#ifdef AK_OS_OHOS
++// NB: On HarmonyOS the languages follow the system's until the user picks others, so a list is only saved when it is
++//     the user's own. Settings saved before kept the system's list of that time; LANGUAGES_CHOSEN_KEY tells the user's
++//     own list from those.
++static constexpr auto LANGUAGES_CHOSEN_KEY = "languagesChosen"sv;
++static Vector<String> s_platform_languages;
++
++static Vector<String> system_languages()
++{
++    return s_platform_languages.is_empty() ? Web::default_preferred_languages() : s_platform_languages;
++}
++
++static JsonValue settings_to_save(JsonValue settings, Vector<String> const& languages)
++{
++    if (languages == system_languages())
++        settings.as_object().remove(LANGUAGES_KEY);
++    else
++        settings.as_object().set(LANGUAGES_CHOSEN_KEY, true);
++    return settings;
++}
++#endif
+ static constexpr auto TRANSLATION_PREFERS_HIGHER_QUALITY_KEY = "translationPrefersHigherQuality"sv;
+ 
+ static constexpr auto APPEARANCE_KEY = "appearance"sv;
+@@ -759,6 +780,9 @@ Settings Settings::create(ByteString settings_path, Vector<String> platform_lang
+         }
+         settings.m_languages = move(languages);
+     }
++#ifdef AK_OS_OHOS
++    s_platform_languages = settings.m_languages;
++#endif
+ 
+     auto settings_json = read_json_file(settings.m_settings_path);
+     if (settings_json.is_error()) {
+@@ -766,6 +790,10 @@ Settings Settings::create(ByteString settings_path, Vector<String> platform_lang
+         return settings;
+     }
+ 
++#ifdef AK_OS_OHOS
++    if (auto& json = settings_json.value(); !json.get_bool(LANGUAGES_CHOSEN_KEY).value_or(false))
++        json.remove(LANGUAGES_KEY);
++#endif
+     settings.load_from_json(settings_json.value());
+ 
+     return settings;
+@@ -783,6 +811,9 @@ void Settings::reset_to_defaults()
+ 
+     m_new_tab_page_url = default_new_tab_page_url();
+     m_languages = Web::default_preferred_languages();
++#ifdef AK_OS_OHOS
++    m_languages = system_languages();
++#endif
+ 
+     for (auto const& variable : config_variable_definitions()) {
+         m_config_variables[static_cast<size_t>(variable.id)] = variable.default_value;
+@@ -1041,7 +1072,11 @@ ErrorOr<void> Settings::complete_first_run()
+ {
+     auto was_complete = m_first_run_complete;
+     m_first_run_complete = true;
++#ifdef AK_OS_OHOS
++    auto result = write_json_file(m_settings_path, settings_to_save(serialize_json(), m_languages));
++#else
+     auto result = write_json_file(m_settings_path, serialize_json());
++#endif
+     if (result.is_error()) {
+         m_first_run_complete = was_complete;
+         return result.release_error();
+@@ -1750,7 +1785,11 @@ void Settings::persist_settings()
+     auto settings = serialize_json();
+ 
+     if (!m_settings_path.is_empty()) {
++#ifdef AK_OS_OHOS
++        if (auto result = write_json_file(m_settings_path, settings_to_save(settings, m_languages)); result.is_error())
++#else
+         if (auto result = write_json_file(m_settings_path, settings); result.is_error())
++#endif
+             warnln("Unable to persist Ladybird settings: {}", result.error());
+     }
+ 
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index 8f4f56d..f2775a6 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -1461,12 +1461,45 @@ bool Application::platform_prefers_more_contrast() const
+     return Theme::has_increased_contrast();
+ }
+ 
++#ifdef AK_OS_OHOS
++// NB: HarmonyOS lists its languages with their script ("zh-Hans", "zh-Hant", "en-Latn-US"). Websites look for the tags
++//     other browsers send ("zh-CN", "zh-TW", "en-US"), so a script that the region implies is left out. A language
++//     without a region takes the system's region when it is written the same way there ("zh-Hant" in Hong Kong is
++//     "zh-HK"), and the region it is mostly used in otherwise.
++static QString content_language_tag(QString const& tag)
++{
++    QLocale const locale(tag);
++    if (locale.language() == QLocale::C || locale.language() == QLocale::AnyLanguage)
++        return tag;
++    auto has_region = false;
++    for (auto const& subtag : tag.split(u'-').mid(1))
++        has_region |= (subtag.size() == 2 && subtag[0].isLetter()) || (subtag.size() == 3 && subtag[0].isDigit());
++    auto territory = locale.territory();
++    if (!has_region) {
++        auto system_territory = QLocale::system().territory();
++        QLocale const in_system_territory(locale.language(), system_territory);
++        if (in_system_territory.territory() == system_territory && in_system_territory.script() == locale.script())
++            territory = system_territory;
++    }
++    if (territory == QLocale::AnyTerritory || QLocale(locale.language(), territory).script() != locale.script())
++        return tag;
++    return QStringLiteral("%1-%2").arg(QLocale::languageToCode(locale.language()), QLocale::territoryToCode(territory));
++}
++#endif
++
+ Vector<String> Application::platform_preferred_languages() const
+ {
+     // The system's UI languages, most preferred first, as BCP 47 tags ("en-US", then "en").
+     Vector<String> languages;
+-    for (auto const& language : QLocale::system().uiLanguages())
++    for (auto const& language : QLocale::system().uiLanguages()) {
++#ifdef AK_OS_OHOS
++        auto tag = ak_string_from_qstring(content_language_tag(language));
++        if (!languages.contains_slow(tag))
++            languages.append(move(tag));
++#else
+         languages.append(ak_string_from_qstring(language));
++#endif
++    }
+     return languages;
+ }
+ 

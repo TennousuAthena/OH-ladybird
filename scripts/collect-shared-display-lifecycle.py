@@ -158,7 +158,7 @@ def main():
                   "requestedPolicies": report.get("performanceOptionsActive", {}).get("pageGpuPainting") is gpu
                       and report.get("performanceOptionsActive", {}).get("gpuImageSharing") is sharing,
                   "otherOptimizationsOff": all(report.get("performanceOptionsActive", {}).get(key) is False
-                      for key in ("partialRepaint", "batchedWebGLReadback", "frameScheduling", "hardwareVideoDecode", "scriptAndMemory")),
+                      for key in ("partialRepaint", "batchedWebGLReadback", "frameScheduling", "hardwareVideoDecode")),
                   "originalSavedSettings": report.get("performanceOptionsSaved") == before["performanceOptionsSaved"]
                       and report.get("performanceOptionsFilePresent") is False,
                   "exactWebglPreserved": final_webgl == original_webgl

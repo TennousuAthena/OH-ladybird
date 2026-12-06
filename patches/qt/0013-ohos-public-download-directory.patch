@@ -1,0 +1,192 @@
+diff --git a/src/plugins/platforms/ohos/qohoswindowmanager.cpp b/src/plugins/platforms/ohos/qohoswindowmanager.cpp
+index 1de033db..380c243d 100644
+--- a/src/plugins/platforms/ohos/qohoswindowmanager.cpp
++++ b/src/plugins/platforms/ohos/qohoswindowmanager.cpp
+@@ -189,6 +189,57 @@ void showFileDialogSave(
+         });
+ }
+ 
++void acquireDownloadDirectoryPath(QOhosConsumer<std::optional<QString>> resultCallback)
++{
++    auto sharedResultCallback = QtOhos::moveToSharedPtr(std::move(resultCallback));
++
++    QtOhos::invokeInJsThread(
++        [sharedResultCallback](QtOhos::JsState &jsState) {
++            auto optQAbility = jsState.defaultQAbility();
++            if (!optQAbility) {
++                qOhosPrintfError("Cannot acquire the download directory: no UIAbility to use");
++                (*sharedResultCallback)(std::nullopt);
++                return;
++            }
++
++            auto documentSaveOptions = QNapi::makeObject(
++                jsState.env(),
++                {
++                    {"pickerMode", jsState.mapOhosEnumToJs(DocumentPickerMode::DOWNLOAD)},
++                });
++
++            qOhosPrintfDebug(
++                "Calling DocumentViewPicker.save() for the download directory with options: %s",
++                QNapi::toJsonString(documentSaveOptions).c_str());
++            auto documentViewPicker = QtOhos::moveToSharedPtr(
++                QNapi::Reference<>::makePersistentFrom(
++                    makeDocumentViewPicker(jsState, optQAbility.value(), {})));
++            documentViewPicker->evalToPromiseOrRejectOnThrow("save(*)", {documentSaveOptions}).onThen(
++                [documentViewPicker, sharedResultCallback](const QtOhos::CallbackInfo &cbInfo) {
++                    auto actionResult = cbInfo.getFirstArg<QNapi::Array>(Q_FUNC_INFO);
++                    auto resultOhosUris = QNapi::getArrayElements<std::vector<std::string>, QNapi::String>(actionResult);
++
++                    qOhosPrintfDebug(
++                        "Called DocumentViewPicker.save() for the download directory with result: %s",
++                        QNapi::toJsonString(actionResult).c_str());
++
++                    std::optional<QString> downloadDirectoryPath;
++                    if (!resultOhosUris.empty()) {
++                        if (auto path = tryMapOhosFileUriToPath(resultOhosUris.front()); path.has_value() && !path->empty())
++                            downloadDirectoryPath = QString::fromStdString(*path);
++                    }
++                    if (!downloadDirectoryPath.has_value())
++                        qOhosPrintfError("DocumentViewPicker.save() did not return a usable download directory URI");
++
++                    (*sharedResultCallback)(downloadDirectoryPath);
++                },
++                [sharedResultCallback]() {
++                    qOhosPrintfError("DocumentViewPicker.save() for the download directory failed");
++                    (*sharedResultCallback)(std::nullopt);
++                });
++        });
++}
++
+ }
+ 
+ QT_END_NAMESPACE
+diff --git a/src/plugins/platforms/ohos/qohosenums.h b/src/plugins/platforms/ohos/qohosenums.h
+index 6cacb899..78297024 100644
+--- a/src/plugins/platforms/ohos/qohosenums.h
++++ b/src/plugins/platforms/ohos/qohosenums.h
+@@ -182,6 +182,11 @@ enum class DocumentSelectMode {
+     MIXED,
+ };
+ 
++enum class DocumentPickerMode {
++    DEFAULT,
++    DOWNLOAD,
++};
++
+ }
+ 
+ }
+@@ -579,6 +584,17 @@ struct OhosEnumMeta<enums::ohos::file::picker::DocumentSelectMode>
+     }};
+ };
+ 
++template<>
++struct OhosEnumMeta<enums::ohos::file::picker::DocumentPickerMode>
++{
++    using Enum = enums::ohos::file::picker::DocumentPickerMode;
++    static constexpr const char *fullTypeName = "@ohos.file.picker.DocumentPickerMode";
++    static constexpr std::array<std::pair<Enum, const char *>, 2> enumeratorsNames = {{
++        {Enum::DEFAULT, "DEFAULT"},
++        {Enum::DOWNLOAD, "DOWNLOAD"},
++    }};
++};
++
+ template<>
+ struct OhosEnumMeta<enums::ohos::inputMethod::Direction>
+ {
+@@ -838,6 +854,7 @@ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::bundle::bundleManag
+ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::display::DisplaySourceMode));
+ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::display::Orientation));
+ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::file::picker::DocumentSelectMode));
++Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::file::picker::DocumentPickerMode));
+ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::inputMethod::Direction));
+ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::inputMethod::EnterKeyType));
+ Q_DECLARE_METATYPE(QT_PREPEND_NAMESPACE(QtOhos::enums::ohos::inputMethod::RequestKeyboardReason));
+diff --git a/src/plugins/platforms/ohos/qohoswindowmanager.h b/src/plugins/platforms/ohos/qohoswindowmanager.h
+index e2195aa3..9dce8acc 100644
+--- a/src/plugins/platforms/ohos/qohoswindowmanager.h
++++ b/src/plugins/platforms/ohos/qohoswindowmanager.h
+@@ -20,6 +20,7 @@ namespace QOhosWindowManager
+ {
+ 
+ using DocumentSelectMode = QtOhos::enums::ohos::file::picker::DocumentSelectMode;
++using DocumentPickerMode = QtOhos::enums::ohos::file::picker::DocumentPickerMode;
+ 
+ enum class ResultMultiplicity {
+     SINGLE,
+@@ -47,6 +48,8 @@ void showFileDialogSave(
+     QString defaultFilePath, QStringList fileSuffixChoices,
+     QOhosConsumer<std::optional<SaveResult>> resultCallback);
+ 
++void acquireDownloadDirectoryPath(QOhosConsumer<std::optional<QString>> resultCallback);
++
+ }
+ 
+ QT_END_NAMESPACE
+diff --git a/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp b/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp
+index 3cc142b9..4ba99179 100644
+--- a/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformnativeinterface.cpp
+@@ -5,6 +5,7 @@
+ #include "qohosplatformclipboard.h"
+ #include "qohosplatformintegration.h"
+ #include "qohosplatformwindow.h"
++#include "qohoswindowmanager.h"
+ #include <qohosjsenv_p.h>
+ 
+ #if QT_CONFIG(vulkan)
+@@ -12,11 +13,45 @@
+ #include <QtGui/qvulkaninstance.h>
+ #endif
+ 
++#include <QtCore/private/qohoscommon_p.h>
++#include <QtCore/private/qohoslogger_p.h>
+ #include <QtCore/qmutex.h>
++#include <QtCore/qstring.h>
+ #include <QtGui/private/qguiapplication_p.h>
++#include <qohosplugincore.h>
++#include <optional>
+ 
+ QT_BEGIN_NAMESPACE
+ 
++namespace {
++
++QString acquireOhosDownloadDirectoryPath()
++{
++    static QMutex downloadDirectoryMutex;
++    static std::optional<QString> downloadDirectoryPath;
++
++    QMutexLocker locker(&downloadDirectoryMutex);
++    if (downloadDirectoryPath.has_value())
++        return *downloadDirectoryPath;
++
++    auto result = QtOhos::evalInJsThreadWithPromise<std::optional<QString>>(
++        [](QtOhos::JsState &, QOhosTaskPromise<std::optional<QString>> evalPromise) {
++            auto sharedEvalPromise = QtOhos::moveToSharedPtr(std::move(evalPromise).makeChained(Q_FUNC_INFO));
++            QOhosWindowManager::acquireDownloadDirectoryPath(
++                [sharedEvalPromise](std::optional<QString> path) {
++                    (*sharedEvalPromise)(std::move(path));
++                });
++        },
++        Q_FUNC_INFO);
++
++    if (result.has_value() && !result->isEmpty())
++        downloadDirectoryPath = result;
++
++    return result.value_or(QString());
++}
++
++}
++
+ void *QOhosPlatformNativeInterface::nativeResourceForWindow(const QByteArray &resource, QWindow *window)
+ {
+ #if QT_CONFIG(vulkan)
+@@ -63,6 +98,8 @@ QFunctionPointer QOhosPlatformNativeInterface::platformFunction(const QByteArray
+             &QOhosPlatformClipboard::setInAppOnlyPasteboardShareOption);
+     } else if (functionName == "setSurfaceConsumer") {
+         return reinterpret_cast<QFunctionPointer>(&QOhosPlatformWindow::setSurfaceConsumer);
++    } else if (functionName == "acquireOhosDownloadDirectoryPath") {
++        return reinterpret_cast<QFunctionPointer>(&acquireOhosDownloadDirectoryPath);
+     }
+ 
+     return QPlatformNativeInterface::platformFunction(functionName);

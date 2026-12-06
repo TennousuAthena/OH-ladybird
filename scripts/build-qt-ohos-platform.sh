@@ -12,6 +12,9 @@ fi
 cmake --build "$qt_build" --target QOhosPlatformIntegrationPlugin --parallel 4
 cmake "-DCMAKE_INSTALL_PREFIX=$qt_prefix" -DCMAKE_INSTALL_LOCAL_ONLY=ON \
     -P "$qt_build/src/plugins/platforms/ohos/cmake_install.cmake"
+# The app template carries recorded changes too (system back, free window mode). Installing the plugin alone leaves
+# the kit's old ETS files, and packages built from them silently lack those features.
+cp -R "$probe_root/.local/src/qtbase/src/harmonyos/templates/entry/." "$qt_prefix/src/harmonyos/templates/entry/"
 python3 - "$probe_root" "$qt_prefix" <<'PY'
 from pathlib import Path
 import hashlib, json, sys

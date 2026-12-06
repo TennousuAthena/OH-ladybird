@@ -1,0 +1,77 @@
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -35,6 +35,11 @@
+ #if defined(AK_OS_MACOS)
+ #    include <UI/Qt/MacWindow.h>
+ #endif
++#ifdef AK_OS_OHOS
++#    include <QKeyEvent>
++#    include <QtGui/private/qguiapplication_p.h>
++#    include <qpa/qplatformintegration.h>
++#endif
+ #include <UI/Qt/TabBar.h>
+ #include <UI/Qt/Theme.h>
+ #include <UI/Qt/WebContentView.h>
+@@ -73,6 +78,35 @@
+ static constexpr int WINDOW_RESIZE_CORNER_WIDTH = WINDOW_RESIZE_BORDER_WIDTH * 2;
+ static constexpr int WINDOW_CORNER_RADIUS = 6;
+ static constexpr int MENU_BAR_LEADING_ROOM = 8;
++
++#ifdef AK_OS_OHOS
++// The system's back gesture and back key reach the browser as Qt::Key_Back (patches/qt/0011). While the tab can go
++// back, the Back action's shortcut (QKeySequence::Back holds Qt::Key_Back) takes it. Otherwise the key comes up to the
++// window, and the browser steps aside to the home screen as other apps do.
++class OhosSystemBackFilter final : public QObject {
++public:
++    explicit OhosSystemBackFilter(BrowserWindow& window)
++        : QObject(&window)
++        , m_window(window)
++    {
++    }
++
++    virtual bool eventFilter(QObject*, QEvent* event) override
++    {
++        if (event->type() != QEvent::KeyPress || static_cast<QKeyEvent*>(event)->key() != Qt::Key_Back)
++            return false;
++        if (auto* tab = m_window.current_tab(); tab && tab->view().navigate_back_action().enabled())
++            tab->view().navigate_back_action().activate();
++        else
++            m_window.showMinimized();
++        return true;
++    }
++
++private:
++    BrowserWindow& m_window;
++};
++#endif
++
+ #if defined(AK_OS_MACOS)
+ // NB: AppKit puts the traffic lights 10 px in, so they move this far to sit NATIVE_MACOS_WINDOW_CONTROLS_INSET in.
+ static constexpr int NATIVE_WINDOW_CONTROL_X_OFFSET = NATIVE_MACOS_WINDOW_CONTROLS_INSET - 10;
+@@ -401,6 +435,9 @@
+     initialize_application_menu();
+     initialize_ladybird_menu();
+     initialize_window_context_menu();
++#ifdef AK_OS_OHOS
++    installEventFilter(new OhosSystemBackFilter(*this));
++#endif
+     update_chrome_style();
+ 
+     m_exit_button = new ExitFullscreenButton { this };
+@@ -1494,7 +1531,14 @@
+     menuBar()->setVisible(show_menu_bar);
+ 
+     // A full-screen window has no window controls of its own on display, so the chrome leaves no room for them.
+-    m_tabs_container->set_window_controls_visible(!show_menu_bar && has_chrome_in_titlebar() && !isFullScreen());
++    auto show_window_controls = !show_menu_bar && has_chrome_in_titlebar() && !isFullScreen();
++#ifdef AK_OS_OHOS
++    // NB: Outside PC mode a HarmonyOS tablet shows the window full screen or beside another one, and the system's
++    //     gestures go home and between apps. Minimize, maximize and close buttons have nothing to do there.
++    if (!QGuiApplicationPrivate::platformIntegration()->hasCapability(QPlatformIntegration::WindowManagement))
++        show_window_controls = false;
++#endif
++    m_tabs_container->set_window_controls_visible(show_window_controls);
+ }
+ 
+ void BrowserWindow::update_menu_bar_window_control_icons()

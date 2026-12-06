@@ -11,6 +11,10 @@ include(licenses)
 function(create_ladybird_bundle target_name)
     set_target_properties(${target_name} PROPERTIES OUTPUT_NAME "Ladybird")
     copy_resources_to_build("${CMAKE_BINARY_DIR}/share/Lagom" ${target_name})
+    # The interface translations (docs/localization.md): catalogs read by platform/ohos/OhosLocalization.cpp and the
+    # script that translates the browser's own pages.
+    copy_resource_set(ladybird/l10n RESOURCES "${probe_root}/l10n/zh-Hans.json" "${probe_root}/l10n/zh-Hant.json"
+        "${probe_root}/l10n/l10n.js" TARGET ${target_name} DESTINATION "${CMAKE_BINARY_DIR}/share/Lagom")
 endfunction()
 
 add_subdirectory("${LADYBIRD_SOURCE_DIR}/Libraries/LibWakeLock" "Libraries/LibWakeLock")

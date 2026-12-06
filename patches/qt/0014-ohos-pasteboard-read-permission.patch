@@ -1,0 +1,280 @@
+diff --git a/src/plugins/platforms/ohos/qohosclipboardobject.cpp b/src/plugins/platforms/ohos/qohosclipboardobject.cpp
+index fba523c0..a12d0a28 100644
+--- a/src/plugins/platforms/ohos/qohosclipboardobject.cpp
++++ b/src/plugins/platforms/ohos/qohosclipboardobject.cpp
+@@ -6,6 +6,8 @@
+ #include <QtCore/private/qohoscommon_p.h>
+ #include <QtCore/private/qohoslogger_p.h>
+ #include <QtCore/qurl.h>
++#include <QtGui/qguiapplication.h>
++#include <QtGui/qwindow.h>
+ #include <database/pasteboard/oh_pasteboard.h>
+ #include <database/pasteboard/oh_pasteboard_err_code.h>
+ #include <database/udmf/udmf.h>
+@@ -15,9 +17,11 @@
+ #include <multimedia/image_framework/image/pixelmap_native.h>
+ #include <qarkui/qarkuiutils.h>
+ #include <qohosapppermissions_p.h>
++#include <qohosenums.h>
+ #include <qohosplugincore.h>
+ #include <qohosudmfconversions.h>
+ #include <qohosutils.h>
++#include <render/qwindowproxyregistry.h>
+ 
+ QT_BEGIN_NAMESPACE
+ 
+@@ -145,6 +149,46 @@ std::unique_ptr<QOhosUdmfData> tryGetUdmfDataFromPasteboard(::OH_Pasteboard *pas
+     return std::make_unique<QOhosUdmfData>(QOhosUdmfData::takeOwnership(udmfDataPtr));
+ }
+ 
++std::optional<QOhosClipboardObject::PasteboardDataSource> classifyPasteboardWithoutReadingData(
++    const QOhosClipboardObject::JsScopeData &jsScopeData)
++{
++    if (!QArkUi::callArkUi(Q_OHOS_NAMED_FUNC(::OH_Pasteboard_HasData), jsScopeData.pasteboard.get()))
++        return std::nullopt;
++
++    auto changeCount = QArkUi::callArkUi(
++        Q_OHOS_NAMED_FUNC(::OH_Pasteboard_GetChangeCount), jsScopeData.pasteboard.get());
++    return jsScopeData.ownChangeCount.has_value() && *jsScopeData.ownChangeCount == changeCount
++        ? QOhosClipboardObject::PasteboardDataSource::OurProcess
++        : QOhosClipboardObject::PasteboardDataSource::OtherProcess;
++}
++
++std::optional<QtOhos::enums::ohos::abilityAccessCtrl::PermissionStatus> tryGetSelfPermissionStatus(
++    QtOhos::JsState &jsState, const std::string &permissionName)
++{
++    using OhosPermissionStatus = QtOhos::enums::ohos::abilityAccessCtrl::PermissionStatus;
++
++    std::optional<QNapi::Number> optJsPermissionStatusValue;
++    try {
++        optJsPermissionStatusValue = jsState.eval<QNapi::Number>(
++            "@ohos.abilityAccessCtrl.createAtManager().getSelfPermissionStatus(*)",
++            {permissionName});
++    } catch (const Napi::Error &error) {
++        qOhosPrintfError("%s: getSelfPermissionStatus() failed: %s", Q_FUNC_INFO, error.what());
++    }
++
++    return qAndThen(
++        optJsPermissionStatusValue,
++        [&](auto jsPermissionStatusValue) {
++            return jsState.tryMapOhosEnumFromJs<OhosPermissionStatus>(jsPermissionStatusValue);
++        });
++}
++
++QWindow *getFocusedWindowOrNull()
++{
++    auto focusedWindows = QWindowProxyRegistry::instance().queryWindowsWithSystemWindowAndFocus();
++    return !focusedWindows.empty() ? focusedWindows.front() : nullptr;
++}
++
+ }
+ 
+ QOhosClipboardObject::QOhosClipboardObject(
+@@ -162,16 +206,20 @@ QOhosClipboardObject::QOhosClipboardObject(
+                     QArkUi::callArkUi(Q_OHOS_NAMED_FUNC(::OH_Pasteboard_Destroy), pasteboard);
+                 });
+ 
++            auto jsScopeData = QtOhos::moveToSharedPtr(
++                JsScopeData{
++                    .pasteboard = pasteboard,
++                    .pasteboardDataChangedListenerHandle = {},
++                });
++            auto weakJsScopeData = QtOhos::makeWeakPtr(jsScopeData);
++
+             auto pasteboardDataChangedJsThreadListener = std::make_shared<std::function<void()>>(
+-                [pasteboard, weakPasteboardUpdatesNotifier]() {
+-                    auto optPasteboardUdmfData = tryGetUdmfDataFromPasteboard(pasteboard.get());
+-                    auto pasteboardDataSource =
+-                        optPasteboardUdmfData
+-                            ? std::optional(
+-                                isQOhosUdmfDataConvertedFromThisProcessMimeData(*optPasteboardUdmfData)
+-                                    ? PasteboardDataSource::OurProcess
+-                                    : PasteboardDataSource::OtherProcess)
+-                            : std::nullopt;
++                [weakJsScopeData, weakPasteboardUpdatesNotifier]() {
++                    auto sharedJsScopeData = weakJsScopeData.lock();
++                    if (!sharedJsScopeData)
++                        return;
++
++                    auto pasteboardDataSource = classifyPasteboardWithoutReadingData(*sharedJsScopeData);
+ 
+                     qOhosPrintfDebug(
+                         "%s: Pasteboard data source: %s",
+@@ -186,7 +234,7 @@ QOhosClipboardObject::QOhosClipboardObject(
+                         });
+                 });
+ 
+-            auto pasteboardDataChangedListenerHandle = addPasteboardDataChangedListener(
++            jsScopeData->pasteboardDataChangedListenerHandle = addPasteboardDataChangedListener(
+                 pasteboard,
+                 [pasteboardDataChangedJsThreadListener]() {
+                     auto __dbg = make_QCScopedDebugJS(Q_FUNC_INFO);
+@@ -200,12 +248,7 @@ QOhosClipboardObject::QOhosClipboardObject(
+                     ::Pasteboard_NotifyType::NOTIFY_REMOTE_DATA_CHANGE,
+                 });
+ 
+-            return QtOhos::makeProxyWithJsThreadDeleter(
+-                QtOhos::moveToSharedPtr(
+-                    JsScopeData{
+-                        .pasteboard = pasteboard,
+-                        .pasteboardDataChangedListenerHandle = pasteboardDataChangedListenerHandle,
+-                    }));
++            return QtOhos::makeProxyWithJsThreadDeleter(std::move(jsScopeData));
+         },
+         Q_FUNC_INFO);
+ }
+@@ -223,33 +266,91 @@ QOhosClipboardObject::PasteboardData QOhosClipboardObject::getPasteboardDataWith
+     QOhosSupplier<std::unique_ptr<QMimeData>> mimeDataFactory;
+     std::tie(dataSource, mimeDataFactory) = QtOhos::evalInJsThreadWithPromise<std::pair<std::optional<PasteboardDataSource>, QOhosSupplier<std::unique_ptr<QMimeData>>>>(
+         [&](QtOhos::JsState &jsState, auto evalPromise) {
++            using OhosPermissionStatus = QtOhos::enums::ohos::abilityAccessCtrl::PermissionStatus;
++            using MimeDataFactory = QOhosSupplier<std::unique_ptr<QMimeData>>;
++            using PasteboardDataResult = std::pair<std::optional<PasteboardDataSource>, MimeDataFactory>;
++
+             static constexpr const char *ohosGetPasteboardDataPermission = "ohos.permission.READ_PASTEBOARD";
++            static const auto makeEmptyResult = []() {
++                return PasteboardDataResult{{}, []() { return std::make_unique<QMimeData>(); }};
++            };
++
++            auto jsScopeData = m_jsScopeData;
++            auto allowPrompt = qGuiApp && qGuiApp->applicationState() == Qt::ApplicationActive;
++            auto *focusedWindow = getFocusedWindowOrNull();
++            auto optFocusedWindowRef = focusedWindow != nullptr
++                ? std::optional(QtOhos::QObjectThreadSafeRef(focusedWindow))
++                : std::nullopt;
++
+             auto sharedEvalPromise = QtOhos::moveToSharedPtr(std::move(evalPromise).makeChained(Q_FUNC_INFO));
+-            QOhosAppPermissions::checkAppPermissionGrantedWithConsumer(
+-                jsState, ohosGetPasteboardDataPermission,
+-                [this, sharedEvalPromise](auto &, bool permissionGranted) {
+-                    if (!permissionGranted) {
+-                        qOhosPrintfError(
+-                            "%s: %s hasn't been granted by user. Cannot read pasteboard data.", Q_FUNC_INFO,
+-                            ohosGetPasteboardDataPermission);
+-                        (*sharedEvalPromise)({{}, std::make_unique<QMimeData>});
+-                        return;
+-                    }
+ 
+-                    auto optPasteboardUdmfData = tryGetUdmfDataFromPasteboard(m_jsScopeData->pasteboard.get());
++            auto readSystemPasteboard =
++                [jsScopeData, sharedEvalPromise]() {
++                    auto optPasteboardUdmfData = tryGetUdmfDataFromPasteboard(jsScopeData->pasteboard.get());
+                     if (!optPasteboardUdmfData) {
+-                        (*sharedEvalPromise)({{}, std::make_unique<QMimeData>});
++                        (*sharedEvalPromise)(makeEmptyResult());
+                         return;
+                     }
+ 
+                     (*sharedEvalPromise)(
+-                        {
+-                            isQOhosUdmfDataConvertedFromThisProcessMimeData(*optPasteboardUdmfData)
+-                                ? PasteboardDataSource::OurProcess
+-                                : PasteboardDataSource::OtherProcess,
++                        PasteboardDataResult{
++                            PasteboardDataSource::OtherProcess,
+                             makeLazyFetchingQMimeDataFactoryFromUdmfData(std::move(*optPasteboardUdmfData))
+                         });
+-                });
++                };
++
++            auto pasteboardDataSource = classifyPasteboardWithoutReadingData(*jsScopeData);
++            if (!pasteboardDataSource.has_value() || *pasteboardDataSource == PasteboardDataSource::OurProcess) {
++                (*sharedEvalPromise)(
++                    PasteboardDataResult{
++                        pasteboardDataSource,
++                        []() { return std::make_unique<QMimeData>(); }
++                    });
++                return;
++            }
++
++            auto optPermissionStatus = tryGetSelfPermissionStatus(jsState, ohosGetPasteboardDataPermission);
++            if (optPermissionStatus == OhosPermissionStatus::GRANTED) {
++                readSystemPasteboard();
++                return;
++            }
++
++            if (optPermissionStatus == OhosPermissionStatus::NOT_DETERMINED && allowPrompt) {
++                auto optQAbility = QtOhos::tryMapOptMainWindowToQAbility(jsState, optFocusedWindowRef);
++                if (optQAbility) {
++                    QOhosAppPermissions::requestAppPermissionFromUser(
++                        jsState, optQAbility.value(), ohosGetPasteboardDataPermission,
++                        [jsScopeData, sharedEvalPromise, readSystemPasteboard = std::move(readSystemPasteboard)](
++                            QtOhos::JsState &jsState, bool permissionGranted) {
++                            // The permission result is not always reliable for restricted permissions, so the
++                            // authoritative status is queried again before the one retry.
++                            auto optRetriedStatus = tryGetSelfPermissionStatus(jsState, "ohos.permission.READ_PASTEBOARD");
++                            if (permissionGranted || optRetriedStatus == OhosPermissionStatus::GRANTED) {
++                                readSystemPasteboard();
++                                return;
++                            }
++                            (*sharedEvalPromise)(makeEmptyResult());
++                        });
++                    return;
++                }
++            }
++
++            if (optPermissionStatus == OhosPermissionStatus::NOT_DETERMINED) {
++                if (!std::exchange(jsScopeData->readPermissionDeniedLogged, true)) {
++                    qOhosPrintfWarning(
++                        "%s: %s is undetermined and the application is not active. Cannot read pasteboard data.",
++                        Q_FUNC_INFO, ohosGetPasteboardDataPermission);
++                }
++            } else if (!std::exchange(jsScopeData->readPermissionUnavailableLogged, true)) {
++                auto permissionStatusString = optPermissionStatus.has_value()
++                    ? std::to_string(static_cast<int>(*optPermissionStatus))
++                    : std::string("<unknown>");
++                qOhosPrintfWarning(
++                    "%s: %s is unavailable (status %s). Cannot read pasteboard data.",
++                    Q_FUNC_INFO, ohosGetPasteboardDataPermission,
++                    permissionStatusString.c_str());
++            }
++            (*sharedEvalPromise)(makeEmptyResult());
+         },
+         Q_FUNC_INFO);
+ 
+@@ -278,6 +379,10 @@ void QOhosClipboardObject::setMimeDataSync(
+                 qOhosPrintfError("%s: cannot set data for pasteboard.", Q_FUNC_INFO);
+                 return;
+             }
++
++            m_jsScopeData->ownChangeCount = QArkUi::callArkUi(
++                Q_OHOS_NAMED_FUNC(::OH_Pasteboard_GetChangeCount),
++                m_jsScopeData->pasteboard.get());
+         },
+         Q_FUNC_INFO);
+ }
+diff --git a/src/plugins/platforms/ohos/qohosclipboardobject.h b/src/plugins/platforms/ohos/qohosclipboardobject.h
+index ec9f8efc..d82f3a9b 100644
+--- a/src/plugins/platforms/ohos/qohosclipboardobject.h
++++ b/src/plugins/platforms/ohos/qohosclipboardobject.h
+@@ -28,6 +28,17 @@ public:
+         std::unique_ptr<QMimeData> lazyFetchingData;
+     };
+ 
++    struct JsScopeData
++    {
++        std::shared_ptr<::OH_Pasteboard> pasteboard;
++        std::shared_ptr<void> pasteboardDataChangedListenerHandle;
++
++        // Accessed on the JS thread only.
++        std::optional<uint32_t> ownChangeCount;
++        bool readPermissionUnavailableLogged = false;
++        bool readPermissionDeniedLogged = false;
++    };
++
+     static std::unique_ptr<QOhosClipboardObject> makeInstance(
+         std::function<void(std::optional<PasteboardDataSource>)> &&pasteboardUpdatesNotifier);
+ 
+@@ -39,12 +50,6 @@ protected:
+     QOhosClipboardObject(std::function<void(std::optional<PasteboardDataSource>)> &&pasteboardUpdatesNotifier);
+ 
+ private:
+-    struct JsScopeData
+-    {
+-        std::shared_ptr<::OH_Pasteboard> pasteboard;
+-        std::shared_ptr<void> pasteboardDataChangedListenerHandle;
+-    };
+-
+     std::shared_ptr<QOhosConsumer<std::optional<PasteboardDataSource>>> m_pasteboardUpdatesNotifier;
+     std::shared_ptr<JsScopeData> m_jsScopeData;
+ };

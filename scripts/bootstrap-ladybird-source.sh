@@ -4,7 +4,7 @@ probe_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ladybird_source="${LADYBIRD_SOURCE_DIR:-$probe_root/.local/src/ladybird}"
 ladybird_revision="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["ladybirdRevision"])' "$probe_root/probes/core/dependencies.json")"
 mkdir -p "$(dirname "$ladybird_source")"
-if [[ ! -d "$ladybird_source/.git" ]]; then
+if [[ ! -e "$ladybird_source/.git" ]]; then
     git clone --no-checkout --depth 1 --filter=blob:none --single-branch \
         https://github.com/LadybirdBrowser/ladybird.git "$ladybird_source"
     git -C "$ladybird_source" fetch --depth 1 origin "$ladybird_revision"

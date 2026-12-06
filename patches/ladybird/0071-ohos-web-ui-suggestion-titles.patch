@@ -1,0 +1,45 @@
+diff --git a/UI/Qt/Autocomplete.cpp b/UI/Qt/Autocomplete.cpp
+index 256778a..15324d8 100644
+--- a/UI/Qt/Autocomplete.cpp
++++ b/UI/Qt/Autocomplete.cpp
+@@ -37,8 +37,25 @@
+ #include <QTextLayout>
+ #include <QTimer>
+ 
++#if defined(AK_OS_OHOS)
++extern "C" char const* LadybirdLocalizeUITextView(char const*, size_t, size_t*);
++#endif
++
+ namespace Ladybird {
+ 
++// NB: The browser's own pages are suggested with LibWebView's English titles (WebUI.cpp). On HarmonyOS they are shown
++//     in the interface language, as the pages' own titles are, from the catalogs the interface uses.
++static QString web_ui_page_title(String const& title)
++{
++#if defined(AK_OS_OHOS)
++    size_t length = 0;
++    auto const* translated = LadybirdLocalizeUITextView(reinterpret_cast<char const*>(title.bytes().data()), title.bytes().size(), &length);
++    return QString::fromUtf8(translated, static_cast<qsizetype>(length));
++#else
++    return qstring_from_ak_string(title);
++#endif
++}
++
+ // The suggestions are listed in the address field's surface, below the field, with this much room around them. The
+ // surface also draws the line between the field and the list, which is this tall.
+ static constexpr int LIST_PADDING = 6;
+@@ -168,9 +185,11 @@ public:
+         case UrlRole:
+             return qstring_from_ak_string(WebView::autocomplete_suggestion_display_text(suggestion));
+         case TitleRole:
+-            if (suggestion.title.has_value())
+-                return qstring_from_ak_string(*suggestion.title);
+-            return {};
++            if (!suggestion.title.has_value())
++                return {};
++            if (suggestion.source == WebView::AutocompleteSuggestionSource::WebUI)
++                return web_ui_page_title(*suggestion.title);
++            return qstring_from_ak_string(*suggestion.title);
+         case SubtitleRole:
+             if (suggestion.subtitle.has_value())
+                 return qstring_from_ak_string(*suggestion.subtitle);
