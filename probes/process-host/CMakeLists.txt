@@ -7,7 +7,7 @@ set(OHOS_SDK_ROOT "/Applications/DevEco-Studio.app/Contents/sdk/default/openharm
 set(sdk_headers "${OHOS_SDK_ROOT}/native/sysroot/usr/include")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk")
 # Use the real API declarations without replacing host libc/system headers.
-foreach(name AbilityKit IPCKit info native_window native_buffer)
+foreach(name AbilityKit IPCKit info native_window native_buffer hitrace)
     file(CREATE_LINK "${sdk_headers}/${name}" "${CMAKE_CURRENT_BINARY_DIR}/sdk/${name}" SYMBOLIC)
 endforeach()
 get_filename_component(root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -56,6 +56,19 @@ target_include_directories(touch-gestures PRIVATE "${root}/platform/ohos")
 target_compile_options(touch-gestures PRIVATE -UNDEBUG -Wall -Wextra)
 add_test(NAME touch-gestures COMMAND touch-gestures)
 set_tests_properties(touch-gestures PROPERTIES TIMEOUT 10)
+
+# Property tests for scroll/render invariants (I1-I7) and historical OHOS bugs.
+add_executable(scroll-and-bug-properties scroll_and_bug_properties.cpp
+    "${root}/platform/ohos/OhosTouchGestureRecognizer.cpp"
+    "${root}/platform/ohos/OhosSharedWindow.cpp"
+    "${root}/platform/ohos/OhosFrameTimeline.cpp"
+    "${root}/platform/ohos/ServicePolicy.cpp")
+target_include_directories(scroll-and-bug-properties PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/sdk" "${root}/platform/ohos")
+target_compile_definitions(scroll-and-bug-properties PRIVATE OHOS_SKIA_GLES OHOS_WEBGL_COMPOSITOR_SHARED_SANDBOX)
+target_compile_options(scroll-and-bug-properties PRIVATE -UNDEBUG -Wall -Wextra -Wno-unknown-attributes)
+target_link_libraries(scroll-and-bug-properties PRIVATE ${CMAKE_DL_LIBS})
+add_test(NAME scroll-and-bug-properties COMMAND scroll-and-bug-properties)
+set_tests_properties(scroll-and-bug-properties PROPERTIES TIMEOUT 20)
 
 find_package(Qt6 QUIET COMPONENTS Widgets)
 if(TARGET Qt6::Widgets)
