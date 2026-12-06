@@ -1,0 +1,741 @@
+diff --git a/Libraries/LibWeb/DOM/EventTarget.cpp b/Libraries/LibWeb/DOM/EventTarget.cpp
+index 2a8e9fd112..b3b46febad 100644
+--- a/Libraries/LibWeb/DOM/EventTarget.cpp
++++ b/Libraries/LibWeb/DOM/EventTarget.cpp
+@@ -300,6 +300,11 @@ static bool is_blocking_wheel_event_listener(DOMEventListener const& listener)
+     return AK::first_is_one_of(listener.type, u"wheel"sv, u"mousewheel"sv) && listener.passive != true;
+ }
+ 
++static bool is_blocking_touch_move_event_listener(DOMEventListener const& listener)
++{
++    return listener.type == u"touchmove"sv && listener.passive != true;
++}
++
+ static void invalidate_compositor_wheel_event_listener_state(EventTarget& event_target, DOMEventListener const& listener)
+ {
+     if (!is_blocking_wheel_event_listener(listener))
+@@ -1175,6 +1180,11 @@ bool EventTarget::has_blocking_wheel_event_listener() const
+     return m_data && m_data->event_listener_list.contains(is_blocking_wheel_event_listener);
+ }
+ 
++bool EventTarget::has_blocking_touch_move_event_listener() const
++{
++    return m_data && m_data->event_listener_list.contains(is_blocking_touch_move_event_listener);
++}
++
+ bool EventTarget::has_blocking_keyboard_event_listener() const
+ {
+     return m_data && m_data->event_listener_list.contains(is_blocking_keyboard_event_listener);
+diff --git a/Libraries/LibWeb/DOM/EventTarget.h b/Libraries/LibWeb/DOM/EventTarget.h
+index 8a78dc2c6e..939f83e45e 100644
+--- a/Libraries/LibWeb/DOM/EventTarget.h
++++ b/Libraries/LibWeb/DOM/EventTarget.h
+@@ -78,6 +78,7 @@ public:
+ 
+     bool has_event_listener(Utf16FlyString const& type) const;
+     bool has_blocking_wheel_event_listener() const;
++    bool has_blocking_touch_move_event_listener() const;
+     bool has_blocking_keyboard_event_listener() const;
+     bool has_event_listeners() const;
+ 
+diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
+index 75ae432e6e..4bfc136e9e 100644
+--- a/Libraries/LibWeb/Page/EventHandler.cpp
++++ b/Libraries/LibWeb/Page/EventHandler.cpp
+@@ -23,6 +23,7 @@
+ #include <LibWeb/CSS/ComputedValues.h>
+ #include <LibWeb/CSS/StyleComputer.h>
+ #include <LibWeb/CSS/StyleEngineInput.h>
++#include <LibWeb/CSS/StyleValues/StyleValueList.h>
+ #include <LibWeb/CSS/VisualViewport.h>
+ #include <LibWeb/Clipboard/ClipboardEvent.h>
+ #include <LibWeb/Compositor/NavigablePresenter.h>
+@@ -5015,6 +5016,7 @@ struct OhosTouchArbitration {
+     bool zoom { true };
+     bool moved { false };
+     bool page_owns { false };
++    bool can_fast_path_pan { false };
+     CSSPixelPoint start;
+ };
+ 
+@@ -5024,6 +5026,41 @@ static HashMap<i32, OhosTouchArbitration>& ohos_touch_arbitrations()
+     return arbitrations;
+ }
+ 
++static bool target_has_blocking_touch_move_listener(DOM::Node& node)
++{
++    for (DOM::Node* current = &node; current; current = current->parent_or_shadow_host()) {
++        if (current->has_blocking_touch_move_event_listener())
++            return true;
++    }
++    auto& document = node.document();
++    if (document.has_blocking_touch_move_event_listener())
++        return true;
++    if (auto window = document.window(); window && window->has_blocking_touch_move_event_listener())
++        return true;
++    return false;
++}
++
++static void apply_ohos_touch_action_keyword(CSS::Keyword keyword, bool& pan_x, bool& pan_y, bool& zoom)
++{
++    switch (keyword) {
++    case CSS::Keyword::PanX:
++    case CSS::Keyword::PanLeft:
++    case CSS::Keyword::PanRight:
++        pan_x = true;
++        break;
++    case CSS::Keyword::PanY:
++    case CSS::Keyword::PanUp:
++    case CSS::Keyword::PanDown:
++        pan_y = true;
++        break;
++    case CSS::Keyword::PinchZoom:
++        zoom = true;
++        break;
++    default:
++        break;
++    }
++}
++
+ // https://w3c.github.io/pointerevents/#determining-supported-direct-manipulation-behavior
+ static void restrict_ohos_touch_by_touch_action(OhosTouchArbitration& touch, DOM::Node& node)
+ {
+@@ -5032,27 +5069,42 @@ static void restrict_ohos_touch_by_touch_action(OhosTouchArbitration& touch, DOM
+         // INTEROP: A horizontal slider follows the finger sideways, as the sliders of Blink and WebKit do.
+         if (auto* input = as_if<HTML::HTMLInputElement>(*element); input && input->type_state() == HTML::HTMLInputElement::TypeAttributeState::Range)
+             touch.pan_x = false;
+-        auto property = CSS::CSSStyleProperties::create_resolved_style(DOM::AbstractElement { *element })->get_property(CSS::PropertyID::TouchAction);
+-        if (!property.has_value())
++        auto computed_style = element->computed_style();
++        if (!computed_style)
+             continue;
+-        auto value = property->value->to_string(CSS::SerializationMode::Normal);
+-        auto keywords = value.bytes_as_string_view();
+-        if (keywords.is_one_of("auto"sv, "manipulation"sv, ""sv))
++        auto value = computed_style->computed_style_value(CSS::PropertyID::TouchAction);
++        if (value->is_keyword()) {
++            auto keyword = value->to_keyword();
++            if (keyword == CSS::Keyword::Auto || keyword == CSS::Keyword::Manipulation)
++                continue;
++            if (keyword == CSS::Keyword::None) {
++                touch.pan_x = false;
++                touch.pan_y = false;
++                touch.zoom = false;
++                break;
++            }
++            bool pan_x = false;
++            bool pan_y = false;
++            bool zoom = false;
++            apply_ohos_touch_action_keyword(keyword, pan_x, pan_y, zoom);
++            touch.pan_x = touch.pan_x && pan_x;
++            touch.pan_y = touch.pan_y && pan_y;
++            touch.zoom = touch.zoom && zoom;
+             continue;
+-        bool pan_x = false;
+-        bool pan_y = false;
+-        bool zoom = false;
+-        for (auto keyword : keywords.split_view(' ')) {
+-            if (keyword.is_one_of("pan-x"sv, "pan-left"sv, "pan-right"sv))
+-                pan_x = true;
+-            else if (keyword.is_one_of("pan-y"sv, "pan-up"sv, "pan-down"sv))
+-                pan_y = true;
+-            else if (keyword == "pinch-zoom"sv)
+-                zoom = true;
+         }
+-        touch.pan_x = touch.pan_x && pan_x;
+-        touch.pan_y = touch.pan_y && pan_y;
+-        touch.zoom = touch.zoom && zoom;
++        if (value->is_value_list()) {
++            auto const& list = value->as_value_list();
++            if (list.size() == 0)
++                continue;
++            bool pan_x = false;
++            bool pan_y = false;
++            bool zoom = false;
++            for (size_t i = 0; i < list.size(); ++i)
++                apply_ohos_touch_action_keyword(list.value_at(i, false)->to_keyword(), pan_x, pan_y, zoom);
++            touch.pan_x = touch.pan_x && pan_x;
++            touch.pan_y = touch.pan_y && pan_y;
++            touch.zoom = touch.zoom && zoom;
++        }
+     }
+ }
+ 
+@@ -5443,6 +5495,9 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+                 another_finger_is_down = true;
+         }
+         touch.page_owns = (!touch.pan_x && !touch.pan_y && !touch.zoom) || (another_finger_is_down && !touch.zoom);
++        touch.can_fast_path_pan = !touch.page_owns && !another_finger_is_down
++            && touch.pan_x && touch.pan_y && touch.zoom
++            && !target_has_blocking_touch_move_listener(*target);
+         arbitrations.set(properties->pointer_id, touch);
+     } else if (is_touch && name == UIEvents::EventNames::pointermove && pointer.buttons) {
+         if (auto it = ohos_touch_arbitrations().find(properties->pointer_id); it != ohos_touch_arbitrations().end())
+@@ -5652,10 +5707,13 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+     if (is_touch) {
+         auto it = ohos_touch_arbitrations().find(properties->pointer_id);
+         bool page_owns = it != ohos_touch_arbitrations().end() && it->value.page_owns;
++        bool fast_path = name == UIEvents::EventNames::pointerdown && it != ohos_touch_arbitrations().end() && it->value.can_fast_path_pan;
+         if (name == UIEvents::EventNames::pointerup || cancelled)
+             ohos_touch_arbitrations().remove(properties->pointer_id);
+         if (page_owns)
+             return EventResult::Cancelled;
++        if (fast_path)
++            return EventResult::Accepted;
+     }
+ #endif
+     return EventResult::Handled;
+diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
+index 5105534159..fd2fb47611 100644
+--- a/Services/Compositor/CompositorState.cpp
++++ b/Services/Compositor/CompositorState.cpp
+@@ -1554,7 +1554,7 @@ void CompositorState::gpu_work_finished(u64 token)
+ 
+ void CompositorState::hand_off_once_gpu_work_is_scheduled([[maybe_unused]] u64 token)
+ {
+-#if defined(AK_OS_MACOS) || (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX))
++#if defined(AK_OS_MACOS) || (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX)) || defined(OHOS_SKIA_GLES)
+     auto& event_loop = Core::EventLoop::current();
+     auto deliver = [self = NonnullRefPtr { *this }, &event_loop, token] {
+         event_loop.deferred_invoke([self, token] {
+@@ -1565,7 +1565,7 @@ void CompositorState::hand_off_once_gpu_work_is_scheduled([[maybe_unused]] u64 t
+ #ifdef AK_OS_MACOS
+     // The window server's reads of an IOSurface wait for GPU work that is already scheduled to write it.
+     m_skia_backend_context->metal_context().when_committed_work_is_scheduled(move(deliver));
+-#elif defined(AK_OS_WINDOWS) && defined(USE_DIRECTX)
++#elif (defined(AK_OS_WINDOWS) && defined(USE_DIRECTX)) || defined(OHOS_SKIA_GLES)
+     deliver();
+ #else
+     VERIFY_NOT_REACHED();
+diff --git a/Services/Compositor/Rust/src/backing_stores.rs b/Services/Compositor/Rust/src/backing_stores.rs
+index c582faea5c..decc228138 100644
+--- a/Services/Compositor/Rust/src/backing_stores.rs
++++ b/Services/Compositor/Rust/src/backing_stores.rs
+@@ -257,7 +257,7 @@ const RESIZE_PADDING: i32 = 256;
+ // itself, and keeps reading it until it has composited the replacement. A third store lets the compositor keep
+ // rendering through that window instead of waiting for it.
+ fn backing_store_count_for(publication: StorePublication) -> usize {
+-    if cfg!(target_os = "macos") && publication != StorePublication::Unpublished {
++    if cfg!(any(target_os = "macos", target_env = "ohos")) && publication != StorePublication::Unpublished {
+         return 3;
+     }
+     2
+diff --git a/Services/Compositor/VSyncScheduler.cpp b/Services/Compositor/VSyncScheduler.cpp
+index 1787ebe5d2..3584a6549a 100644
+--- a/Services/Compositor/VSyncScheduler.cpp
++++ b/Services/Compositor/VSyncScheduler.cpp
+@@ -18,6 +18,14 @@
+ #    include <CoreGraphics/CoreGraphics.h>
+ #    include <CoreVideo/CoreVideo.h>
+ #    include <LibCore/EventLoop.h>
++#elif defined(AK_OS_OHOS)
++#    include <AK/Atomic.h>
++#    include <AK/AtomicRefCounted.h>
++#    include <AK/NonnullRefPtr.h>
++#    include <AK/RefPtr.h>
++#    include <LibCore/EventLoop.h>
++#    include <dlfcn.h>
++#    include <native_vsync/native_vsync.h>
+ #endif
+ 
+ namespace Compositor {
+@@ -346,6 +354,177 @@ OwnPtr<VSyncScheduler> create_vsync_scheduler(Optional<u64> display_id, Function
+     return make<TimerVSyncScheduler>(move(tick_callback));
+ }
+ 
++#elif defined(AK_OS_OHOS)
++
++namespace {
++
++struct OhosNativeVSyncApi {
++    void* library { dlopen("libnative_vsync.so", RTLD_NOW | RTLD_LOCAL) };
++    decltype(&OH_NativeVSync_Create) create { library ? reinterpret_cast<decltype(&OH_NativeVSync_Create)>(dlsym(library, "OH_NativeVSync_Create")) : nullptr };
++    decltype(&OH_NativeVSync_Destroy) destroy { library ? reinterpret_cast<decltype(&OH_NativeVSync_Destroy)>(dlsym(library, "OH_NativeVSync_Destroy")) : nullptr };
++    decltype(&OH_NativeVSync_RequestFrame) request_frame { library ? reinterpret_cast<decltype(&OH_NativeVSync_RequestFrame)>(dlsym(library, "OH_NativeVSync_RequestFrame")) : nullptr };
++    decltype(&OH_NativeVSync_GetPeriod) get_period { library ? reinterpret_cast<decltype(&OH_NativeVSync_GetPeriod)>(dlsym(library, "OH_NativeVSync_GetPeriod")) : nullptr };
++    decltype(&OH_NativeVSync_SetExpectedFrameRateRange) set_expected_range { library ? reinterpret_cast<decltype(&OH_NativeVSync_SetExpectedFrameRateRange)>(dlsym(library, "OH_NativeVSync_SetExpectedFrameRateRange")) : nullptr };
++
++    bool valid() const { return create && destroy && request_frame; }
++};
++
++OhosNativeVSyncApi const& ohos_vsync_api()
++{
++    static OhosNativeVSyncApi api;
++    return api;
++}
++
++}
++
++static void ohos_vsync_frame_callback(long long timestamp, void* data);
++
++class OhosVSyncState final : public AtomicRefCounted<OhosVSyncState> {
++public:
++    static RefPtr<OhosVSyncState> create(Core::EventLoop& event_loop, Function<void(MonotonicTime)>&& tick_callback)
++    {
++        auto const& api = ohos_vsync_api();
++        if (!api.valid())
++            return nullptr;
++        static constexpr char vsync_name[] = "LadybirdCompositor";
++        auto* vsync = api.create(vsync_name, sizeof(vsync_name) - 1);
++        if (!vsync)
++            return nullptr;
++        if (api.set_expected_range) {
++            OH_NativeVSync_ExpectedRateRange range { 30, 120, 120 };
++            (void)api.set_expected_range(vsync, &range);
++        }
++        auto state = adopt_ref(*new OhosVSyncState(event_loop, vsync));
++        state->tick_callback = move(tick_callback);
++        return state;
++    }
++
++    ~OhosVSyncState()
++    {
++        stop();
++    }
++
++    bool request_tick()
++    {
++        if (invalidated.load() || !vsync)
++            return false;
++        if (tick_requested.exchange(true))
++            return true;
++        if (ohos_vsync_api().request_frame(vsync, ohos_vsync_frame_callback, this) != 0) {
++            tick_requested.store(false);
++            return false;
++        }
++        return true;
++    }
++
++    void stop()
++    {
++        invalidated.store(true);
++        tick_requested.store(false);
++        if (!vsync)
++            return;
++        ohos_vsync_api().destroy(vsync);
++        vsync = nullptr;
++    }
++
++    bool is_valid() const { return !invalidated.load(); }
++
++    Core::EventLoop& event_loop;
++    Function<void(MonotonicTime)> tick_callback;
++    Atomic<bool> invalidated { false };
++    Atomic<bool> tick_requested { false };
++    Atomic<i64> most_recent_tick_time_nanoseconds { 0 };
++    Atomic<i64> hardware_period_nanoseconds { 0 };
++    OH_NativeVSync* vsync { nullptr };
++
++private:
++    OhosVSyncState(Core::EventLoop& event_loop, OH_NativeVSync* vsync)
++        : event_loop(event_loop)
++        , vsync(vsync)
++    {
++    }
++};
++
++static void ohos_vsync_frame_callback(long long timestamp, void* data)
++{
++    auto state = NonnullRefPtr { *static_cast<OhosVSyncState*>(data) };
++    auto now = MonotonicTime::now();
++    auto frame_time = now;
++    if (timestamp > 0 && AK::abs(now.nanoseconds() - static_cast<i64>(timestamp)) < 100'000'000)
++        frame_time = MonotonicTime {} + AK::Duration::from_nanoseconds(static_cast<i64>(timestamp));
++
++    state->most_recent_tick_time_nanoseconds.store(frame_time.nanoseconds());
++    if (state->vsync && ohos_vsync_api().get_period) {
++        long long period = 0;
++        if (ohos_vsync_api().get_period(state->vsync, &period) == 0 && period > 0)
++            state->hardware_period_nanoseconds.store(static_cast<i64>(period));
++    }
++
++    if (!state->tick_requested.exchange(false))
++        return;
++
++    state->event_loop.deferred_invoke([state = move(state), frame_time] {
++        if (!state->is_valid())
++            return;
++        state->tick_callback(frame_time);
++    });
++}
++
++class OhosNativeVSyncScheduler final : public VSyncScheduler {
++public:
++    AK_ALLOC_WITH_KMALLOC;
++
++    static OwnPtr<OhosNativeVSyncScheduler> try_create(Function<void(MonotonicTime)>&& tick_callback)
++    {
++        auto state = OhosVSyncState::create(Core::EventLoop::current(), move(tick_callback));
++        if (!state)
++            return nullptr;
++        return adopt_own(*new OhosNativeVSyncScheduler(state.release_nonnull()));
++    }
++
++    explicit OhosNativeVSyncScheduler(NonnullRefPtr<OhosVSyncState> state)
++        : m_state(move(state))
++    {
++    }
++
++    virtual ~OhosNativeVSyncScheduler() override
++    {
++        m_state->stop();
++    }
++
++    virtual void schedule(double) override
++    {
++        m_state->request_tick();
++    }
++
++    virtual Optional<MonotonicTime> most_recent_tick_time(MonotonicTime now, double refresh_rate) override
++    {
++        auto tick_time_nanoseconds = m_state->most_recent_tick_time_nanoseconds.load();
++        if (tick_time_nanoseconds == 0 || tick_time_nanoseconds > now.nanoseconds())
++            return {};
++
++        auto age_nanoseconds = now.nanoseconds() - tick_time_nanoseconds;
++        auto hardware_period = m_state->hardware_period_nanoseconds.load();
++        auto frame_interval_nanoseconds = hardware_period > 0
++            ? hardware_period
++            : static_cast<i64>((1'000'000'000.0 / refresh_rate) + 0.5);
++        if (age_nanoseconds >= frame_interval_nanoseconds)
++            return {};
++        return now - AK::Duration::from_nanoseconds(age_nanoseconds);
++    }
++
++private:
++    NonnullRefPtr<OhosVSyncState> m_state;
++};
++
++OwnPtr<VSyncScheduler> create_vsync_scheduler(Optional<u64>, Function<void(MonotonicTime)>&& tick_callback)
++{
++    if (auto scheduler = OhosNativeVSyncScheduler::try_create(move(tick_callback)); scheduler)
++        return scheduler;
++
++    return make<TimerVSyncScheduler>(move(tick_callback));
++}
++
+ #else
+ 
+ OwnPtr<VSyncScheduler> create_vsync_scheduler(Optional<u64>, Function<void(MonotonicTime)>&& tick_callback)
+diff --git a/Services/Compositor/WindowServer.cpp b/Services/Compositor/WindowServer.cpp
+index 759e70e69f..776b7fa23d 100644
+--- a/Services/Compositor/WindowServer.cpp
++++ b/Services/Compositor/WindowServer.cpp
+@@ -12,6 +12,8 @@
+ #    include <Compositor/CoreAnimationWindowServer.h>
+ #elif defined(AK_OS_WINDOWS) && defined(USE_DIRECTX)
+ #    include <Compositor/DirectCompositionWindowServer.h>
++#elif defined(OHOS_SKIA_GLES)
++#    include <ServicePolicy.h>
+ #endif
+ 
+ namespace Compositor {
+@@ -52,6 +54,10 @@ WindowServer::FrameHandOff WindowServer::frame_hand_off_through_presentation()
+ {
+ #ifdef AK_OS_MACOS
+     return FrameHandOff::OnceGpuWorkIsScheduled;
++#elif defined(OHOS_SKIA_GLES)
++    return Ladybird::OHOS::LadybirdGpuImageSharingActive()
++        ? FrameHandOff::OnceGpuWorkIsScheduled
++        : FrameHandOff::OnceGpuWorkIsFinished;
+ #else
+     return FrameHandOff::OnceGpuWorkIsFinished;
+ #endif
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index 19d376298d..76c799fc16 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -1454,10 +1454,11 @@ void Application::show_bookmark_popover()
+ 
+ bool Application::platform_reports_scroll_momentum() const
+ {
+-    // Only Qt on macOS sends momentum scroll events.
++    // Qt sends native platform momentum scroll events on macOS and HarmonyOS (NODE_ON_COASTING_AXIS_EVENT).
+     if (!m_application)
+         return true;
+-    return QGuiApplication::platformName() == QStringLiteral("cocoa");
++    auto const platform = QGuiApplication::platformName();
++    return platform == QStringLiteral("cocoa") || platform == QStringLiteral("ohos");
+ }
+ 
+ bool Application::platform_scrolls_elastically() const
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index f629e5cff0..64780d4241 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -189,9 +189,12 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+ 
+ #ifdef AK_OS_OHOS
+     setAttribute(Qt::WA_AcceptTouchEvents, true);
+-    m_ohos_touch_timer.setInterval(16);
++    m_ohos_touch_timer.setSingleShot(true);
+     m_ohos_touch_timer.setTimerType(Qt::PreciseTimer);
+     QObject::connect(&m_ohos_touch_timer, &QTimer::timeout, this, [this] { poll_ohos_touch_gestures(); });
++    m_ohos_wheel_end_timer.setSingleShot(true);
++    m_ohos_wheel_end_timer.setInterval(32);
++    QObject::connect(&m_ohos_wheel_end_timer, &QTimer::timeout, this, [this] { flush_ohos_wheel_end_awaiting_momentum(); });
+     on_finish_handling_mouse_event = [this](Web::MouseEvent const& event, Web::EventResult result) {
+         did_finish_ohos_touch_input(event, result);
+     };
+@@ -412,6 +415,11 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+ 
+ WebContentView::~WebContentView()
+ {
++#ifdef AK_OS_OHOS
++    m_ohos_touch_timer.stop();
++    m_ohos_wheel_end_timer.stop();
++    m_ohos_wheel_end_awaiting_momentum.reset();
++#endif
+ #if defined(Q_OS_MACOS)
+     // An assistive technology can still hold elements of this view's accessibility tree, which goes away with it.
+     uninstall_accessibility(this);
+@@ -594,6 +606,9 @@ static bool is_running_on_wayland()
+ 
+ bool wheel_event_scrolls_continuously(QWheelEvent const& wheel_event)
+ {
++    auto const* pointing_device = wheel_event.pointingDevice();
++    if (pointing_device && pointing_device->type() == QInputDevice::DeviceType::Mouse)
++        return false;
+     if (wheel_event.phase() != Qt::NoScrollPhase)
+         return true;
+     // Qt on Wayland reports every pointer device as a touchpad, but marks touchpad and continuous scrolling as
+@@ -601,7 +616,6 @@ bool wheel_event_scrolls_continuously(QWheelEvent const& wheel_event)
+     if (is_running_on_wayland())
+         return wheel_event.source() != Qt::MouseEventNotSynthesized;
+     // Some platforms deliver touchpad scrolling without scroll phases, so fall back to the type of the device.
+-    auto const* pointing_device = wheel_event.pointingDevice();
+     return pointing_device && pointing_device->type() == QInputDevice::DeviceType::TouchPad;
+ }
+ 
+@@ -992,6 +1006,10 @@ void WebContentView::mouseMoveEvent(QMouseEvent* event)
+ 
+ void WebContentView::mousePressEvent(QMouseEvent* event)
+ {
++#ifdef AK_OS_OHOS
++    flush_ohos_wheel_end_awaiting_momentum();
++    m_ohos_wheel_in_momentum = false;
++#endif
+     if (m_compositor_layer_picker.has_value()) {
+         if (event->button() == Qt::MouseButton::LeftButton) {
+             auto position = node_picker_position_for(*event);
+@@ -1096,6 +1114,25 @@ void WebContentView::wheelEvent(QWheelEvent* event)
+     }
+ #endif
+ 
++#ifdef AK_OS_OHOS
++    // HarmonyOS sends touchpad Axis(END) (Qt::ScrollEnd) shortly before CoastingAxis(BEGIN) (Qt::ScrollMomentum).
++    // Hold a non-momentum ScrollEnd briefly so coasting continues the same gesture and keeps Compositor scroll latch.
++    if (event->phase() == Qt::ScrollMomentum) {
++        m_ohos_wheel_end_timer.stop();
++        m_ohos_wheel_end_awaiting_momentum.reset();
++        m_ohos_wheel_in_momentum = true;
++    } else if (event->phase() == Qt::ScrollEnd && wheel_event_scrolls_continuously(*event) && !m_ohos_wheel_in_momentum) {
++        m_ohos_wheel_end_awaiting_momentum.reset(event->clone());
++        m_ohos_wheel_end_timer.start();
++        event->accept();
++        return;
++    } else {
++        flush_ohos_wheel_end_awaiting_momentum();
++        if (event->phase() == Qt::ScrollEnd || event->phase() == Qt::ScrollBegin || event->phase() == Qt::NoScrollPhase)
++            m_ohos_wheel_in_momentum = false;
++    }
++#endif
++
+     enqueue_native_event(Web::MouseEvent::Type::MouseWheel, *event);
+ }
+ 
+@@ -2195,9 +2232,12 @@ void WebContentView::hideEvent(QHideEvent* event)
+ {
+ #ifdef AK_OS_OHOS
+     {
++        flush_ohos_wheel_end_awaiting_momentum();
++        m_ohos_wheel_in_momentum = false;
+         // A hidden page keeps neither the fingers nor a scroll in progress.
+         cancel_ohos_touch_contacts();
+         m_ohos_touch_held_actions.clear();
++        m_ohos_touch_fast_path_pan = false;
+         std::vector<Ladybird::OHOS::GestureAction> actions;
+         m_ohos_touch.cancel(actions);
+         if (m_ohos_touch_owner == OhosTouchOwner::Browser) {
+@@ -2799,9 +2839,21 @@ bool WebContentView::handle_native_gesture_event(QNativeGestureEvent const& even
+ }
+ 
+ #ifdef AK_OS_OHOS
++static u64 ohos_touch_clock_us()
++{
++    return static_cast<u64>(MonotonicTime::now().nanoseconds() / 1000);
++}
++
+ static u64 ohos_touch_clock_ms()
+ {
+-    return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
++    return ohos_touch_clock_us() / 1000ULL;
++}
++
++void WebContentView::flush_ohos_wheel_end_awaiting_momentum()
++{
++    m_ohos_wheel_end_timer.stop();
++    if (auto wheel_end = std::exchange(m_ohos_wheel_end_awaiting_momentum, nullptr))
++        enqueue_native_event(Web::MouseEvent::Type::MouseWheel, *wheel_end);
+ }
+ 
+ QVariantMap WebContentView::ohos_touch_stats() const
+@@ -2839,7 +2891,7 @@ static u32 ohos_touch_sequence_of_pointer_id(i32 pointer_id)
+ 
+ // The page has this long to answer a touch's events before the view scrolls anyway, so a busy page does not hold the
+ // finger back.
+-static constexpr u64 ohos_touch_answer_timeout_ms = 250;
++static constexpr u64 ohos_touch_answer_timeout_ms = 100;
+ 
+ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+ {
+@@ -2856,6 +2908,8 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+     std::vector<Ladybird::OHOS::GestureAction> actions;
+ 
+     if (event.type() == QEvent::TouchBegin) {
++        flush_ohos_wheel_end_awaiting_momentum();
++        m_ohos_wheel_in_momentum = false;
+         // A touch that stops a fling only stops it, so the page does not see it either.
+         auto stops_fling = m_ohos_touch.is_flinging();
+         ++m_ohos_touch_sequence;
+@@ -2865,6 +2919,9 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+         m_ohos_touch_answered = 0;
+         m_ohos_touch_decide_after = 0;
+         m_ohos_touch_page_canceled = false;
++        m_ohos_touch_fast_path_pan = false;
++        m_ohos_last_fling_poll_us = 0;
++        m_ohos_fling_poll_queued = false;
+         m_ohos_touch_forwarding = !stops_fling;
+         m_ohos_touch_owner = stops_fling ? OhosTouchOwner::Browser : OhosTouchOwner::Undecided;
+         // Qt does not synthesize mouse events for touch that was accepted, so give the view focus here as a press would.
+@@ -2875,6 +2932,9 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+         ++m_ohos_touch_stats.cancels;
+         cancel_ohos_touch_contacts();
+         m_ohos_touch_held_actions.clear();
++        m_ohos_touch_fast_path_pan = false;
++        m_ohos_last_fling_poll_us = 0;
++        m_ohos_fling_poll_queued = false;
+         m_ohos_touch.cancel(actions);
+     } else {
+         // The page sees the contacts before the gesture they make.
+@@ -2884,6 +2944,8 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+                 switch (point.state()) {
+                 case QEventPoint::State::Pressed:
+                     if (contact == m_ohos_touch_contacts.end()) {
++                        if (!m_ohos_touch_contacts.empty())
++                            m_ohos_touch_fast_path_pan = false;
+                         m_ohos_touch_contacts.push_back({ point.id(), ohos_touch_pointer_id(m_ohos_touch_sequence, point.id()), point.position() });
+                         send_ohos_touch_contact(Web::MouseEvent::Type::MouseDown, m_ohos_touch_contacts.back(), &point);
+                     }
+@@ -2939,21 +3001,48 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+ 
+ void WebContentView::schedule_ohos_touch_polling()
+ {
+-    if (m_ohos_touch.needs_polling() || !m_ohos_touch_held_actions.empty()) {
+-        if (!m_ohos_touch_timer.isActive())
+-            m_ohos_touch_timer.start();
+-    } else {
+-        m_ohos_touch_timer.stop();
++    if (m_ohos_touch.is_flinging()) {
++        // Phase-lock fling to Compositor's DidPresentFrame (which arrives ~3ms after VSync, giving
++        // 5-13ms of headroom before the next VSync instead of racing LadybirdCompositor on the same edge).
++        // Keep a watchdog timer solely for the initial lift (if no drag frame is in flight) and scroll edges.
++        int const watchdog_ms = m_ohos_last_fling_poll_us == 0 ? 8 : 24;
++        m_ohos_touch_timer.start(watchdog_ms);
++        return;
+     }
++
++    m_ohos_last_fling_poll_us = 0;
++    auto const now_ms = ohos_touch_clock_ms();
++    u64 next_delay_ms = 0;
++    if (auto long_press_ms = m_ohos_touch.long_press_remaining_ms(now_ms); long_press_ms > 0)
++        next_delay_ms = long_press_ms;
++    if (!m_ohos_touch_held_actions.empty()) {
++        u64 elapsed = now_ms >= m_ohos_touch_hold_since_ms ? now_ms - m_ohos_touch_hold_since_ms : 0;
++        u64 remaining = elapsed >= ohos_touch_answer_timeout_ms ? 1 : ohos_touch_answer_timeout_ms - elapsed;
++        next_delay_ms = next_delay_ms == 0 ? remaining : AK::min(next_delay_ms, remaining);
++    }
++
++    if (next_delay_ms > 0)
++        m_ohos_touch_timer.start(static_cast<int>(AK::clamp<u64>(next_delay_ms, 1, 500)));
++    else
++        m_ohos_touch_timer.stop();
+ }
+ 
+ void WebContentView::poll_ohos_touch_gestures()
+ {
+-    auto const now = ohos_touch_clock_ms();
++    poll_ohos_touch_gestures_at(ohos_touch_clock_us());
++}
++
++void WebContentView::poll_ohos_touch_gestures_at(u64 now_us)
++{
++    auto const now_ms = now_us / 1000ULL;
+     std::vector<Ladybird::OHOS::GestureAction> actions;
+-    m_ohos_touch.poll(now, actions);
++    m_ohos_touch.poll_us(now_us, actions);
++    if (m_ohos_touch.is_flinging())
++        m_ohos_last_fling_poll_us = now_us;
++    else
++        m_ohos_last_fling_poll_us = 0;
+     apply_ohos_touch_actions(actions);
+-    if (!m_ohos_touch_held_actions.empty() && now - m_ohos_touch_hold_since_ms >= ohos_touch_answer_timeout_ms)
++    if (!m_ohos_touch_held_actions.empty() && now_ms - m_ohos_touch_hold_since_ms >= ohos_touch_answer_timeout_ms)
+         decide_ohos_touch_owner_if_possible(true);
+     schedule_ohos_touch_polling();
+ }
+@@ -3009,8 +3088,12 @@ void WebContentView::did_finish_ohos_touch_input(Web::MouseEvent const& event, W
+     if (ohos_touch_sequence_of_pointer_id(properties->pointer_id) != m_ohos_touch_sequence % 0x100000u)
+         return;
+     ++m_ohos_touch_answered;
+-    if (result == Web::EventResult::Cancelled && event.type != Web::MouseEvent::Type::MouseUp && event.type != Web::MouseEvent::Type::MouseCancel)
++    if (result == Web::EventResult::Cancelled && event.type != Web::MouseEvent::Type::MouseUp && event.type != Web::MouseEvent::Type::MouseCancel) {
+         m_ohos_touch_page_canceled = true;
++        m_ohos_touch_fast_path_pan = false;
++    } else if (event.type == Web::MouseEvent::Type::MouseDown && result == Web::EventResult::Accepted && m_ohos_touch_contacts.size() <= 1) {
++        m_ohos_touch_fast_path_pan = true;
++    }
+     decide_ohos_touch_owner_if_possible(false);
+ }
+ 
+@@ -3031,7 +3114,7 @@ void WebContentView::decide_ohos_touch_owner_if_possible(bool waited_long_enough
+     // Until the fingers make a gesture there is nothing to decide.
+     if (m_ohos_touch_held_actions.empty())
+         return;
+-    auto const answered_in_time = m_ohos_touch_answered >= m_ohos_touch_decide_after;
++    auto const answered_in_time = m_ohos_touch_fast_path_pan || m_ohos_touch_answered >= m_ohos_touch_decide_after;
+     if (!answered_in_time && !waited_long_enough)
+         return;
+     if (!answered_in_time)
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index 5930b0f70a..a62e92d0d6 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -303,12 +303,19 @@ private:
+     void apply_ohos_touch_actions(std::vector<Ladybird::OHOS::GestureAction> const&);
+     void apply_ohos_touch_action(Ladybird::OHOS::GestureAction const&);
+     void poll_ohos_touch_gestures();
++    void poll_ohos_touch_gestures_at(u64 now_us);
+     void schedule_ohos_touch_polling();
++    void flush_ohos_wheel_end_awaiting_momentum();
+     void send_ohos_touch_click(QPointF const& position, Qt::MouseButton);
+     void enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase);
+     Ladybird::OHOS::TouchGestureRecognizer m_ohos_touch;
+     Web::HTML::VisibilityState m_requested_visibility { Web::HTML::VisibilityState::Hidden };
+     QTimer m_ohos_touch_timer;
++    u64 m_ohos_last_fling_poll_us { 0 };
++    bool m_ohos_fling_poll_queued { false };
++    std::unique_ptr<QWheelEvent> m_ohos_wheel_end_awaiting_momentum;
++    QTimer m_ohos_wheel_end_timer;
++    bool m_ohos_wheel_in_momentum { false };
+     OhosTouchStats m_ohos_touch_stats;
+     bool m_ohos_touch_pinch_active { false };
+ 
+@@ -340,6 +347,7 @@ private:
+     u64 m_ohos_touch_hold_since_ms { 0 };
+     bool m_ohos_touch_page_canceled { false };
+     bool m_ohos_touch_forwarding { false };
++    bool m_ohos_touch_fast_path_pan { false };
+ #endif
+ #ifdef LADYBIRD_QT_USE_RHI_WIDGET
+     void schedule_frame_damage_repaint();

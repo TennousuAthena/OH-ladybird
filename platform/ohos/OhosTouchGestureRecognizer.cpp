@@ -240,7 +240,7 @@ void TouchGestureRecognizer::on_release(uint64_t now, int id, std::vector<Gestur
             m_mode = Mode::Momentum;
             m_fling_vx = vx;
             m_fling_vy = vy;
-            m_momentum_start = now;
+            m_momentum_start_us = now * 1000ULL;
             m_momentum_last_t = 0;
             m_momentum_x = m_last_x;
             m_momentum_y = m_last_y;
@@ -268,8 +268,24 @@ void TouchGestureRecognizer::on_release(uint64_t now, int id, std::vector<Gestur
     }
 }
 
+uint64_t TouchGestureRecognizer::long_press_remaining_ms(uint64_t now_ms) const
+{
+    if (m_mode != Mode::Pending || m_suppress_tap)
+        return 0;
+    if (now_ms >= m_press_time && now_ms - m_press_time >= m_config.long_press_ms)
+        return 1;
+    uint64_t elapsed = now_ms >= m_press_time ? now_ms - m_press_time : 0;
+    return m_config.long_press_ms - elapsed;
+}
+
 void TouchGestureRecognizer::poll(uint64_t now_ms, std::vector<GestureAction>& actions)
 {
+    poll_us(now_ms * 1000ULL, actions);
+}
+
+void TouchGestureRecognizer::poll_us(uint64_t now_us, std::vector<GestureAction>& actions)
+{
+    auto const now_ms = now_us / 1000ULL;
     if (m_mode == Mode::Pending && !m_suppress_tap) {
         if (now_ms >= m_press_time && now_ms - m_press_time >= m_config.long_press_ms) {
             actions.push_back({ .type = GestureAction::Type::LongPress, .x = m_start_x, .y = m_start_y });
@@ -282,7 +298,9 @@ void TouchGestureRecognizer::poll(uint64_t now_ms, std::vector<GestureAction>& a
         return;
 
     auto const tau = m_config.fling_time_constant_ms / 1000.0;
-    auto const t = now_ms > m_momentum_start ? static_cast<double>(now_ms - m_momentum_start) / 1000.0 : 0.0;
+    auto const t = now_us > m_momentum_start_us ? static_cast<double>(now_us - m_momentum_start_us) / 1'000'000.0 : 0.0;
+    if (t < m_momentum_last_t)
+        return;
     // Velocity decays as v0 * exp(-t / tau); the distance covered between two
     // polls is the exact integral, so late polls do not change the total.
     auto const travelled = tau * (std::exp(-m_momentum_last_t / tau) - std::exp(-t / tau));

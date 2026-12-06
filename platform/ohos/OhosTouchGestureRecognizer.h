@@ -77,6 +77,11 @@ public:
 
     // Drives time-based gestures: long press and momentum.
     void poll(uint64_t now_ms, std::vector<GestureAction>& actions);
+    // Microsecond-precision variant avoids 1 ms quantization jitter on 120 Hz (8.333 ms) displays.
+    void poll_us(uint64_t now_us, std::vector<GestureAction>& actions);
+
+    // Milliseconds remaining until long press triggers, or 0 if not waiting for a long press.
+    uint64_t long_press_remaining_ms(uint64_t now_ms) const;
 
     // The system took the touch sequence away.
     void cancel(std::vector<GestureAction>& actions);
@@ -146,7 +151,7 @@ private:
     // Momentum state.
     double m_fling_vx { 0 };
     double m_fling_vy { 0 };
-    uint64_t m_momentum_start { 0 };
+    uint64_t m_momentum_start_us { 0 };
     double m_momentum_last_t { 0 };
     double m_momentum_x { 0 };
     double m_momentum_y { 0 };

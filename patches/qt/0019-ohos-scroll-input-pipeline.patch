@@ -1,0 +1,391 @@
+diff --git a/src/plugins/platforms/ohos/qohosinputmethodeventhandler.cpp b/src/plugins/platforms/ohos/qohosinputmethodeventhandler.cpp
+index c47098ba..4c48c304 100644
+--- a/src/plugins/platforms/ohos/qohosinputmethodeventhandler.cpp
++++ b/src/plugins/platforms/ohos/qohosinputmethodeventhandler.cpp
+@@ -15,6 +15,7 @@
+ #include <algorithm>
+ #include <arkui/ui_input_event.h>
+ #include <chrono>
++#include <cmath>
+ #include <render/qohosview.h>
+ #include <typeinfo>
+ 
+@@ -407,45 +408,65 @@ void QOhosInputMethodEventHandler::onHoverEvent(const QOhosHoverEvent &hoverEven
+ 
+ void QOhosInputMethodEventHandler::onMouseWheelEvent(const QOhosWheelEvent &event, QWindow *window)
+ {
+-    constexpr int angleXMin = -120;
+-    constexpr int angleXMax = 120;
+-    constexpr int xAxisValueMultiplier = -10;
+-
+-    constexpr int angleYMin = angleXMin;
+-    constexpr int angleYMax = angleXMax;
+-    constexpr int yAxisValueMultiplier = xAxisValueMultiplier;
++    if (window == nullptr || window->screen() == nullptr)
++        return;
+ 
+     constexpr double wheelStepDegree = 15.0;
+     constexpr double wheelStepPixel = 21.0;
+-
+     constexpr double angleBaseValue = 8.0;
+     constexpr double directionMultiplier = -1.0;
+ 
+     QPoint pixelDelta;
+     QPoint angleDelta;
+ 
+-    static_cast<QOhosPlatformTheme *>(QGuiApplicationPrivate::platformTheme())->setWheelScrollLines(
+-        static_cast<int>(event.wheelScrollLines));
+-
+     auto *platformScreen = static_cast<QOhosPlatformScreen *>(window->screen()->handle());
++    const double dpr = platformScreen && platformScreen->pixelScalingCoefficient() > 0.0
++        ? static_cast<double>(platformScreen->pixelScalingCoefficient())
++        : 1.0;
++
++    Qt::ScrollPhase scrollPhase = event.scrollPhase;
+ 
+     if (event.eventToolType == UI_INPUT_EVENT_TOOL_TYPE_MOUSE) {
+-        angleDelta.setX(qBound(angleXMin, static_cast<int>(event.horizontalValue * xAxisValueMultiplier), angleXMax));
+-        angleDelta.setY(qBound(angleYMin, static_cast<int>(event.verticalValue * yAxisValueMultiplier), angleYMax));
+-
+-        auto mousePixelDeltaMultiplier = wheelStepPixel / wheelStepDegree / angleBaseValue;
+-        pixelDelta.setX(
+-            qRound(angleDelta.x() * mousePixelDeltaMultiplier * platformScreen->pixelScalingCoefficient()));
+-        pixelDelta.setY(
+-            qRound(angleDelta.y() * mousePixelDeltaMultiplier * platformScreen->pixelScalingCoefficient()));
++        if (event.wheelScrollLines > 0) {
++            static_cast<QOhosPlatformTheme *>(QGuiApplicationPrivate::platformTheme())->setWheelScrollLines(
++                static_cast<int>(event.wheelScrollLines));
++        }
++
++        // HarmonyOS mouse wheel axis values are reported in degrees (positive downward) and already include
++        // the user's scroll step. Convert degrees to Qt's 1/8-degree units without clamping multi-notch spins,
++        // and leave pixelDelta empty with NoScrollPhase so physical wheels stay discrete and smooth-scroll.
++        angleDelta.setX(qRound(event.horizontalValue * directionMultiplier * angleBaseValue));
++        angleDelta.setY(qRound(event.verticalValue * directionMultiplier * angleBaseValue));
++        scrollPhase = Qt::NoScrollPhase;
+     } else if (event.eventToolType == UI_INPUT_EVENT_TOOL_TYPE_TOUCHPAD) {
+-        auto touchpadAngleDeltaMultiplier =
+-            wheelStepDegree / wheelStepPixel / platformScreen->pixelScalingCoefficient() * angleBaseValue * directionMultiplier / event.wheelScrollLines;
+-        angleDelta.setX(qRound(event.horizontalValue * touchpadAngleDeltaMultiplier));
+-        angleDelta.setY(qRound(event.verticalValue * touchpadAngleDeltaMultiplier));
++        if (m_touchpadResidualWindow != window || scrollPhase == Qt::ScrollBegin) {
++            m_touchpadResidualWindow = window;
++            m_touchpadResidualX = 0.0;
++            m_touchpadResidualY = 0.0;
++        }
++
++        // HarmonyOS touchpad axis and coasting values are in physical pixels (px). Convert to Qt logical pixels
++        // (dp) and carry fractional subpixel residuals across frames so slow drags never quantize to zero.
++        const double logicalX = (event.horizontalValue * directionMultiplier / dpr) + m_touchpadResidualX;
++        const double logicalY = (event.verticalValue * directionMultiplier / dpr) + m_touchpadResidualY;
++        const int emittedX = static_cast<int>(std::llround(logicalX));
++        const int emittedY = static_cast<int>(std::llround(logicalY));
++        m_touchpadResidualX = logicalX - static_cast<double>(emittedX);
++        m_touchpadResidualY = logicalY - static_cast<double>(emittedY);
++
++        if (scrollPhase == Qt::ScrollEnd) {
++            m_touchpadResidualX = 0.0;
++            m_touchpadResidualY = 0.0;
++        }
++
++        pixelDelta.setX(emittedX);
++        pixelDelta.setY(emittedY);
+ 
+-        pixelDelta.setX(qRound(event.horizontalValue * directionMultiplier));
+-        pixelDelta.setY(qRound(event.verticalValue * directionMultiplier));
++        const int scrollLines = event.wheelScrollLines > 0 ? event.wheelScrollLines : 3;
++        const double touchpadAngleDeltaMultiplier =
++            wheelStepDegree / wheelStepPixel * angleBaseValue / static_cast<double>(scrollLines);
++        angleDelta.setX(qRound(logicalX * touchpadAngleDeltaMultiplier));
++        angleDelta.setY(qRound(logicalY * touchpadAngleDeltaMultiplier));
+     } else {
+         qOhosWarning(QtForOhos)
+             << Q_FUNC_INFO
+@@ -473,7 +494,7 @@ void QOhosInputMethodEventHandler::onMouseWheelEvent(const QOhosWheelEvent &even
+         pixelDelta,
+         angleDelta,
+         convertOhosToQtKeyboardModifiers(event.modifiers),
+-        event.scrollPhase,
++        scrollPhase,
+         source,
+         inverted);
+ }
+diff --git a/src/plugins/platforms/ohos/qohosinputmethodeventhandler.h b/src/plugins/platforms/ohos/qohosinputmethodeventhandler.h
+index ea235c31..663104be 100644
+--- a/src/plugins/platforms/ohos/qohosinputmethodeventhandler.h
++++ b/src/plugins/platforms/ohos/qohosinputmethodeventhandler.h
+@@ -149,6 +149,9 @@ private:
+     std::optional<QOhosMouseEvent> m_lastWsiMouseEvent;
+     std::optional<QWindowSystemInterfaceTouchEvent> m_lastWsiTouchEvent;
+     std::optional<std::int32_t> m_optNonClientAreaTouchPointerId;
++    QPointer<QWindow> m_touchpadResidualWindow;
++    double m_touchpadResidualX = 0.0;
++    double m_touchpadResidualY = 0.0;
+ };
+ 
+ QT_END_NAMESPACE
+diff --git a/src/plugins/platforms/ohos/render/qohosnativeaxiseventhandler.cpp b/src/plugins/platforms/ohos/render/qohosnativeaxiseventhandler.cpp
+index 19a58dce..3cd8a3f6 100644
+--- a/src/plugins/platforms/ohos/render/qohosnativeaxiseventhandler.cpp
++++ b/src/plugins/platforms/ohos/render/qohosnativeaxiseventhandler.cpp
+@@ -3,14 +3,29 @@
+ 
+ #include <render/qohosnativeaxiseventhandler.h>
+ 
++#include <functional>
+ #include <optional>
+ #include <qarkui/input.h>
+ #include <qarkui/qarkuiutils.h>
++#include <render/qohosbatchingrequestshandler.h>
++#include <vector>
+ 
+ QT_BEGIN_NAMESPACE
+ 
+ namespace {
+ 
++bool canCoalesceWheelEvents(const QOhosWheelEvent &previous, const QOhosWheelEvent &next)
++{
++    if (previous.eventToolType != next.eventToolType
++        || previous.scrollPhase != next.scrollPhase
++        || previous.modifiers != next.modifiers)
++        return false;
++
++    return previous.scrollPhase == Qt::NoScrollPhase
++        || previous.scrollPhase == Qt::ScrollUpdate
++        || previous.scrollPhase == Qt::ScrollMomentum;
++}
++
+ class QOhosAxisEventHandler final : public std::enable_shared_from_this<QOhosAxisEventHandler>
+ {
+ public:
+@@ -22,8 +37,11 @@ public:
+     void handleUiCoastingAxisEvent(::ArkUI_UIInputEvent *event);
+ 
+ private:
++    void enqueueWheelEvent(QOhosWheelEvent ohosWheelEvent);
++
+     QtOhos::QThreadSafeRef<QWindow> m_qWindowRef;
+     QtOhos::QThreadSafeRef<QOhosInputMethodEventHandler> m_imEventHandlerRef;
++    std::function<void(std::function<void(std::vector<QOhosWheelEvent> &)>)> m_wheelEventsHandler;
+ 
+     std::optional<QPointF> m_localPosition;
+     std::optional<QPointF> m_globalPosition;
+@@ -55,7 +73,6 @@ Qt::ScrollPhase convertArkUiCoastingAxisEventActionToQtScrollPhase(::ArkUI_Coast
+     case ::ARKUI_COASTING_AXIS_EVENT_PHASE_NONE:
+         return Qt::NoScrollPhase;
+     case ::ARKUI_COASTING_AXIS_EVENT_PHASE_BEGIN:
+-        return Qt::ScrollBegin;
+     case ::ARKUI_COASTING_AXIS_EVENT_PHASE_UPDATE:
+         return Qt::ScrollMomentum;
+     case ::ARKUI_COASTING_AXIS_EVENT_PHASE_END:
+@@ -73,6 +90,42 @@ QOhosAxisEventHandler::QOhosAxisEventHandler(
+ {
+ }
+ 
++void QOhosAxisEventHandler::enqueueWheelEvent(QOhosWheelEvent ohosWheelEvent)
++{
++    if (!m_wheelEventsHandler) {
++        auto weakSelf = QtOhos::makeWeakPtr(shared_from_this());
++        auto qWindowRef = m_qWindowRef;
++        auto imEventHandlerRef = m_imEventHandlerRef;
++        m_wheelEventsHandler = makeQtOhosBatchingQtRequestsHandler<std::vector<QOhosWheelEvent>>(
++            m_imEventHandlerRef.toQObjectThreadSafeRef(),
++            [weakSelf, qWindowRef, imEventHandlerRef](std::vector<QOhosWheelEvent> &&batch) {
++                auto sharedSelf = weakSelf.lock();
++                QWindow *qWindow = qWindowRef.data();
++                QOhosInputMethodEventHandler *eventHandler = imEventHandlerRef.data();
++                if (!sharedSelf || qWindow == nullptr || eventHandler == nullptr)
++                    return;
++
++                for (const auto &event : batch)
++                    eventHandler->onMouseWheelEvent(event, qWindow);
++            });
++    }
++
++    m_wheelEventsHandler([ohosWheelEvent = std::move(ohosWheelEvent)](std::vector<QOhosWheelEvent> &batch) {
++        if (!batch.empty() && canCoalesceWheelEvents(batch.back(), ohosWheelEvent)) {
++            auto &last = batch.back();
++            last.timestamp = ohosWheelEvent.timestamp;
++            last.localPoint = ohosWheelEvent.localPoint;
++            last.globalPoint = ohosWheelEvent.globalPoint;
++            last.horizontalValue += ohosWheelEvent.horizontalValue;
++            last.verticalValue += ohosWheelEvent.verticalValue;
++            if (ohosWheelEvent.wheelScrollLines > 0)
++                last.wheelScrollLines = ohosWheelEvent.wheelScrollLines;
++            return;
++        }
++        batch.push_back(ohosWheelEvent);
++    });
++}
++
+ void QOhosAxisEventHandler::handleUiAxisEvent(ArkUI_UIInputEvent *event)
+ {
+     auto eventTimestamp = OH_ArkUI_UIInputEvent_GetEventTime(event);
+@@ -82,8 +135,7 @@ void QOhosAxisEventHandler::handleUiAxisEvent(ArkUI_UIInputEvent *event)
+     double verticalAxisValue = OH_ArkUI_AxisEvent_GetVerticalAxisValue(event);
+     auto eventToolType = OH_ArkUI_UIInputEvent_GetToolType(event);
+     auto eventAxisAction = OH_ArkUI_AxisEvent_GetAxisAction(event);
+-    std::int32_t wheelScrollLines;
+-    wheelScrollLines = OH_ArkUI_AxisEvent_GetScrollStep(event);
++    std::int32_t wheelScrollLines = OH_ArkUI_AxisEvent_GetScrollStep(event);
+ 
+     const auto totalScale = OH_ArkUI_AxisEvent_GetPinchAxisScaleValue(event);
+ 
+@@ -92,7 +144,17 @@ void QOhosAxisEventHandler::handleUiAxisEvent(ArkUI_UIInputEvent *event)
+ 
+     m_localPosition = localPosition;
+     m_globalPosition = globalPosition;
+-    m_wheelScrollLines = wheelScrollLines;
++    if (wheelScrollLines > 0)
++        m_wheelScrollLines = wheelScrollLines;
++
++    const Qt::ScrollPhase scrollPhase = eventToolType == ::UI_INPUT_EVENT_TOOL_TYPE_MOUSE
++        ? Qt::NoScrollPhase
++        : convertArkUiAxisEventActionToQtScrollPhase(eventAxisAction);
++
++    // Physical mouse wheels emit discrete detents; ignore zero-delta phase-only bookends.
++    if (eventToolType == ::UI_INPUT_EVENT_TOOL_TYPE_MOUSE
++        && qFuzzyIsNull(horizontalAxisValue) && qFuzzyIsNull(verticalAxisValue))
++        return;
+ 
+     QOhosWheelEvent ohosWheelEvent = {
+         .timestamp = eventTimestamp,
+@@ -101,25 +163,17 @@ void QOhosAxisEventHandler::handleUiAxisEvent(ArkUI_UIInputEvent *event)
+         .horizontalValue = horizontalAxisValue,
+         .verticalValue = verticalAxisValue,
+         .eventToolType = eventToolType,
+-        .scrollPhase = convertArkUiAxisEventActionToQtScrollPhase(eventAxisAction),
++        .scrollPhase = scrollPhase,
+         .wheelScrollLines = wheelScrollLines,
+         .modifiers = readKeyModifiersFromOhosUiInputEvent(event),
+     };
+ 
+-    auto weakSelf = QtOhos::makeWeakPtr(shared_from_this());
+-    m_imEventHandlerRef.visitInQtThreadIfAlive(
+-        [weakSelf, ohosWheelEvent, qWindowRef = m_qWindowRef](auto &eventHandler) {
+-            auto sharedSelf = weakSelf.lock();
+-            if (!sharedSelf) {
+-                return;
+-            };
+-            eventHandler.onMouseWheelEvent(ohosWheelEvent, qWindowRef.data());
+-        });
++    enqueueWheelEvent(std::move(ohosWheelEvent));
+ }
+ 
+ void QOhosAxisEventHandler::handleUiCoastingAxisEvent(::ArkUI_UIInputEvent *event)
+ {
+-    if (!m_localPosition.has_value() || !m_globalPosition.has_value() || !m_wheelScrollLines.has_value()) {
++    if (!m_localPosition.has_value() || !m_globalPosition.has_value()) {
+         qOhosPrintfWarning(
+             "%s: Cannot create wheel event - incomplete data, ignoring coasting event.", Q_FUNC_INFO);
+         return;
+@@ -127,6 +181,8 @@ void QOhosAxisEventHandler::handleUiCoastingAxisEvent(::ArkUI_UIInputEvent *even
+ 
+     auto *coastingAxisEvent = QArkUi::callArkUi(
+         Q_OHOS_NAMED_FUNC(::OH_ArkUI_UIInputEvent_GetCoastingAxisEvent), event);
++    if (coastingAxisEvent == nullptr)
++        return;
+     auto eventTime = QArkUi::callArkUi(
+         Q_OHOS_NAMED_FUNC(::OH_ArkUI_CoastingAxisEvent_GetEventTime), coastingAxisEvent);
+     auto phase = QArkUi::callArkUi(
+@@ -145,20 +201,11 @@ void QOhosAxisEventHandler::handleUiCoastingAxisEvent(::ArkUI_UIInputEvent *even
+         .verticalValue = delta.y(),
+         .eventToolType = ::UI_INPUT_EVENT_TOOL_TYPE_TOUCHPAD,
+         .scrollPhase = convertArkUiCoastingAxisEventActionToQtScrollPhase(phase),
+-        .wheelScrollLines = m_wheelScrollLines.value(),
++        .wheelScrollLines = m_wheelScrollLines.value_or(3),
+         .modifiers = coastingAxisEventModifiersFallback,
+     };
+ 
+-    auto weakSelf = QtOhos::makeWeakPtr(shared_from_this());
+-    m_imEventHandlerRef.visitInQtThreadIfAlive(
+-        [weakSelf, ohosWheelEvent, qWindowRef = m_qWindowRef](auto &eventHandler) {
+-            auto sharedSelf = weakSelf.lock();
+-            QWindow *qWindow = qWindowRef.data();
+-            if (!sharedSelf || qWindow == nullptr)
+-                return;
+-
+-            eventHandler.onMouseWheelEvent(ohosWheelEvent, qWindow);
+-        });
++    enqueueWheelEvent(std::move(ohosWheelEvent));
+ }
+ 
+ }
+diff --git a/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp b/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp
+index 63061503..4bc9a81e 100644
+--- a/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp
++++ b/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp
+@@ -117,22 +117,6 @@ std::optional<QOhosTouchEventTouchPointData> tryMakeTouchEventPointData(
+     };
+ }
+ 
+-QInputDevice::DeviceType getTouchDeviceType(::OH_NativeXComponent *component, std::int32_t pointId)
+-{
+-    ::OH_NativeXComponent_EventSourceType sourceType = ::OH_NATIVEXCOMPONENT_SOURCE_TYPE_UNKNOWN;
+-    std::int32_t res = ::OH_NativeXComponent_GetTouchEventSourceType(component, pointId, &sourceType);
+-    if (res != ::OH_NATIVEXCOMPONENT_RESULT_SUCCESS) {
+-        qOhosCritical(QtForOhos)
+-            << "OH_NativeXComponent_GetTouchEventSourceType() failed,"
+-            << "pointId:" << pointId << "result:" << res;
+-        return QInputDevice::DeviceType::TouchPad;
+-    }
+-
+-    return sourceType == ::OH_NATIVEXCOMPONENT_SOURCE_TYPE_TOUCHSCREEN
+-        ? QInputDevice::DeviceType::TouchScreen
+-        : QInputDevice::DeviceType::TouchPad;
+-}
+-
+ bool isModifierKey(OH_NativeXComponent_KeyCode keyCode)
+ {
+     switch (keyCode) {
+@@ -249,14 +233,25 @@ void QOhosNativeXComponentInputHandler::handleTouchEvent(void *window)
+             });
+     }
+ 
++    const QInputDevice::DeviceType deviceType = sourceType == ::OH_NATIVEXCOMPONENT_SOURCE_TYPE_TOUCHSCREEN
++        ? QInputDevice::DeviceType::TouchScreen
++        : QInputDevice::DeviceType::TouchPad;
++
++    // Query keyboard modifiers once on touch press (or after key changes) rather than issuing six
++    // multimodal input IPC calls on every 120-240 Hz touch motion sample.
++    if (!m_hasCachedTouchModifiers || touchEvent.type == ::OH_NATIVEXCOMPONENT_DOWN) {
++        m_cachedTouchModifiers = readKeyModifiersFromKeyState(
++            QSpan(keysToModifiers.data(), keysToModifiers.size()));
++        m_hasCachedTouchModifiers = true;
++    }
++
+     m_optTouchEventsHandler(
+         TouchEvent{
+             .timestamp = std::chrono::steady_clock::now(),
+             .touchTimeStamp = std::chrono::nanoseconds(touchEvent.timeStamp),
+             .touchPoints = validTouchPoints,
+-            .deviceType = getTouchDeviceType(m_xComponent.handle(), touchEvent.id),
+-            .modifiers = readKeyModifiersFromKeyState(
+-                QSpan(keysToModifiers.data(), keysToModifiers.size())),
++            .deviceType = deviceType,
++            .modifiers = m_cachedTouchModifiers,
+         });
+ }
+ 
+@@ -433,6 +428,8 @@ void QOhosNativeXComponentInputHandler::handleKeyEvent()
+ 
+     const auto keyModifiers = readKeyModifiersFromKeyState(
+         QSpan(keysToModifiers.data(), keysToModifiers.size()));
++    m_cachedTouchModifiers = keyModifiers;
++    m_hasCachedTouchModifiers = true;
+ 
+     auto ohosKeyEvent = makeQOhosXComponentKeyEvent(keyAction, keyCode, keyModifiers);
+ 
+diff --git a/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.h b/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.h
+index 22dc7387..9429ac48 100644
+--- a/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.h
++++ b/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.h
+@@ -65,6 +65,8 @@ private:
+     QOhosConsumer<TouchEvent> m_optTouchEventsHandler;
+ 
+     std::shared_ptr<QOhosKeyEvent> m_lastKeyEvent;
++    QFlags<OhosKeyboardModifier> m_cachedTouchModifiers;
++    bool m_hasCachedTouchModifiers = false;
+ };
+ 
+ QT_END_NAMESPACE
