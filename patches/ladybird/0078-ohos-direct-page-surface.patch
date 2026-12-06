@@ -1,0 +1,394 @@
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+index fab9cf3e7e..4082701970 100644
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -5575,7 +5575,7 @@ NonnullRefPtr<Core::Promise<LexicalPath>> ViewImplementation::take_screenshot(Sc
+             visible_bitmap = frame->shared_image_buffer->bitmap_if_present();
+ #ifdef AK_OS_OHOS
+         if (Ladybird::OHOS::LadybirdGpuImageSharingActive())
+-            return Core::Promise<LexicalPath>::rejected(Error::from_string_literal("Shared visible screenshot is not available yet"));
++            visible_bitmap = nullptr;
+ #endif
+         if (visible_bitmap)
+             return write_screenshot(visible_bitmap.ptr());
+diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
+index fd2fb47611..89316471ab 100644
+--- a/Services/Compositor/CompositorState.cpp
++++ b/Services/Compositor/CompositorState.cpp
+@@ -1747,12 +1747,17 @@ RustFFI::FfiRasterHost CompositorState::raster_host(CompositorState& state)
+             return state_of(host).build_sublayers(Context { context_id }, sublayers);
+         },
+         .destroy_sublayers = [](void* sublayers) { delete static_cast<Vector<RemoteSublayer>*>(sublayers); },
+-        .submit_frame = [](void* host, [[maybe_unused]] u64 context, [[maybe_unused]] i32 bitmap, Gfx::PaintingSurface const* surface) {
++        .submit_frame = [](void* host, [[maybe_unused]] u64 context, [[maybe_unused]] i32 bitmap, [[maybe_unused]] i32 painted_width, [[maybe_unused]] i32 painted_height, Gfx::PaintingSurface const* surface, bool* presented_directly) {
+             auto* target = const_cast<Gfx::PaintingSurface*>(surface);
++            if (presented_directly)
++                *presented_directly = false;
+ #ifdef OHOS_SKIA_GLES
+             if (target) {
+-                Ladybird::OHOS::SharedImageFrame frame(context, bitmap, *target);
+-                return state_of(host).submit_frame(target);
++                Ladybird::OHOS::SharedImageFrame frame(context, bitmap, painted_width, painted_height, *target);
++                auto token = state_of(host).submit_frame(target);
++                if (presented_directly)
++                    *presented_directly = frame.presented_directly;
++                return token;
+             }
+ #endif
+             return state_of(host).submit_frame(target);
+diff --git a/Services/Compositor/Rust/src/core/presenting.rs b/Services/Compositor/Rust/src/core/presenting.rs
+index 63bf7cb15a..e07c072005 100644
+--- a/Services/Compositor/Rust/src/core/presenting.rs
++++ b/Services/Compositor/Rust/src/core/presenting.rs
+@@ -501,9 +501,24 @@ impl CompositorCore {
+ 
+         // A frame without a store still waits for what was drawn into the surfaces that the window server shows above
+         // the store, such as a canvas that presented.
+-        let token = self
+-            .raster
+-            .submit_frame(context_id, prepared_frame.bitmap_id, prepared_frame.rendered_surface.as_ref());
++        let painted_size = IntSize {
++            width: pending_frame.viewport_rect.width,
++            height: pending_frame.viewport_rect.height,
++        };
++        let (token, presented_directly) = self.raster.submit_frame(
++            context_id,
++            prepared_frame.bitmap_id,
++            painted_size,
++            prepared_frame.rendered_surface.as_ref(),
++        );
++        #[cfg(target_env = "ohos")]
++        let frame_id = if presented_directly {
++            frame_id | (1u64 << 62)
++        } else {
++            frame_id
++        };
++        #[cfg(not(target_env = "ohos"))]
++        let _ = presented_directly;
+         let shows_in_remote_layer = presenting.store_publication() == StorePublication::ShownInRemoteLayer;
+         // A frame that the window server shows nothing above needs no list, which a remote layer makes when it shows
+         // the frame.
+@@ -540,10 +555,18 @@ impl CompositorCore {
+         // Handing the frame to the client before its GPU work finishes keeps it ahead of the window server's deadline for
+         // the next refresh. A client that reads frames from CPU memory does not wait for that work, so it gets each frame
+-        // once it is done.
++        // once it is done. On OHOS, direct XComponent GPU presentation already queued an explicit GPU-fenced swap, while
++        // CPU fallback frames still wait for completion.
++        #[cfg(target_env = "ohos")]
++        let hands_off_early = presenting.presents_to_client
++            && self.gpu.has_gpu
++            && !presenting.presents_from_cpu_memory
++            && presented_directly
++            && self.frame_hand_off(context_id) == FrameHandOff::OnceGpuWorkIsScheduled;
++        #[cfg(not(target_env = "ohos"))]
+         let hands_off_early = presenting.presents_to_client
+             && self.gpu.has_gpu
+             && !presenting.presents_from_cpu_memory
+             && self.frame_hand_off(context_id) == FrameHandOff::OnceGpuWorkIsScheduled;
+         drop(presenting);
+         if hands_off_early {
+             self.raster.hand_off_once_gpu_work_is_scheduled(token);
+diff --git a/Services/Compositor/Rust/src/raster_host.rs b/Services/Compositor/Rust/src/raster_host.rs
+index 01a127fe2f..ac35ecbd4f 100644
+--- a/Services/Compositor/Rust/src/raster_host.rs
++++ b/Services/Compositor/Rust/src/raster_host.rs
+@@ -394,7 +394,7 @@ pub struct FfiRasterHost {
+ 
+     /// Submits the GPU work drawn into the surface, or into the surfaces the window server shows where it is null,
+     /// answering a token that `compositor_core_gpu_work_finished` hands back once it is done, on a later turn.
+-    pub submit_frame: unsafe extern "C" fn(*mut c_void, u64, i32, *const PaintingSurface) -> u64,
++    pub submit_frame: unsafe extern "C" fn(*mut c_void, u64, i32, i32, i32, *const PaintingSurface, *mut bool) -> u64,
+     /// Calls `compositor_core_frame_ready_for_hand_off` with the token on a later turn, once the work is scheduled.
+     pub hand_off_once_gpu_work_is_scheduled: unsafe extern "C" fn(*mut c_void, u64),
+     /// Writes the window server of a new presentation, or nothing where frames reach the screen only through the
+@@ -876,10 +876,10 @@ impl RasterHost {
+     /// When a frame shown through the presentation can be handed to it.
+     pub fn frame_hand_off_through_presentation() -> FrameHandOff {
+-        if cfg!(target_os = "macos") {
++        if cfg!(any(target_os = "macos", target_env = "ohos")) {
+             FrameHandOff::OnceGpuWorkIsScheduled
+         } else {
+             FrameHandOff::OnceGpuWorkIsFinished
+         }
+     }
+ 
+     pub fn window_server_frame_hand_off(&self, window_server: &WindowServerObject) -> FrameHandOff {
+@@ -888,10 +888,28 @@ impl RasterHost {
+         unsafe { (self.0.window_server_frame_hand_off)(window_server.as_ptr()) }
+     }
+ 
+-    pub fn submit_frame(&self, context_id: CompositorContextId, bitmap_id: i32, surface: Option<&Rc<PaintingSurface>>) -> u64 {
++    pub fn submit_frame(
++        &self,
++        context_id: CompositorContextId,
++        bitmap_id: i32,
++        painted_size: IntSize,
++        surface: Option<&Rc<PaintingSurface>>,
++    ) -> (u64, bool) {
+         let surface = surface.map_or(std::ptr::null(), Rc::as_ptr);
++        let mut presented_directly = false;
+         // SAFETY: The host outlives this, and the surface is live.
+-        unsafe { (self.0.submit_frame)(self.host(), context_id.0, bitmap_id, surface) }
++        let token = unsafe {
++            (self.0.submit_frame)(
++                self.host(),
++                context_id.0,
++                bitmap_id,
++                painted_size.width,
++                painted_size.height,
++                surface,
++                &mut presented_directly,
++            )
++        };
++        (token, presented_directly)
+     }
+ 
+     pub fn hand_off_once_gpu_work_is_scheduled(&self, token: u64) {
+diff --git a/UI/Qt/RemoteView.cpp b/UI/Qt/RemoteView.cpp
+index 49bd079aef..710eee6b18 100644
+--- a/UI/Qt/RemoteView.cpp
++++ b/UI/Qt/RemoteView.cpp
+@@ -198,6 +198,7 @@ void RemoteView::did_install_backing_stores(u64 page_id, Vector<i32> bitmap_ids,
+         return;
+     }
+     m_backing_stores_page_id = page_id;
++    did_install_backing_stores_for_page(page_id);
+ }
+ 
+ void RemoteView::did_present_backing_store(u64 page_id, i32 bitmap_id, Gfx::IntSize size, double device_pixel_ratio)
+diff --git a/UI/Qt/RemoteView.h b/UI/Qt/RemoteView.h
+index c33ee6678f..a69019f8f5 100644
+--- a/UI/Qt/RemoteView.h
++++ b/UI/Qt/RemoteView.h
+@@ -284,6 +284,7 @@ public:
+ 
+ protected:
+     virtual void show_context_menu(Menu&, Gfx::IntPoint) { }
++    virtual void did_install_backing_stores_for_page(u64) { }
+     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) { }
+     // The handle's kind is None when the view has no remote layer, and goes on showing backing stores.
+     virtual void remote_layer_changed(Compositing::RemoteLayerHostHandle) { }
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index 64780d4241..87a7b37289 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -189,6 +189,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+ 
+ #ifdef AK_OS_OHOS
+     setAttribute(Qt::WA_AcceptTouchEvents, true);
++    m_ohos_page_surface.attach(*this);
+     m_ohos_touch_timer.setSingleShot(true);
+     m_ohos_touch_timer.setTimerType(Qt::PreciseTimer);
+     QObject::connect(&m_ohos_touch_timer, &QTimer::timeout, this, [this] { poll_ohos_touch_gestures(); });
+@@ -345,11 +346,14 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
+         if (m_screenshot_selection_overlay)
+             m_screenshot_selection_overlay->page_did_paint();
+ 
++#ifdef AK_OS_OHOS
++        if (exchange(m_ohos_skip_next_repaint, false))
++            return;
++#endif
++
+         // Nothing of the page shows while an overlay covers it, which repaints the page once it goes away.
+         if (!is_page_covered_by_overlay()) {
+-#ifdef AK_OS_OHOS
+-            m_ohos_repaint.schedule_frame(*this, device_pixel_ratio());
+-#elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
++#ifdef LADYBIRD_QT_USE_RHI_WIDGET
+             schedule_frame_damage_repaint();
+ #else
+             schedule_repaint();
+@@ -1231,9 +1235,6 @@ Optional<WebContentView::Paintable> WebContentView::current_paintable() const
+ 
+ void WebContentView::schedule_repaint()
+ {
+-#ifdef AK_OS_OHOS
+-    m_ohos_repaint.request_full_repaint();
+-#endif
+ #if defined(LADYBIRD_QT_USE_VULKAN_WINDOW)
+ #    ifdef LADYBIRD_HAS_WAYLAND_GPU_QUERY
+     release_retired_backing_stores_no_longer_painted();
+@@ -1276,11 +1277,40 @@ void WebContentView::schedule_frame_damage_repaint()
+ }
+ #endif
+ 
++#ifdef AK_OS_OHOS
++static u64 ohos_touch_clock_us();
++#endif
++
++void WebContentView::did_install_backing_stores_for_page([[maybe_unused]] u64 page_id)
++{
++#ifdef AK_OS_OHOS
++    m_ohos_page_surface.set_context_id(*this, page_id);
++#endif
++}
++
+ void WebContentView::did_accept_presented_backing_store([[maybe_unused]] i32 bitmap_id, Gfx::IntRect damage_rect)
+ {
+ #ifdef AK_OS_OHOS
+-    m_ohos_repaint.accept_damage(damage_rect, backing_stores_page_id(), bitmap_id);
+-    m_ohos_shared_image.accept(backing_stores_page_id(), bitmap_id);
++    (void)damage_rect;
++    bool const presented_directly = Ladybird::OHOS::LadybirdScrollCurrentDirect(backing_stores_page_id(), bitmap_id);
++    m_ohos_page_surface.set_suppressed(*this, scales_frames_to_fit());
++    m_ohos_skip_next_repaint = m_ohos_page_surface.note_presented_frame(*this, backing_stores_page_id(), presented_directly);
++    if (m_ohos_touch.is_flinging() && !m_ohos_fling_poll_queued) {
++        auto const now_us = ohos_touch_clock_us();
++        if (m_ohos_last_fling_poll_us == 0 || (now_us >= m_ohos_last_fling_poll_us && (now_us - m_ohos_last_fling_poll_us) >= 4000)) {
++            m_ohos_fling_poll_queued = true;
++            QMetaObject::invokeMethod(
++                this,
++                [this] {
++                    m_ohos_fling_poll_queued = false;
++                    if (m_ohos_touch.is_flinging())
++                        poll_ohos_touch_gestures_at(ohos_touch_clock_us());
++                },
++                Qt::QueuedConnection);
++        } else {
++            m_ohos_touch_timer.start(4);
++        }
++    }
+ #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+     if (m_has_pending_frame_damage)
+         m_pending_frame_damage.unite(damage_rect);
+@@ -1307,12 +1317,13 @@ void WebContentView::paintEvent(QPaintEvent* event)
+     }
+ #    endif
+ 
+-#ifdef AK_OS_OHOS
+-    auto observation = m_ohos_repaint.observe_paint(*this, *event);
+-#else
+     (void)event;
+-#endif
+     QPainter painter(this);
++#ifdef AK_OS_OHOS
++    m_ohos_page_surface.set_suppressed(*this, scales_frames_to_fit());
++    if (m_ohos_page_surface.paint_hole(painter, *this))
++        return;
++#endif
+     painter.scale(1 / device_pixel_ratio(), 1 / device_pixel_ratio());
+ 
+     auto paintable = current_paintable();
+@@ -1333,24 +1344,12 @@ void WebContentView::paintEvent(QPaintEvent* event)
+         if (scales_frames_to_fit() && !bitmap_size.is_empty()) {
+             auto destination = rect_fitting_frame(bitmap_size, m_viewport_size);
+             painter.fillRect(QRect(0, 0, m_viewport_size.width(), m_viewport_size.height()), fallback_color);
+-#ifdef AK_OS_OHOS
+-            painter.save();
+-            painter.translate(destination.x(), destination.y());
+-            painter.scale(static_cast<qreal>(destination.width()) / bitmap_size.width(), static_cast<qreal>(destination.height()) / bitmap_size.height());
+-            bool shared = m_ohos_shared_image.paint(painter, *this, *event, q_image.size(), source_rect.size());
+-            painter.restore();
+-            if (shared)
+-                return;
+-#endif
+             painter.setRenderHint(QPainter::SmoothPixmapTransform);
+             painter.drawImage(QRect(destination.x(), destination.y(), destination.width(), destination.height()), q_image, source_rect);
+             return;
+         }
+ 
+-#ifdef AK_OS_OHOS
+-        if (!m_ohos_shared_image.paint(painter, *this, *event, q_image.size(), source_rect.size()))
+-#endif
+-            painter.drawImage(QPoint(0, 0), q_image, source_rect);
++        painter.drawImage(QPoint(0, 0), q_image, source_rect);
+ 
+         if (bitmap_size.width() < m_viewport_size.width()) {
+             painter.fillRect(bitmap_size.width(), 0, m_viewport_size.width() - bitmap_size.width(), bitmap->height(), fallback_color);
+@@ -1402,12 +1401,8 @@ RefPtr<Gfx::Bitmap const> WebContentView::cpu_bitmap_to_paint(Paintable const& p
+ QImage WebContentView::visible_snapshot() const
+ {
+ #ifdef AK_OS_OHOS
+-    if (m_ohos_shared_image.enabled()) {
+-        auto bitmap = m_ohos_shared_image.capture_visible_bitmap(*const_cast<WebContentView*>(this));
+-        if (!bitmap)
+-            return {};
+-        return QImage(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_ARGB32).copy();
+-    }
++    if (m_ohos_page_surface.is_presenting_directly())
++        return {};
+ #endif
+     auto paintable = current_paintable();
+     if (!paintable.has_value())
+@@ -1442,18 +1437,16 @@ QImage WebContentView::visible_snapshot() const
+ 
+ bool WebContentView::holds_displayed_frame() const
+ {
++#ifdef AK_OS_OHOS
++    if (m_ohos_page_surface.is_presenting_directly())
++        return false;
++#endif
+     auto paintable = current_paintable();
+     return paintable.has_value() && paintable->shared_image_buffer;
+ }
+ 
+ void WebContentView::take_visible_snapshot(Function<void(QImage)> on_snapshot)
+ {
+-#ifdef AK_OS_OHOS
+-    if (m_ohos_shared_image.enabled()) {
+-        on_snapshot(visible_snapshot());
+-        return;
+-    }
+-#endif
+     if (holds_displayed_frame() || !current_paintable().has_value()) {
+         on_snapshot(visible_snapshot());
+         return;
+@@ -2056,9 +2049,6 @@ void WebContentView::show_crash_report_review()
+ void WebContentView::resizeEvent(QResizeEvent* event)
+ {
+     WebContentViewBase::resizeEvent(event);
+-#ifdef AK_OS_OHOS
+-    m_ohos_repaint.request_full_repaint();
+-#endif
+ #ifdef LADYBIRD_QT_USE_IOSURFACE_LAYER
+     update_iosurface_layer_frame();
+     synchronize_resize_with_remote_layer();
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index a62e92d0d6..b869c79a70 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -42,7 +42,7 @@
+ #include <memory>
+ 
+ #ifdef AK_OS_OHOS
+-#    include <OhosRepaintAdapter.h>
+-#    include <OhosSharedImageConsumer.h>
++#    include <OhosFrameTimeline.h>
++#    include <OhosPageSurface.h>
+ #    include <OhosTouchGestureRecognizer.h>
+ #    include <QTouchEvent>
+@@ -135,7 +135,6 @@ class WebContentView final
+ {
+     Q_OBJECT
+ #ifdef AK_OS_OHOS
+-    Q_PROPERTY(QVariantMap ohosPaintMetrics READ ohos_paint_metrics)
+     Q_PROPERTY(QVariantMap ohosTouchStats READ ohos_touch_stats)
+ #endif
+ public:
+@@ -156,7 +155,6 @@ public:
+     void hide_image_over_page();
+ 
+ #ifdef AK_OS_OHOS
+-    QVariantMap ohos_paint_metrics() const { return m_ohos_repaint.metrics(); }
+     QVariantMap ohos_touch_stats() const;
+     void set_system_visibility_state(Web::HTML::VisibilityState);
+ #endif
+@@ -244,6 +242,7 @@ private:
+     virtual void show_context_menu(Menu&, Gfx::IntPoint widget_position) override;
+     virtual Optional<ScreenRects> screen_rects() const override;
+     virtual void update_zoom() override;
++    virtual void did_install_backing_stores_for_page(u64) override;
+     virtual void did_accept_presented_backing_store(i32, Gfx::IntRect) override;
+ 
+     Web::DevicePixelSize viewport_size() const;
+@@ -278,8 +277,8 @@ private:
+     void update_cursor(Gfx::Cursor cursor);
+     void schedule_repaint();
+ #ifdef AK_OS_OHOS
+-    OHLadybird::OhosRepaintAdapter m_ohos_repaint;
+-    Ladybird::OHOS::OhosSharedImageConsumer m_ohos_shared_image;
++    Ladybird::OHOS::OhosPageSurface m_ohos_page_surface;
++    bool m_ohos_skip_next_repaint { false };
+ 
+     // Touch gestures: the OHOS Qt plugin delivers QTouchEvent. Without handling it, Qt turns a finger drag into a mouse
+     // drag (text selection), so pages could not be scrolled or zoomed by touch.

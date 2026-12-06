@@ -66,6 +66,7 @@ uint64_t LadybirdScrollTraceStamp()
 }
 void LadybirdScrollTrace(unsigned stage, uint64_t context, uint64_t related, uint64_t identity)
 {
+    identity &= ~ohos_direct_present_bit;
     if (!identity || !OH_HiTrace_IsTraceEnabled()) return;
     char name[112];
     snprintf(name, sizeof(name), "LB12/%u/%llu/%llu", stage,
@@ -161,6 +162,11 @@ uint64_t LadybirdScrollCurrentId(int bitmap)
 {
     return current_frame.bitmap == bitmap ? current_frame.identity : 0;
 }
+bool LadybirdScrollCurrentDirect(uint64_t page, int bitmap)
+{
+    return current_frame.context == page && current_frame.bitmap == bitmap
+        && (current_frame.identity & ohos_direct_present_bit) != 0;
+}
 void LadybirdScrollQtReceipt(uint64_t page, int bitmap, uint64_t identity)
 {
     current_frame = { page, identity, bitmap };
@@ -174,8 +180,9 @@ uint64_t LadybirdFrameTimelineToken(uint64_t context, int bitmap)
         if (found != s.latest_receipts.end() && found->second.first == bitmap && found->second.second)
             return found->second.second;
     }
-    return current_frame.context == context && current_frame.bitmap == bitmap && current_frame.identity
-        ? trace_bit | current_frame.identity : 0;
+    auto clean_id = current_frame.identity & ~ohos_direct_present_bit;
+    return current_frame.context == context && current_frame.bitmap == bitmap && clean_id
+        ? trace_bit | clean_id : 0;
 }
 void LadybirdFrameTimelineEvent(uint64_t token, int stage, uint64_t ns, uint64_t aux, int status)
 {

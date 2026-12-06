@@ -23,7 +23,7 @@ add_subdirectory("${LADYBIRD_SOURCE_DIR}/Services/Hub" "Services/Hub" EXCLUDE_FR
 target_include_directories(hubservice PRIVATE "${probe_root}/platform/ohos")
 set_property(TARGET LibWakeLock LibGamepad PROPERTY VERSION)
 set_property(TARGET LibWakeLock LibGamepad PROPERTY SOVERSION)
-find_package(Qt6 REQUIRED COMPONENTS GuiPrivate OpenGL Widgets)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate Widgets)
 get_target_property(wakelock_sources LibWakeLock SOURCES)
 list(FILTER wakelock_sources EXCLUDE REGEX "DisplaySleepInhibitorNoOp[.]cpp$")
 set_property(TARGET LibWakeLock PROPERTY SOURCES "${wakelock_sources}")
@@ -38,14 +38,10 @@ set_source_files_properties("${memory_observer}" TARGET_DIRECTORY ladybird_impl 
     COMPILE_DEFINITIONS "NAPI_CPP_EXCEPTIONS;NODE_ADDON_API_ENABLE_TYPE_CHECK_ON_AS"
     INCLUDE_DIRECTORIES "${probe_root}/.local/ohos-deps/additional-packages/include")
 target_link_libraries(ladybird_impl PRIVATE ace_napi.z)
-target_sources(ladybird_impl PRIVATE "${probe_root}/platform/ohos/OhosSharedImageConsumer.cpp"
+target_sources(ladybird_impl PRIVATE "${probe_root}/platform/ohos/OhosPageSurface.cpp"
     "${probe_root}/platform/ohos/OhosTouchGestureRecognizer.cpp")
-target_link_libraries(ladybird_impl PRIVATE Qt6::OpenGL Qt6::GuiPrivate native_display_manager hilog_ndk.z ohos_native_process)
-if(OH_LADYBIRD_ENABLE_DIAGNOSTICS)
-    # Reached only through dlsym from the diagnostic loader option.
-    target_sources(ladybird PRIVATE "${probe_root}/platform/ohos/OhosSharedDisplayValidation.cpp")
-endif()
-target_link_libraries(ladybird PRIVATE Qt6::OpenGL ohos_native_process)
+target_link_libraries(ladybird_impl PRIVATE Qt6::GuiPrivate native_display_manager hilog_ndk.z ohos_native_process)
+target_link_libraries(ladybird PRIVATE ohos_native_process)
 target_include_directories(ladybird_impl PUBLIC "${LADYBIRD_SOURCE_DIR}/Services" "${CMAKE_BINARY_DIR}/Services")
 target_link_libraries(ladybird_impl PUBLIC AK LibCore LibGfx LibIPC LibMain LibThreading LibWebView LibURL LibWakeLock LibGamepad
     hubipc hubservice OpenSSL::Crypto OpenSSL::SSL)

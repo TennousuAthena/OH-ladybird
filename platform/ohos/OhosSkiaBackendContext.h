@@ -14,7 +14,8 @@ namespace Ladybird::OHOS { struct SharedNativeWindow; }
 namespace Gfx {
 RefPtr<SkiaBackendContext> create_ohos_skia_backend();
 class PaintingSurface;
-bool present_ohos_skia_shared_window(PaintingSurface&, std::shared_ptr<Ladybird::OHOS::SharedNativeWindow> const&);
+bool present_ohos_skia_shared_window(PaintingSurface&, std::shared_ptr<Ladybird::OHOS::SharedNativeWindow> const&,
+    int32_t painted_width, int32_t painted_height);
 
 // WebGL and Skia have separate ANGLE GL contexts in the Compositor.
 // Restore the surface's context at the existing PaintingSurface entry points.

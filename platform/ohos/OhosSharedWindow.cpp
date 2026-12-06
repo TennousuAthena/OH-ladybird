@@ -10,7 +10,7 @@ namespace {
 std::atomic<uint64_t> live_producer_surfaces { 0 }, producer_destroy_errors { 0 };
 struct WindowApi {
     void* library { dlopen("libnative_window.so", RTLD_NOW | RTLD_LOCAL) };
-#define PROC(name) decltype(&::name) name { library ? reinterpret_cast<decltype(&::name)>(dlsym(library, #name)) : nullptr }
+#define PROC(name) decltype(&::name) name { reinterpret_cast<decltype(&::name)>(dlsym(library ? library : RTLD_DEFAULT, #name)) }
     PROC(OH_NativeWindow_WriteToParcel);
     PROC(OH_NativeWindow_ReadFromParcel);
     PROC(OH_NativeWindow_DestroyNativeWindow);
@@ -40,13 +40,6 @@ std::shared_ptr<SharedNativeWindow> find_shared_window(uint64_t context, int32_t
     auto found = state.windows.find({ context, bitmap });
     return found == state.windows.end() ? nullptr : found->second;
 }
-void finish_shared_window_frame(std::shared_ptr<SharedNativeWindow> const& window, bool shared)
-{
-    if (!window) return;
-    std::lock_guard lock(window->status_mutex);
-    window->shared = shared;
-    ++window->serial;
-}
 int handle_shared_window_request(uint32_t code, OHIPCParcel const* data, OHIPCParcel* reply)
 {
     auto& state = registry();
@@ -54,9 +47,9 @@ int handle_shared_window_request(uint32_t code, OHIPCParcel const* data, OHIPCPa
     if (code == shared_window_stats) {
         uint64_t pixels = 0;
         for (auto const& [_, window] : state.windows) pixels += static_cast<uint64_t>(window->width) * window->height;
-        return OH_IPCParcel_WriteUint64(reply,state.windows.size()) || OH_IPCParcel_WriteUint64(reply,pixels)
-            || OH_IPCParcel_WriteUint64(reply,live_producer_surfaces.load())
-            || OH_IPCParcel_WriteUint64(reply,producer_destroy_errors.load()) ? 1909003 : 0;
+        return OH_IPCParcel_WriteUint64(reply, state.windows.size()) || OH_IPCParcel_WriteUint64(reply, pixels)
+            || OH_IPCParcel_WriteUint64(reply, live_producer_surfaces.load())
+            || OH_IPCParcel_WriteUint64(reply, producer_destroy_errors.load()) ? 1909003 : 0;
     }
     if (code == shared_window_disable) {
         LadybirdDisableGpuImageSharing();
@@ -70,35 +63,38 @@ int handle_shared_window_request(uint32_t code, OHIPCParcel const* data, OHIPCPa
         || !context || bitmap < 0) return 1909003;
     Key key { context, bitmap };
     if (code == shared_window_register) {
-        if (!LadybirdGpuImageSharingActive() || state.windows.contains(key) || state.windows.size() >= 64) return 1909004;
+        auto existing = state.windows.find(key);
+        if (!LadybirdGpuImageSharingActive() || (existing == state.windows.end() && state.windows.size() >= 64))
+            return 1909004;
         int32_t width = 0, height = 0;
         if (OH_IPCParcel_ReadInt32(data, &width) || OH_IPCParcel_ReadInt32(data, &height)
             || width <= 0 || height <= 0 || width > 16384 || height > 16384
             || static_cast<uint64_t>(width) * height > 16 * 1024 * 1024 || !api().valid()) return 1909003;
         uint64_t existing_pixels = 0;
-        for (auto const& [_, window] : state.windows) existing_pixels += static_cast<uint64_t>(window->width) * window->height;
+        for (auto const& [k, window] : state.windows) {
+            if (k != key) existing_pixels += static_cast<uint64_t>(window->width) * window->height;
+        }
         if (existing_pixels + static_cast<uint64_t>(width) * height > 48 * 1024 * 1024) return 1909004;
         auto window = std::make_shared<SharedNativeWindow>();
         window->width = width; window->height = height;
         if (api().OH_NativeWindow_ReadFromParcel(const_cast<OHIPCParcel*>(data), &window->window) || !window->window) return 1909003;
         if (OH_IPCParcel_WriteInt32(reply, 0)) return 1909003;
-        state.windows.emplace(key, std::move(window));
+        if (existing != state.windows.end()) {
+            existing->second->retired.store(true);
+            existing->second = std::move(window);
+        } else {
+            state.windows.emplace(key, std::move(window));
+        }
         return 0;
     }
-    auto found = state.windows.find(key);
     if (code == shared_window_remove) {
-        if (found != state.windows.end()) { found->second->retired.store(true); state.windows.erase(found); }
+        if (auto found = state.windows.find(key); found != state.windows.end()) {
+            found->second->retired.store(true);
+            state.windows.erase(found);
+        }
         return OH_IPCParcel_WriteInt32(reply, 0) ? 1909003 : 0;
     }
-    if (code != shared_window_query) return 1909001;
-    auto window = found == state.windows.end() ? nullptr : found->second;
-    bool active = LadybirdGpuImageSharingActive() && window && !window->retired.load();
-    std::unique_lock<std::mutex> status_lock;
-    if (window) status_lock = std::unique_lock(window->status_mutex);
-    return OH_IPCParcel_WriteInt32(reply, active) || OH_IPCParcel_WriteInt32(reply, window && window->shared)
-        || OH_IPCParcel_WriteUint64(reply, window ? window->serial : 0)
-        || OH_IPCParcel_WriteInt32(reply, window ? window->width : 0)
-        || OH_IPCParcel_WriteInt32(reply, window ? window->height : 0) ? 1909003 : 0;
+    return 1909001;
 }
 void shared_producer_surface_created() { live_producer_surfaces.fetch_add(1); }
 void shared_producer_surface_destroyed(bool success)

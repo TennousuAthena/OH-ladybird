@@ -11,8 +11,8 @@
 
 namespace Ladybird::OHOS {
 static thread_local SharedImageFrame* s_frame { nullptr };
-SharedImageFrame::SharedImageFrame(uint64_t context, int32_t bitmap, Gfx::PaintingSurface& surface)
-    : context(context), bitmap(bitmap), surface(&surface), m_previous(s_frame)
+SharedImageFrame::SharedImageFrame(uint64_t context, int32_t bitmap, int32_t painted_width, int32_t painted_height, Gfx::PaintingSurface& surface)
+    : context(context), bitmap(bitmap), painted_width(painted_width), painted_height(painted_height), surface(&surface), m_previous(s_frame)
 {
     s_frame = this;
 }
@@ -21,10 +21,12 @@ SharedImageFrame const* current_shared_image_frame() { return s_frame; }
 bool try_present_shared_image(Gfx::PaintingSurface& surface)
 {
     if (!s_frame || s_frame->surface != &surface) return false;
-    auto window = find_shared_window(s_frame->context, s_frame->bitmap);
+    // Direct page surfaces register once per context under slot 0.
+    auto window = find_shared_window(s_frame->context, 0);
     bool shared = LadybirdGpuImageSharingActive() && window && !window->retired.load()
-        && surface.skia_backend_context() && Gfx::present_ohos_skia_shared_window(surface, window);
-    finish_shared_window_frame(window, shared);
+        && surface.skia_backend_context()
+        && Gfx::present_ohos_skia_shared_window(surface, window, s_frame->painted_width, s_frame->painted_height);
+    s_frame->presented_directly = shared;
     return shared;
 }
 }

@@ -22,12 +22,11 @@ public:
     bool attach_death_recipient();
     bool process_gone(int32_t owned_pid);
     bool register_window(uint64_t context, int32_t bitmap, int32_t width, int32_t height, OHNativeWindow*);
-    bool query_window(uint64_t context, int32_t bitmap, SharedWindowStatus&);
     bool remove_window(uint64_t context, int32_t bitmap);
     bool disable_sharing();
     bool shared_window_stats(SharedWindowStats&);
 private:
-    bool window_request(uint32_t, uint64_t, int32_t, int32_t, int32_t, OHNativeWindow*, SharedWindowStatus*);
+    bool window_request(uint32_t, uint64_t, int32_t, int32_t, int32_t, OHNativeWindow*);
     static void on_remote_death(void*);
     static void on_recipient_destroy(void*);
     std::mutex m_mutex;

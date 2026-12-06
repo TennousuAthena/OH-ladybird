@@ -15,19 +15,6 @@
 #include <thread>
 #include <unistd.h>
 
-// The bounded image probe and the actual Compositor share only the SDK's two
-// fixed export names. Their requests and process lifetimes remain separate.
-// The probe is diagnostic-only and absent from ordinary packages.
-#if defined(OH_LADYBIRD_NATIVE_IMAGE_PROBE)
-int ladybird_native_image_child_request(uint32_t, OHIPCParcel const*, OHIPCParcel*);
-void ladybird_native_image_child_main_entered();
-void ladybird_native_image_child_main();
-#else
-static int ladybird_native_image_child_request(uint32_t, OHIPCParcel const*, OHIPCParcel*) { return 1909001; }
-static void ladybird_native_image_child_main_entered() { }
-[[noreturn]] static void ladybird_native_image_child_main() { _exit(73); }
-#endif
-
 namespace {
 constexpr char descriptor[] = "moe.kiwi.ladybird.NativeCompositor.v1";
 constexpr uint32_t initialize_compositor = 16;
@@ -39,7 +26,7 @@ struct Parcel {
 struct ChildState {
     std::mutex mutex;
     std::condition_variable changed;
-    enum class Mode { Waiting, ImageProbe, Compositor } mode { Mode::Waiting };
+    enum class Mode { Waiting, Compositor } mode { Mode::Waiting };
     std::atomic<bool> main_entered { false };
     int32_t owner_pid { -1 };
     uint32_t owner_uid { 0 };
@@ -55,17 +42,10 @@ int child_request(uint32_t code, OHIPCParcel const* data, OHIPCParcel* reply, vo
 {
     auto& state = child();
     std::unique_lock lock(state.mutex);
-    if (code >= 1 && code <= 4) {
-        if (state.mode == ChildState::Mode::Compositor) return 1909001;
-        // The probe validates its own descriptor and actual caller identity.
-        auto result = ladybird_native_image_child_request(code, data, reply);
-        if (!result && state.mode == ChildState::Mode::Waiting) {
-            state.mode = ChildState::Mode::ImageProbe;
-            state.changed.notify_all();
-        }
-        return result;
-    }
-    bool window_request = code >= Ladybird::OHOS::shared_window_register && code <= Ladybird::OHOS::shared_window_stats;
+    bool window_request = code == Ladybird::OHOS::shared_window_register
+        || code == Ladybird::OHOS::shared_window_remove
+        || code == Ladybird::OHOS::shared_window_disable
+        || code == Ladybird::OHOS::shared_window_stats;
     if ((!window_request && code != initialize_compositor)
         || (window_request ? state.mode != ChildState::Mode::Compositor : state.mode != ChildState::Mode::Waiting)) return 1909001;
     auto* token = OH_IPCParcel_ReadString(data);
@@ -172,11 +152,8 @@ extern "C" __attribute__((visibility("default"))) void NativeChildProcess_MainPr
 {
     auto& state = child();
     state.main_entered.store(true);
-    ladybird_native_image_child_main_entered();
     std::unique_lock lock(state.mutex);
     if (!state.changed.wait_for(lock, std::chrono::seconds(30), [&] { return state.mode != ChildState::Mode::Waiting; })) _exit(71);
-    auto mode = state.mode;
-    if (mode == ChildState::Mode::ImageProbe) { lock.unlock(); ladybird_native_image_child_main(); _exit(0); }
     NativeChildProcess_Args args { state.parameters.data(), { state.nodes.data() } };
     lock.unlock();
     // The library and symbol cannot be selected by a request. The existing
@@ -230,7 +207,7 @@ bool NativeCompositorIpc::process_gone(int32_t owned_pid)
     return owned_pid > 0 && kill(owned_pid, 0) < 0 && errno == ESRCH;
 }
 bool NativeCompositorIpc::window_request(uint32_t code, uint64_t context, int32_t bitmap,
-    int32_t width, int32_t height, OHNativeWindow* window, SharedWindowStatus* status)
+    int32_t width, int32_t height, OHNativeWindow* window)
 {
     std::lock_guard lock(m_mutex);
     if (!m_proxy || m_remote_dead->load()) return false;
@@ -247,22 +224,15 @@ bool NativeCompositorIpc::window_request(uint32_t code, uint64_t context, int32_
     // fixed handlers do no rendering or waits on the Binder thread.
     OH_IPC_MessageOption option { OH_IPC_REQUEST_MODE_SYNC, 0, nullptr };
     if (!valid || OH_IPCRemoteProxy_SendRequest(m_proxy, code, data.value, reply.value, &option)) return false;
-    int32_t active = 0, shared = 0;
-    if (OH_IPCParcel_ReadInt32(reply.value, &active)) return false;
-    if (code != shared_window_query) return active == 0;
-    if (!status || OH_IPCParcel_ReadInt32(reply.value, &shared) || OH_IPCParcel_ReadUint64(reply.value, &status->serial)
-        || OH_IPCParcel_ReadInt32(reply.value, &status->width) || OH_IPCParcel_ReadInt32(reply.value, &status->height)) return false;
-    status->active = active == 1; status->shared = shared == 1;
-    return (active == 0 || active == 1) && (shared == 0 || shared == 1);
+    int32_t status = -1;
+    return !OH_IPCParcel_ReadInt32(reply.value, &status) && status == 0;
 }
 bool NativeCompositorIpc::register_window(uint64_t context, int32_t bitmap, int32_t width, int32_t height, OHNativeWindow* window)
-{ return window_request(shared_window_register, context, bitmap, width, height, window, nullptr); }
-bool NativeCompositorIpc::query_window(uint64_t context, int32_t bitmap, SharedWindowStatus& status)
-{ return window_request(shared_window_query, context, bitmap, 0, 0, nullptr, &status); }
+{ return window_request(shared_window_register, context, bitmap, width, height, window); }
 bool NativeCompositorIpc::remove_window(uint64_t context, int32_t bitmap)
-{ return window_request(shared_window_remove, context, bitmap, 0, 0, nullptr, nullptr); }
+{ return window_request(shared_window_remove, context, bitmap, 0, 0, nullptr); }
 bool NativeCompositorIpc::disable_sharing()
-{ return window_request(shared_window_disable, 0, 0, 0, 0, nullptr, nullptr); }
+{ return window_request(shared_window_disable, 0, 0, 0, 0, nullptr); }
 bool NativeCompositorIpc::shared_window_stats(SharedWindowStats& result)
 {
     std::lock_guard lock(m_mutex);

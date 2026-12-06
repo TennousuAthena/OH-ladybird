@@ -14,8 +14,10 @@ extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelinePubl
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineDiscard(void const*);
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineNewCompositor(int pid);
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineResetReceipts();
+constexpr uint64_t ohos_direct_present_bit = uint64_t { 1 } << 62;
 extern "C" __attribute__((visibility("default"))) uint64_t LadybirdScrollTraceStamp();
 extern "C" __attribute__((visibility("default"))) uint64_t LadybirdScrollCurrentId(int bitmap);
+extern "C" __attribute__((visibility("default"))) bool LadybirdScrollCurrentDirect(uint64_t page, int bitmap);
 extern "C" __attribute__((visibility("default"))) void LadybirdScrollQtReceipt(uint64_t page, int bitmap, uint64_t identity);
 extern "C" __attribute__((visibility("default"))) void LadybirdScrollTrace(unsigned stage, uint64_t context, uint64_t related, uint64_t identity);
 extern "C" __attribute__((visibility("default"))) void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap, uint64_t frame_id);
