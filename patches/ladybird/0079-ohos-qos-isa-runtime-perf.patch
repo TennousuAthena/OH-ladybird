@@ -1,0 +1,367 @@
+diff --git a/AK/kmalloc.cpp b/AK/kmalloc.cpp
+index 0f7cd26..5822eaa 100644
+--- a/AK/kmalloc.cpp
++++ b/AK/kmalloc.cpp
+@@ -99,7 +99,7 @@ extern "C" void ladybird_did_end_short_lived_thread()
+ 
+ #else
+ 
+-#    if defined(AK_OS_LINUX) || defined(AK_OS_MACOS)
++#    if defined(AK_OS_LINUX) || defined(AK_OS_OHOS) || defined(AK_OS_MACOS)
+ static struct MimallocConfiguration {
+     MimallocConfiguration()
+     {
+@@ -189,13 +189,13 @@ void ak_kmalloc_collect()
+ // soon, which is not what happens to the memory of a thread that ended. mimalloc reads this option each time it purges.
+ // NB: A thread that starts while another ends can leave the wrong value behind, until the next one of them. All that
+ //     costs is the choice between two ways to purge.
+-#    ifdef AK_OS_LINUX
++#    if defined(AK_OS_LINUX) || defined(AK_OS_OHOS)
+ static AK::Atomic<size_t> s_short_lived_thread_count { 0 };
+ #    endif
+ 
+ extern "C" void ladybird_did_start_short_lived_thread()
+ {
+-#    ifdef AK_OS_LINUX
++#    if defined(AK_OS_LINUX) || defined(AK_OS_OHOS)
+     if (s_short_lived_thread_count.fetch_add(1) == 0)
+         mi_option_set(mi_option_purge_decommits, 1);
+ #    endif
+@@ -203,7 +203,7 @@ extern "C" void ladybird_did_start_short_lived_thread()
+ 
+ extern "C" void ladybird_did_end_short_lived_thread()
+ {
+-#    ifdef AK_OS_LINUX
++#    if defined(AK_OS_LINUX) || defined(AK_OS_OHOS)
+     if (s_short_lived_thread_count.fetch_sub(1) == 1)
+         mi_option_set(mi_option_purge_decommits, 0);
+ #    endif
+diff --git a/Libraries/LibCore/AnonymousBuffer.cpp b/Libraries/LibCore/AnonymousBuffer.cpp
+index a096d66..c5b0f2c 100644
+--- a/Libraries/LibCore/AnonymousBuffer.cpp
++++ b/Libraries/LibCore/AnonymousBuffer.cpp
+@@ -145,7 +145,7 @@ void AnonymousBuffer::populate_for_reading() const
+     if (!is_valid() || size() == 0)
+         return;
+     auto* data = const_cast<void*>(m_impl->data());
+-#if defined(AK_OS_LINUX) && defined(MADV_POPULATE_READ)
++#if (defined(AK_OS_LINUX) || defined(AK_OS_OHOS)) && defined(MADV_POPULATE_READ)
+     // Kernels before 5.14 refuse this advice.
+     (void)madvise(data, size(), MADV_POPULATE_READ);
+ #else
+diff --git a/Libraries/LibCore/CMakeLists.txt b/Libraries/LibCore/CMakeLists.txt
+index c10e519..d329fd0 100644
+--- a/Libraries/LibCore/CMakeLists.txt
++++ b/Libraries/LibCore/CMakeLists.txt
+@@ -99,6 +99,8 @@ endif()
+ if (APPLE AND NOT IOS)
+     list(APPEND SOURCES Platform/TaskRoleMacOS.cpp)
+     list(APPEND SOURCES Platform/ThreadQoSMacOS.cpp)
++elseif (CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++    list(APPEND SOURCES Platform/ThreadQoSOhos.cpp)
+ endif()
+ 
+ if (LINUX OR BSD)
+diff --git a/Libraries/LibCore/EventLoopImplementationUnix.cpp b/Libraries/LibCore/EventLoopImplementationUnix.cpp
+index fae4658..a0cba03 100644
+--- a/Libraries/LibCore/EventLoopImplementationUnix.cpp
++++ b/Libraries/LibCore/EventLoopImplementationUnix.cpp
+@@ -254,7 +254,7 @@ void EventLoopImplementationUnix::wake()
+ // Waits until a file descriptor is ready or `timeout` has passed, whichever comes first.
+ static ErrorOr<int> wait_for_file_descriptors(Span<pollfd> poll_fds, Optional<AK::Duration> timeout)
+ {
+-#ifdef AK_OS_LINUX
++#if defined(AK_OS_LINUX) || defined(AK_OS_OHOS)
+     // NB: A timer that poll() rounds up to the next whole millisecond fires up to a millisecond late.
+     for (auto& poll_fd : poll_fds)
+         poll_fd.revents = 0;
+diff --git a/Libraries/LibCore/Platform/ThreadQoS.h b/Libraries/LibCore/Platform/ThreadQoS.h
+index 6a468be..6a760b6 100644
+--- a/Libraries/LibCore/Platform/ThreadQoS.h
++++ b/Libraries/LibCore/Platform/ThreadQoS.h
+@@ -36,6 +36,10 @@ CORE_API ErrorOr<void> set_current_thread_qos(ThreadQoS, int relative_priority =
+ // Applied at pthread_create() time, so it needs no extra syscall and works inside the helper process sandboxes.
+ CORE_API ErrorOr<void> apply_thread_qos_to_pthread_attributes(pthread_attr_t&, ThreadQoS, int relative_priority = 0);
+ 
++#elif defined(AK_OS_OHOS)
++
++CORE_API ErrorOr<void> set_current_thread_qos(ThreadQoS, int relative_priority = 0);
++
+ #else
+ 
+ inline ErrorOr<void> set_current_thread_qos(ThreadQoS, int = 0) { return {}; }
+diff --git a/Libraries/LibCore/Platform/ThreadQoSOhos.cpp b/Libraries/LibCore/Platform/ThreadQoSOhos.cpp
+new file mode 100644
+index 0000000..3f38622
+--- /dev/null
++++ b/Libraries/LibCore/Platform/ThreadQoSOhos.cpp
+@@ -0,0 +1,51 @@
++#include <AK/Platform.h>
++
++#if !defined(AK_OS_OHOS)
++#    error "This file is only available on OHOS"
++#endif
++
++#include <AK/Assertions.h>
++#include <LibCore/Platform/ThreadQoS.h>
++#include <dlfcn.h>
++#include <qos/qos.h>
++
++namespace Core::Platform {
++
++static QoS_Level qos_level_for(ThreadQoS qos)
++{
++    switch (qos) {
++    case ThreadQoS::UserInteractive:
++        return QOS_USER_INTERACTIVE;
++    case ThreadQoS::UserInitiated:
++        return QOS_USER_INITIATED;
++    case ThreadQoS::Default:
++        return QOS_DEFAULT;
++    case ThreadQoS::Utility:
++        return QOS_UTILITY;
++    case ThreadQoS::Background:
++        return QOS_BACKGROUND;
++    }
++    VERIFY_NOT_REACHED();
++}
++
++using SetThreadQoSFunction = int (*)(QoS_Level);
++
++static SetThreadQoSFunction resolve_set_thread_qos()
++{
++    static SetThreadQoSFunction const set_thread_qos = []() -> SetThreadQoSFunction {
++        auto* library = dlopen("libqos.so", RTLD_NOW | RTLD_LOCAL);
++        if (!library)
++            return nullptr;
++        return reinterpret_cast<SetThreadQoSFunction>(dlsym(library, "OH_QoS_SetThreadQoS"));
++    }();
++    return set_thread_qos;
++}
++
++ErrorOr<void> set_current_thread_qos(ThreadQoS qos, int)
++{
++    if (auto set_thread_qos = resolve_set_thread_qos())
++        (void)set_thread_qos(qos_level_for(qos));
++    return {};
++}
++
++}
+diff --git a/Libraries/LibGC/Heap.cpp b/Libraries/LibGC/Heap.cpp
+index ce17ee0..ddd1a8c 100644
+--- a/Libraries/LibGC/Heap.cpp
++++ b/Libraries/LibGC/Heap.cpp
+@@ -91,8 +91,13 @@ static constexpr size_t GC_EXTERNAL_GROWTH_FACTOR_DENOMINATOR { 10 };
+ // keeps the event loop busy gives the sweep timer no chance to run, so allocation pays for the sweep as it goes.
+ static constexpr size_t GC_SWEEP_ALLOCATION_SHARE_DENOMINATOR { 4 };
+ 
++#if defined(AK_OS_OHOS)
++static constexpr int GC_INCREMENTAL_SWEEP_INTERVAL_MS = 8;
++static constexpr int GC_INCREMENTAL_SWEEP_SLICE_MS = 2;
++#else
+ static constexpr int GC_INCREMENTAL_SWEEP_INTERVAL_MS = 16;
+ static constexpr int GC_INCREMENTAL_SWEEP_SLICE_MS = 5;
++#endif
+ 
+ // The idle GC timer ticks at this interval while the mutator is allocating; IdleCollectionPolicy decides on each tick
+ // whether to proactively collect. See idle_gc_on_timer().
+diff --git a/Libraries/LibHTTP/Cache/CacheIndex.cpp b/Libraries/LibHTTP/Cache/CacheIndex.cpp
+index bf669db..66fe7a1 100644
+--- a/Libraries/LibHTTP/Cache/CacheIndex.cpp
++++ b/Libraries/LibHTTP/Cache/CacheIndex.cpp
+@@ -529,6 +529,8 @@ void CacheIndex::update_last_access_time(CacheDigest const& cache_key, CacheDige
+         return;
+ 
+     auto now = UnixDateTime::now();
++    if (now >= entry->last_access_time && now - entry->last_access_time < AK::Duration::from_seconds(60))
++        return;
+ 
+     if (auto result = m_database->try_execute_statement(m_statements.update_last_access_time, {}, now, encode_cache_key_for_database(cache_key), encode_cache_key_for_database(vary_key)); result.is_error()) {
+         dbgln_if(HTTP_DISK_CACHE_DEBUG, "\033[36m[disk]\033[0m \033[31;1m{}:\033[0m {}", "Unable to update cache entry access time"sv, result.error());
+diff --git a/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp b/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
+index 9f49af0..f3543d6 100644
+--- a/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
++++ b/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
+@@ -10,6 +10,7 @@
+ #include <AK/JsonObject.h>
+ #include <AK/TemporaryChange.h>
+ #include <LibCore/EventLoop.h>
++#include <LibCore/Platform/ThreadQoS.h>
+ #include <LibCore/ThreadEventQueue.h>
+ #include <LibGC/Heap.h>
+ #include <LibGC/HeapAccess.h>
+@@ -67,7 +68,10 @@ EventLoop::EventLoop(Type type)
+         // The threads a window's rendering runs on only read what the host lends them and never touch the heap
+         // themselves. This makes that a debug assertion (and a collection there a verification failure) for whatever
+         // C++ code they call.
+-        Layout::RustFFI::stage_thread_set_thread_setup([] { GC::forbid_heap_access_on_this_thread(); });
++        Layout::RustFFI::stage_thread_set_thread_setup([] {
++            GC::forbid_heap_access_on_this_thread();
++            (void)Core::Platform::set_current_thread_qos(Core::Platform::ThreadQoS::UserInteractive);
++        });
+     }
+     m_task_queue = GC::Heap::the().allocate<TaskQueue>(*this);
+ 
+@@ -2116,6 +2120,7 @@ double EventLoop::compute_deadline() const
+     auto deadline = m_last_idle_period_start_time + 50;
+     // 2. Let hasPendingRenders be false.
+     auto has_pending_renders = false;
++    double max_frames_per_second = 0.0;
+     // 3. For each windowInSameLoop of the same-loop windows for this event loop:
+     for (auto& window : same_loop_windows()) {
+         // 1. If windowInSameLoop's map of animation frame callbacks is not empty,
+@@ -2123,14 +2128,17 @@ double EventLoop::compute_deadline() const
+         //    set hasPendingRenders to true.
+         if (window->has_animation_frame_callbacks())
+             has_pending_renders = true;
++        auto frames_per_second = window->page().client().maximum_frames_per_second();
++        if (isfinite(frames_per_second) && frames_per_second > max_frames_per_second)
++            max_frames_per_second = frames_per_second;
+         // FIXME: 2. Let timerCallbackEstimates be the result of getting the values of windowInSameLoop's map of active timers.
+         // FIXME: 3. For each timeoutDeadline of timerCallbackEstimates, if timeoutDeadline is less than deadline, set deadline to timeoutDeadline.
+     }
+     // 4. If hasPendingRenders is true, then:
+     if (has_pending_renders) {
+         // 1. Let nextRenderDeadline be this event loop's last render opportunity time plus (1000 divided by the current refresh rate).
+-        // FIXME: Hardcoded to 60Hz
+-        auto next_render_deadline = m_last_render_opportunity_time + (1000.0 / 60.0);
++        auto refresh_rate = max_frames_per_second > 0.0 ? max_frames_per_second : 60.0;
++        auto next_render_deadline = m_last_render_opportunity_time + (1000.0 / refresh_rate);
+         // 2. If nextRenderDeadline is less than deadline, then return nextRenderDeadline.
+         if (next_render_deadline < deadline)
+             return next_render_deadline;
+diff --git a/Libraries/LibWebView/FontService.cpp b/Libraries/LibWebView/FontService.cpp
+index 1c4b4fa..457469b 100644
+--- a/Libraries/LibWebView/FontService.cpp
++++ b/Libraries/LibWebView/FontService.cpp
+@@ -327,21 +327,23 @@ Gfx::BrokeredFont FontService::match_font(String const& family, u16 weight, u16
+     MutexLocker locker(m_mutex);
+     if (wait_until_ready().is_error())
+         return {};
+-#if defined(AK_OS_OHOS)
+-    if (m_ohos_matcher) {
+-        auto id = m_ohos_matcher->match_style(family.bytes_as_string_view(), weight, width, slope);
+-        if (id.has_value()) return open_font_without_lock(m_generation, *id);
+-    }
+-    return {};
+-#endif
+     auto cache_key = MUST(String::formatted("family:{}:{}:{}:{}", family, weight, width, slope));
+     if (auto face_id = m_dynamic_match_cache.get(cache_key); face_id.has_value())
+         return { .face_id = *face_id, .source = Empty {} };
+-
++#if defined(AK_OS_OHOS)
++    if (!m_ohos_matcher)
++        return {};
++    auto id = m_ohos_matcher->match_style(family.bytes_as_string_view(), weight, width, slope);
++    if (!id.has_value())
++        return {};
++    m_dynamic_match_cache.set(move(cache_key), *id);
++    return { .face_id = *id, .source = Empty {} };
++#else
+     auto match = Gfx::SystemFontMatcher::match_family_style(family, weight, width, slope);
+     if (!match.has_value())
+         return {};
+     return materialize(match.release_value(), move(cache_key));
++#endif
+ }
+ 
+ Gfx::BrokeredFont FontService::match_font_for_code_point(u32 code_point, u16 weight, u16 width, u8 slope, bool prefer_color_emoji)
+@@ -349,21 +351,23 @@ Gfx::BrokeredFont FontService::match_font_for_code_point(u32 code_point, u16 wei
+     MutexLocker locker(m_mutex);
+     if (wait_until_ready().is_error())
+         return {};
+-#if defined(AK_OS_OHOS)
+-    if (m_ohos_matcher) {
+-        auto id = m_ohos_matcher->match_code_point(code_point, weight, width, slope, prefer_color_emoji);
+-        if (id.has_value()) return open_font_without_lock(m_generation, *id);
+-    }
+-    return {};
+-#endif
+     auto cache_key = MUST(String::formatted("character:{}:{}:{}:{}:{}", code_point, weight, width, slope, prefer_color_emoji));
+     if (auto face_id = m_dynamic_match_cache.get(cache_key); face_id.has_value())
+         return { .face_id = *face_id, .source = Empty {} };
+-
++#if defined(AK_OS_OHOS)
++    if (!m_ohos_matcher)
++        return {};
++    auto id = m_ohos_matcher->match_code_point(code_point, weight, width, slope, prefer_color_emoji);
++    if (!id.has_value())
++        return {};
++    m_dynamic_match_cache.set(move(cache_key), *id);
++    return { .face_id = *id, .source = Empty {} };
++#else
+     auto match = Gfx::SystemFontMatcher::match_code_point(code_point, weight, width, slope, prefer_color_emoji);
+     if (!match.has_value())
+         return {};
+     return materialize(match.release_value(), move(cache_key));
++#endif
+ }
+ 
+ Optional<FlyString> FontService::resolve_generic_family(String const& family, u16 weight, u8 slope)
+diff --git a/Meta/CMake/rust_crate.cmake b/Meta/CMake/rust_crate.cmake
+index eb7646b..869673e 100644
+--- a/Meta/CMake/rust_crate.cmake
++++ b/Meta/CMake/rust_crate.cmake
+@@ -50,10 +50,15 @@ function(import_rust_crate)
+         list(APPEND ffi_headers "${ARG_FFI_HEADER}")
+     endif()
+ 
++    set(rust_thin_lto_flag "")
++    if ("allocator" IN_LIST ARG_FEATURES)
++        set(rust_thin_lto_flag ENABLE_THIN_LTO)
++    endif()
+     _rust_crate_common_setup(
+         MANIFEST_PATH "${ARG_MANIFEST_PATH}"
+         CRATE_NAME ${ARG_CRATE_NAME}
+         FFI_OUTPUT_DIR "${ARG_FFI_OUTPUT_DIR}"
++        ${rust_thin_lto_flag}
+     )
+ 
+     # Rust's release profile normally aborts on panic. Crates that parse untrusted input may opt
+@@ -378,7 +383,7 @@ endfunction()
+ 
+ # Shared cargo setup for Rust build and test targets.
+ function(_rust_crate_common_setup)
+-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "MANIFEST_PATH;CRATE_NAME;FFI_OUTPUT_DIR;TARGET_DIR" "")
++    cmake_parse_arguments(PARSE_ARGV 0 ARG "ENABLE_THIN_LTO" "MANIFEST_PATH;CRATE_NAME;FFI_OUTPUT_DIR;TARGET_DIR" "")
+ 
+     set(manifest_path "${CMAKE_CURRENT_SOURCE_DIR}/${ARG_MANIFEST_PATH}")
+ 
+@@ -416,7 +421,9 @@ function(_rust_crate_common_setup)
+         "CARGO_BUILD_RUSTC=${RUST_RUSTC}"
+     )
+ 
+-    list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${RUSTC_TARGET_FLAGS}")
++    if (NOT CMAKE_SYSTEM_NAME STREQUAL "OHOS")
++        list(APPEND cargo_env "CARGO_TARGET_${target_upper}_RUSTFLAGS=${RUSTC_TARGET_FLAGS}")
++    endif()
+ 
+     # The optimized builds otherwise leave out every debug assertion, which then runs only in unit tests. A sanitizer
+     # build is one that is run to find bugs, so it checks them too.
+@@ -461,14 +468,25 @@ function(_rust_crate_common_setup)
+         endif()
+         # Rust linking uses the fixed SDK driver; cc build scripts may use a
+         # newer C++ frontend, with the same OHOS target headers and runtime.
++        set(ohos_rustflags "${RUSTC_TARGET_FLAGS} -C target-feature=+v8.2a -C link-arg=--sysroot=${CMAKE_SYSROOT} -C link-arg=--target=${CMAKE_C_COMPILER_TARGET}")
++        string(REGEX REPLACE "[ ]+" " " ohos_rustflags "${ohos_rustflags}")
++        string(STRIP "${ohos_rustflags}" ohos_rustflags)
+         list(APPEND cargo_env
+             "RUSTUP_TOOLCHAIN=${OH_LADYBIRD_RUST_TOOLCHAIN}"
+             "CARGO_TARGET_${target_upper}_LINKER=${OHOS_SDK_NATIVE}/llvm/bin/clang"
+-            "CARGO_TARGET_${target_upper}_RUSTFLAGS=-C link-arg=--sysroot=${CMAKE_SYSROOT} -C link-arg=--target=${CMAKE_C_COMPILER_TARGET}"
++            "CARGO_TARGET_${target_upper}_RUSTFLAGS=${ohos_rustflags}"
+             "CFLAGS_${target_underscore}=--target=${CMAKE_C_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT} ${CMAKE_C_FLAGS}"
+             "CXXFLAGS_${target_underscore}=--target=${CMAKE_CXX_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT} ${CMAKE_CXX_FLAGS}"
+             "CARGO_INCREMENTAL=0"
+         )
++        if (NOT build_type_upper STREQUAL "DEBUG")
++            if (ARG_ENABLE_THIN_LTO)
++                list(APPEND cargo_env "CARGO_PROFILE_RELEASE_LTO=thin")
++            else()
++                list(APPEND cargo_env "CARGO_PROFILE_RELEASE_LTO=off")
++            endif()
++            list(APPEND cargo_env "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1")
++        endif()
+     endif()
+ 
+     if (APPLE AND CMAKE_OSX_SYSROOT)
