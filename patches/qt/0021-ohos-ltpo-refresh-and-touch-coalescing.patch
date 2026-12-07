@@ -1,0 +1,101 @@
+diff --git a/src/plugins/platforms/ohos/qohosplatformscreen.cpp b/src/plugins/platforms/ohos/qohosplatformscreen.cpp
+index 5b4bee6..e48b76c 100644
+--- a/src/plugins/platforms/ohos/qohosplatformscreen.cpp
++++ b/src/plugins/platforms/ohos/qohosplatformscreen.cpp
+@@ -260,6 +260,7 @@ void QOhosPlatformScreen::setDisplayInfo(const QOhosDisplayInfo &displayInfo)
+ {
+     auto geometryChanged = displayInfo.displayGeometryPixels() != m_displayInfo.displayGeometryPixels();
+     auto logicalDpiChanged = displayInfo.densityDPI != m_displayInfo.densityDPI;
++    auto refreshRateChanged = displayInfo.refreshRate != m_displayInfo.refreshRate;
+     const Qt::ScreenOrientation previousOrientation = orientation();
+ 
+     QVector<QPair<QWindow *, std::optional<QRect>>> windowRectPairs;
+@@ -287,6 +288,9 @@ void QOhosPlatformScreen::setDisplayInfo(const QOhosDisplayInfo &displayInfo)
+     if (geometryChanged)
+         QWindowSystemInterface::handleScreenGeometryChange(QPlatformScreen::screen(), geometry(), availableGeometry());
+ 
++    if (refreshRateChanged)
++        QWindowSystemInterface::handleScreenRefreshRateChange(QPlatformScreen::screen(), refreshRate());
++
+     if (orientation() != previousOrientation)
+         QWindowSystemInterface::handleScreenOrientationChange(QPlatformScreen::screen(), orientation());
+ 
+diff --git a/src/plugins/platforms/ohos/render/qnativenode.cpp b/src/plugins/platforms/ohos/render/qnativenode.cpp
+index 8ec11be..6770670 100644
+--- a/src/plugins/platforms/ohos/render/qnativenode.cpp
++++ b/src/plugins/platforms/ohos/render/qnativenode.cpp
+@@ -9,6 +9,7 @@
+ #include <QtGui/private/qguiapplication_p.h>
+ #include <QtGui/private/qohosimageconversions_p.h>
+ #include <QtGui/qguiapplication.h>
++#include <QtGui/qscreen.h>
+ #include <ace/xcomponent/native_interface_xcomponent.h>
+ #include <arkui/native_node.h>
+ #include <arkui/native_type.h>
+@@ -145,6 +146,7 @@ QNativeNode::QNativeNode(const CreateInfo &nativeNodeCreateInfo)
+     auto imEventHandlerRef = QtOhos::makeQThreadSafeRef(inputMethodEventHandler);
+ 
+     const bool isDirectPageSurface = m_isDirectPageSurface;
++    const int32_t directPageTargetHz = (qWindow && qWindow->screen() && qWindow->screen()->refreshRate() >= 130.0) ? 144 : 120;
+ 
+     QtOhos::runInJsThreadAndWait([&](QtOhos::JsState &) {
+         m_jsStateData = QtOhos::makeProxyWithJsThreadDeleter(std::make_shared<JsStateData>());
+@@ -192,7 +194,7 @@ QNativeNode::QNativeNode(const CreateInfo &nativeNodeCreateInfo)
+ 
+         if (isDirectPageSurface) {
+             m_jsStateData->embeddedWindow->setHitTestMode(::ARKUI_HIT_TEST_MODE_NONE);
+-            ::OH_NativeXComponent_ExpectedRateRange range { 30, 120, 120 };
++            ::OH_NativeXComponent_ExpectedRateRange range { 30, 144, directPageTargetHz };
+             ::OH_NativeXComponent_SetExpectedFrameRateRange(
+                 m_jsStateData->embeddedWindow->renderXComponent().handle(), &range);
+             return;
+diff --git a/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp b/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp
+index 4bc9a81..4f4de1a 100644
+--- a/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp
++++ b/src/plugins/platforms/ohos/render/qohosnativexcomponentinputhandler.cpp
+@@ -30,8 +30,6 @@ namespace
+ 
+ constexpr auto mouseMotionEventMinAgeForDrop = std::chrono::milliseconds(20);
+ 
+-constexpr auto touchEventMinAgeForDrop = std::chrono::milliseconds(20);
+-
+ const std::array<OhosKeyToModifier, 6> keysToModifiers = {{
+     {OhosKeyboardModifier::CTRL, {::KEYCODE_CTRL_LEFT, ::KEYCODE_CTRL_RIGHT}, &::OH_Input_GetKeyPressed, ::KEY_PRESSED},
+     {OhosKeyboardModifier::ALT, {::KEYCODE_ALT_LEFT, ::KEYCODE_ALT_RIGHT}, &::OH_Input_GetKeyPressed, ::KEY_PRESSED},
+@@ -357,7 +355,6 @@ void QOhosNativeXComponentInputHandler::processMouseEventsInQtThread(std::vector
+ void QOhosNativeXComponentInputHandler::processTouchEventsInQtThread(std::vector<TouchEvent> &&batch)
+ {
+     QWindow *window = m_qWindowRef.data();
+-    const auto now = std::chrono::steady_clock::now();
+     const auto isFullyMovingEvent = [](const TouchEvent &event) {
+         return !event.touchPoints.empty()
+             && std::all_of(event.touchPoints.begin(), event.touchPoints.end(),
+@@ -365,13 +362,24 @@ void QOhosNativeXComponentInputHandler::processTouchEventsInQtThread(std::vector
+                        return touchPointData.touchPoint.type == OH_NATIVEXCOMPONENT_MOVE;
+                    });
+     };
++    const auto canCoalesceMovingEvents = [&](const TouchEvent &event, const TouchEvent &nextEvent) {
++        if (!isFullyMovingEvent(event) || !isFullyMovingEvent(nextEvent))
++            return false;
++        if (event.deviceType != nextEvent.deviceType || event.modifiers != nextEvent.modifiers)
++            return false;
++        if (event.touchPoints.size() != nextEvent.touchPoints.size())
++            return false;
++        return std::equal(
++            event.touchPoints.begin(), event.touchPoints.end(),
++            nextEvent.touchPoints.begin(),
++            [](const auto &lhs, const auto &rhs) {
++                return lhs.touchPoint.id == rhs.touchPoint.id;
++            });
++    };
+     batch.erase(
+         QtOhos::removeMatchingWithLookahead(
+             batch.begin(), batch.end(),
+-            [&](const TouchEvent &event, const TouchEvent &nextEvent) {
+-                return now - event.timestamp >= touchEventMinAgeForDrop
+-                    && isFullyMovingEvent(event) && isFullyMovingEvent(nextEvent);
+-            }),
++            canCoalesceMovingEvents),
+         batch.end());
+ 
+     for (auto &event : batch) {

@@ -326,4 +326,10 @@ void TouchGestureRecognizer::cancel(std::vector<GestureAction>& actions)
     reset();
 }
 
+void TouchGestureRecognizer::stop_momentum()
+{
+    if (m_mode == Mode::Momentum)
+        m_mode = Mode::Idle;
+}
+
 }

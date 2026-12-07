@@ -1,0 +1,509 @@
+diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
+index 24ff594..f315a8f 100644
+--- a/Libraries/LibWeb/Page/EventHandler.cpp
++++ b/Libraries/LibWeb/Page/EventHandler.cpp
+@@ -5496,7 +5496,7 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+         }
+         touch.page_owns = (!touch.pan_x && !touch.pan_y && !touch.zoom) || (another_finger_is_down && !touch.zoom);
+         touch.can_fast_path_pan = !touch.page_owns && !another_finger_is_down
+-            && touch.pan_x && touch.pan_y && touch.zoom
++            && touch.pan_x && touch.pan_y
+             && !target_has_blocking_touch_move_listener(*target);
+         arbitrations.set(properties->pointer_id, touch);
+     } else if (is_touch && name == UIEvents::EventNames::pointermove && pointer.buttons) {
+diff --git a/Libraries/LibWebCommon/Page/InputEvent.cpp b/Libraries/LibWebCommon/Page/InputEvent.cpp
+index 3831353..cd02923 100644
+--- a/Libraries/LibWebCommon/Page/InputEvent.cpp
++++ b/Libraries/LibWebCommon/Page/InputEvent.cpp
+@@ -33,7 +33,7 @@ KeyEvent KeyEvent::clone_without_browser_data() const
+ 
+ MouseEvent MouseEvent::clone_without_browser_data() const
+ {
+-    return { type, position, screen_position, button, buttons, modifiers, wheel_delta_x, wheel_delta_y, wheel_tick_120ths_x, wheel_tick_120ths_y, wheel_delta_precision, scroll_gesture_phase, click_count, nullptr, async_scroll_performed_default_action, id, scrollbar_dragged_by_compositor, pointer_data, wheel_gesture_mark };
++    return { type, position, screen_position, button, buttons, modifiers, wheel_delta_x, wheel_delta_y, wheel_tick_120ths_x, wheel_tick_120ths_y, wheel_delta_precision, scroll_gesture_phase, click_count, nullptr, async_scroll_performed_default_action, id, scrollbar_dragged_by_compositor, pointer_data, wheel_gesture_mark, synthesizes_scroll_momentum };
+ }
+ 
+ }
+diff --git a/Libraries/LibWebCommon/Page/InputEvent.h b/Libraries/LibWebCommon/Page/InputEvent.h
+index d0d0e41..db2e446 100644
+--- a/Libraries/LibWebCommon/Page/InputEvent.h
++++ b/Libraries/LibWebCommon/Page/InputEvent.h
+@@ -187,6 +187,7 @@ struct WEBCOMMON_API MouseEvent {
+     Optional<Web::ScrollbarDraggedByCompositor> scrollbar_dragged_by_compositor {};
+     PointerInputData pointer_data {};
+     Optional<WheelGestureMark> wheel_gesture_mark {};
++    bool synthesizes_scroll_momentum { false };
+ };
+ 
+ struct WEBCOMMON_API PinchEvent {
+diff --git a/Libraries/LibWebCommon/Page/InputEvent.ipc b/Libraries/LibWebCommon/Page/InputEvent.ipc
+index b7b09af..db5e3dd 100644
+--- a/Libraries/LibWebCommon/Page/InputEvent.ipc
++++ b/Libraries/LibWebCommon/Page/InputEvent.ipc
+@@ -104,6 +104,7 @@ struct Web::MouseEvent {
+     Optional<Web::ScrollbarDraggedByCompositor> scrollbar_dragged_by_compositor;
+     Web::PointerInputData pointer_data;
+     Optional<Web::WheelGestureMark> wheel_gesture_mark;
++    bool synthesizes_scroll_momentum;
+ }
+ 
+ [ExistingCpp]
+diff --git a/Services/Compositor/CompositorState.cpp b/Services/Compositor/CompositorState.cpp
+index 8931647..c5da4b4 100644
+--- a/Services/Compositor/CompositorState.cpp
++++ b/Services/Compositor/CompositorState.cpp
+@@ -47,7 +47,26 @@ extern "C" void ohos_record_page_paint(u64 start, u64 prepared)
+ 
+ namespace Compositor {
+ 
++#ifdef AK_OS_OHOS
++static constexpr int gpu_completion_check_interval_ms = 4;
++#else
+ static constexpr int gpu_completion_check_interval_ms = 1;
++#endif
++
++namespace {
++
++struct DisplayMetadataRecord {
++    Optional<u64> display_id;
++    double refresh_rate { 60.0 };
++};
++
++HashMap<CompositorState const*, HashMap<Web::CompositorContextId, DisplayMetadataRecord>>& context_display_metadata_by_state()
++{
++    static HashMap<CompositorState const*, HashMap<Web::CompositorContextId, DisplayMetadataRecord>> records;
++    return records;
++}
++
++}
+ 
+ NonnullRefPtr<CompositorState> CompositorState::create(RefPtr<Gfx::SkiaBackendContext> skia_backend_context, bool scrollbars_always_shown)
+ {
+@@ -98,6 +117,7 @@ CompositorState::PresentedContext::PresentedContext(CompositorStateWebContentCli
+ 
+ CompositorState::~CompositorState()
+ {
++    context_display_metadata_by_state().remove(this);
+     if (!m_gpu_completion_timer)
+         return;
+     m_gpu_completion_timer->on_timeout = {};
+@@ -327,6 +347,8 @@ void CompositorState::create_context(Web::CompositorContextId context_id, Option
+ void CompositorState::destroy_context(Web::CompositorContextId context_id)
+ {
+     VERIFY(presented_context_if_present(context_id));
++    if (auto iterator = context_display_metadata_by_state().find(this); iterator != context_display_metadata_by_state().end())
++        iterator->value.remove(context_id);
+     m_core.destroy_context(context_id);
+     m_presented_contexts.remove(context_id);
+     update_unpainted_video_update_scheduling();
+@@ -763,6 +785,9 @@ void CompositorState::set_display_metadata(Web::CompositorContextId context_id,
+     VERIFY(refresh_rate == refresh_rate);
+     VERIFY(refresh_rate > 0);
+     VERIFY(refresh_rate < AK::Infinity<double>);
++    context_display_metadata_by_state()
++        .ensure(this, [] { return HashMap<Web::CompositorContextId, DisplayMetadataRecord> {}; })
++        .set(context_id, { display_id, refresh_rate });
+     m_core.set_display_metadata(context_id, display_id, refresh_rate);
+ }
+ 
+@@ -1626,6 +1651,32 @@ VSyncScheduler& CompositorState::vsync_scheduler_for_display(Optional<u64> displ
+ {
+     return *m_vsync_schedulers_by_display.ensure(display_id, [this, display_id] {
+         return create_vsync_scheduler(display_id, [this, display_id](MonotonicTime frame_time) {
++            if (auto scheduler = m_vsync_schedulers_by_display.get(display_id); scheduler.has_value() && *scheduler) {
++                if (auto hardware_hz = (*scheduler)->hardware_refresh_rate(); hardware_hz.has_value()) {
++                    double rounded_hardware_hz = AK::round(*hardware_hz);
++                    if (rounded_hardware_hz >= 20.0 && rounded_hardware_hz <= 250.0) {
++                        Vector<Web::CompositorContextId> contexts_to_update;
++                        HashMap<Web::CompositorContextId, DisplayMetadataRecord> const* records = nullptr;
++                        if (auto iterator = context_display_metadata_by_state().find(this); iterator != context_display_metadata_by_state().end())
++                            records = &iterator->value;
++                        if (records) {
++                            for (auto const& [context_id, metadata] : *records) {
++                                if (metadata.display_id == display_id && rounded_hardware_hz > AK::round(metadata.refresh_rate) + 5.0)
++                                    contexts_to_update.append(context_id);
++                            }
++                        }
++                        if (!display_id.has_value() && rounded_hardware_hz > 65.0) {
++                            for (auto const& [context_id, presented_context] : m_presented_contexts) {
++                                (void)presented_context;
++                                if ((!records || !records->contains(context_id)) && !m_core.parent_context(context_id).has_value())
++                                    contexts_to_update.append(context_id);
++                            }
++                        }
++                        for (auto context_id : contexts_to_update)
++                            set_display_metadata(context_id, display_id, rounded_hardware_hz);
++                    }
++                }
++            }
+             m_core.vsync(display_id, frame_time);
+         });
+     });
+diff --git a/Services/Compositor/Rust/src/context_state/scrolling.rs b/Services/Compositor/Rust/src/context_state/scrolling.rs
+index 57a8323..60f65e2 100644
+--- a/Services/Compositor/Rust/src/context_state/scrolling.rs
++++ b/Services/Compositor/Rust/src/context_state/scrolling.rs
+@@ -1376,6 +1376,7 @@ mod tests {
+                 scrollbar_dragged_by_compositor: None,
+                 pointer_data: PointerInputData { properties: None },
+                 wheel_gesture_mark: None,
++                synthesizes_scroll_momentum: false,
+             };
+             let now = MonotonicTime::from_nanoseconds(1_000_000_000);
+             let hovered = test.context.handle_mouse_event_from_containing_context(
+diff --git a/Services/Compositor/Rust/src/core/input.rs b/Services/Compositor/Rust/src/core/input.rs
+index 48324d0..d5281a6 100644
+--- a/Services/Compositor/Rust/src/core/input.rs
++++ b/Services/Compositor/Rust/src/core/input.rs
+@@ -124,6 +124,23 @@ impl CompositorCore {
+         let is_wheel_event = event.r#type == MouseEventType::MouseWheel;
+         let mut is_first_wheel_event_with_delta = false;
+         if is_wheel_event {
++            if event.synthesizes_scroll_momentum
++                && event.scroll_gesture_phase == ScrollGesturePhase::None
++                && event.wheel_delta_x == 0.0
++                && event.wheel_delta_y == 0.0
++            {
++                let end_event = context.borrow_mut().interrupt_scroll_fling(&event, now);
++                self.dispatch_scroll_fling_step(context_id, context, end_event, now);
++                record_routing(InputRoutingDecision::ConsumedByCompositor, None);
++                self.host.post_to_presentation(
++                    presentation_id,
++                    compositor_presentation_client::messages::DidConsumeInputEvent {
++                        context_id,
++                        event_id: event.id,
++                    },
++                );
++                return;
++            }
+             // A key, or a script's smooth scroll, takes over from momentum, until wheel input other than the momentum takes
+             // over again.
+             let absorbs_event = context.borrow_mut().absorbs_wheel_event_of_interrupted_momentum(&event);
+@@ -162,7 +179,8 @@ impl CompositorCore {
+             self.dispatch_scroll_fling_step(context_id, context, end_event, now);
+ 
+             // If the gesture continues as a fling, the end of the fling is the end of the gesture.
+-            let synthesizes_scroll_momentum = context.borrow().presentation_synthesizes_scroll_momentum();
++            let synthesizes_scroll_momentum =
++                context.borrow().presentation_synthesizes_scroll_momentum() || event.synthesizes_scroll_momentum;
+             let starts_fling = synthesizes_scroll_momentum
+                 && event.scroll_gesture_phase == ScrollGesturePhase::Ended
+                 && context.borrow_mut().start_scroll_fling_if_flicked(&event, now);
+diff --git a/Services/Compositor/Rust/src/core/presenting.rs b/Services/Compositor/Rust/src/core/presenting.rs
+index 08ce46f..0954e65 100644
+--- a/Services/Compositor/Rust/src/core/presenting.rs
++++ b/Services/Compositor/Rust/src/core/presenting.rs
+@@ -672,12 +672,20 @@ impl CompositorCore {
+             if let Some(trace) = delivery.trace.as_ref() {
+                 LadybirdFrameTimelinePublish(&trace.0);
+             }
++            #[cfg(target_env = "ohos")]
++            let frame_id = if context.borrow().has_active_scroll_fling() {
++                delivery.frame_id | (1u64 << 61)
++            } else {
++                delivery.frame_id
++            };
++            #[cfg(not(target_env = "ohos"))]
++            let frame_id = delivery.frame_id;
+             libcompositing_rust::scroll_trace::mark(27, context_id.0, delivery.bitmap_id as u64, delivery.frame_id);
+             log_presented_frame();
+             self.host.post_to_presentation(
+                 presentation,
+                 compositor_presentation_client::messages::DidPresentFrame {
+-                    frame_id: delivery.frame_id,
++                    frame_id,
+                     context_id,
+                     content_rect: delivery.viewport_rect,
+                     damage_rect: delivery.damage_rect,
+diff --git a/Services/Compositor/Rust/src/scroll_fling_controller.rs b/Services/Compositor/Rust/src/scroll_fling_controller.rs
+index 6418dd0..68d20fc 100644
+--- a/Services/Compositor/Rust/src/scroll_fling_controller.rs
++++ b/Services/Compositor/Rust/src/scroll_fling_controller.rs
+@@ -119,7 +119,7 @@ impl ScrollFlingController {
+         let active = self.active_fling.as_ref()?;
+ 
+         // A new touchpad step stops the fling. The next flick can add the velocity of this fling.
+-        if is_touchpad_step(event) {
++        if is_touchpad_step(event) || event.synthesizes_scroll_momentum {
+             self.booster.fling_was_interrupted(active.fling.velocity_at(now), now);
+         }
+         self.end()
+@@ -148,6 +148,7 @@ impl ScrollFlingController {
+             scrollbar_dragged_by_compositor: None,
+             pointer_data: PointerInputData { properties: None },
+             wheel_gesture_mark: active.wheel_gesture_mark.clone(),
++            synthesizes_scroll_momentum: false,
+         }
+     }
+ }
+diff --git a/Services/Compositor/VSyncScheduler.cpp b/Services/Compositor/VSyncScheduler.cpp
+index 3584a65..552ced3 100644
+--- a/Services/Compositor/VSyncScheduler.cpp
++++ b/Services/Compositor/VSyncScheduler.cpp
+@@ -391,7 +391,7 @@ public:
+         if (!vsync)
+             return nullptr;
+         if (api.set_expected_range) {
+-            OH_NativeVSync_ExpectedRateRange range { 30, 120, 120 };
++            OH_NativeVSync_ExpectedRateRange range { 30, 144, 120 };
+             (void)api.set_expected_range(vsync, &range);
+         }
+         auto state = adopt_ref(*new OhosVSyncState(event_loop, vsync));
+@@ -427,6 +427,21 @@ public:
+         vsync = nullptr;
+     }
+ 
++    void update_expected_rate(double refresh_rate)
++    {
++        if (invalidated.load() || !vsync)
++            return;
++        auto const& api = ohos_vsync_api();
++        if (!api.set_expected_range)
++            return;
++        i32 target_hz = refresh_rate >= 130.0 ? 144 : 120;
++        if (target_hz == expected_rate_hz)
++            return;
++        OH_NativeVSync_ExpectedRateRange range { 30, 144, target_hz };
++        (void)api.set_expected_range(vsync, &range);
++        expected_rate_hz = target_hz;
++    }
++
+     bool is_valid() const { return !invalidated.load(); }
+ 
+     Core::EventLoop& event_loop;
+@@ -436,6 +451,7 @@ public:
+     Atomic<i64> most_recent_tick_time_nanoseconds { 0 };
+     Atomic<i64> hardware_period_nanoseconds { 0 };
+     OH_NativeVSync* vsync { nullptr };
++    i32 expected_rate_hz { 120 };
+ 
+ private:
+     OhosVSyncState(Core::EventLoop& event_loop, OH_NativeVSync* vsync)
+@@ -492,11 +508,20 @@ public:
+         m_state->stop();
+     }
+ 
+-    virtual void schedule(double) override
++    virtual void schedule(double refresh_rate) override
+     {
++        m_state->update_expected_rate(refresh_rate);
+         m_state->request_tick();
+     }
+ 
++    virtual Optional<double> hardware_refresh_rate() const override
++    {
++        auto period = m_state->hardware_period_nanoseconds.load();
++        if (period < 4'000'000 || period > 50'000'000)
++            return {};
++        return 1'000'000'000.0 / static_cast<double>(period);
++    }
++
+     virtual Optional<MonotonicTime> most_recent_tick_time(MonotonicTime now, double refresh_rate) override
+     {
+         auto tick_time_nanoseconds = m_state->most_recent_tick_time_nanoseconds.load();
+diff --git a/Services/Compositor/VSyncScheduler.h b/Services/Compositor/VSyncScheduler.h
+index 148532c..633a946 100644
+--- a/Services/Compositor/VSyncScheduler.h
++++ b/Services/Compositor/VSyncScheduler.h
+@@ -22,6 +22,7 @@ public:
+ 
+     virtual void schedule(double refresh_rate) = 0;
+     virtual Optional<MonotonicTime> most_recent_tick_time(MonotonicTime now, double refresh_rate) = 0;
++    virtual Optional<double> hardware_refresh_rate() const { return {}; }
+ 
+ protected:
+     VSyncScheduler() = default;
+diff --git a/UI/Qt/WebContentView.cpp b/UI/Qt/WebContentView.cpp
+index 5d7b280..c872338 100644
+--- a/UI/Qt/WebContentView.cpp
++++ b/UI/Qt/WebContentView.cpp
+@@ -1289,22 +1289,21 @@ void WebContentView::did_accept_presented_backing_store([[maybe_unused]] i32 bit
+ #ifdef AK_OS_OHOS
+     (void)damage_rect;
+     bool const presented_directly = Ladybird::OHOS::LadybirdScrollCurrentDirect(backing_stores_page_id(), bitmap_id);
++    bool const compositor_flinging = Ladybird::OHOS::LadybirdScrollCurrentFlingActive(backing_stores_page_id(), bitmap_id);
+     m_ohos_page_surface.set_suppressed(*this, scales_frames_to_fit());
+     m_ohos_skip_next_repaint = m_ohos_page_surface.note_presented_frame(*this, backing_stores_page_id(), presented_directly);
+-    if (m_ohos_touch.is_flinging() && !m_ohos_fling_poll_queued) {
+-        auto const now_us = ohos_touch_clock_us();
+-        if (m_ohos_last_fling_poll_us == 0 || (now_us >= m_ohos_last_fling_poll_us && (now_us - m_ohos_last_fling_poll_us) >= 4000)) {
+-            m_ohos_fling_poll_queued = true;
+-            QMetaObject::invokeMethod(
+-                this,
+-                [this] {
+-                    m_ohos_fling_poll_queued = false;
+-                    if (m_ohos_touch.is_flinging())
+-                        poll_ohos_touch_gestures_at(ohos_touch_clock_us());
+-                },
+-                Qt::QueuedConnection);
+-        } else {
+-            m_ohos_touch_timer.start(4);
++    if (compositor_flinging) {
++        if (m_ohos_compositor_fling_active) {
++            m_ohos_compositor_fling_grace_until_us = 0;
++            m_ohos_compositor_fling_last_frame_us = ohos_touch_clock_us();
++            ++m_ohos_touch_stats.momentum_updates;
++        }
++    } else if (m_ohos_compositor_fling_active) {
++        if (m_ohos_compositor_fling_grace_until_us == 0 || ohos_touch_clock_us() > m_ohos_compositor_fling_grace_until_us) {
++            m_ohos_compositor_fling_active = false;
++            m_ohos_compositor_fling_grace_until_us = 0;
++            m_ohos_compositor_fling_last_frame_us = 0;
++            ++m_ohos_touch_stats.momentum_ends;
+         }
+     }
+ #elif defined(LADYBIRD_QT_USE_RHI_WIDGET)
+@@ -2244,6 +2243,13 @@ void WebContentView::hideEvent(QHideEvent* event)
+         cancel_ohos_touch_contacts();
+         m_ohos_touch_held_actions.clear();
+         m_ohos_touch_fast_path_pan = false;
++        if (m_ohos_compositor_fling_active) {
++            m_ohos_compositor_fling_active = false;
++            m_ohos_compositor_fling_grace_until_us = 0;
++            m_ohos_compositor_fling_last_frame_us = 0;
++            ++m_ohos_touch_stats.momentum_ends;
++            enqueue_ohos_touch_scroll({}, 0, 0, Web::ScrollGesturePhase::None, true);
++        }
+         std::vector<Ladybird::OHOS::GestureAction> actions;
+         m_ohos_touch.cancel(actions);
+         if (m_ohos_touch_owner == OhosTouchOwner::Browser) {
+@@ -2899,6 +2905,20 @@ static u32 ohos_touch_sequence_of_pointer_id(i32 pointer_id)
+ // finger back.
+ static constexpr u64 ohos_touch_answer_timeout_ms = 100;
+ 
++bool WebContentView::is_ohos_flinging() const
++{
++    if (m_ohos_touch.is_flinging())
++        return true;
++    if (!m_ohos_compositor_fling_active)
++        return false;
++    auto const now_us = ohos_touch_clock_us();
++    if (m_ohos_compositor_fling_grace_until_us != 0)
++        return now_us <= m_ohos_compositor_fling_grace_until_us;
++    return m_ohos_compositor_fling_last_frame_us != 0
++        && now_us >= m_ohos_compositor_fling_last_frame_us
++        && (now_us - m_ohos_compositor_fling_last_frame_us) <= 150'000ULL;
++}
++
+ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+ {
+     // `--disable-touch-gestures` hands touch back to Qt, which then synthesizes mouse events from it.
+@@ -2917,7 +2937,20 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+         flush_ohos_wheel_end_awaiting_momentum();
+         m_ohos_wheel_in_momentum = false;
+         // A touch that stops a fling only stops it, so the page does not see it either.
+-        auto stops_fling = m_ohos_touch.is_flinging();
++        auto stops_fling = is_ohos_flinging();
++        if (m_ohos_compositor_fling_active) {
++            m_ohos_compositor_fling_active = false;
++            m_ohos_compositor_fling_grace_until_us = 0;
++            m_ohos_compositor_fling_last_frame_us = 0;
++            ++m_ohos_touch_stats.momentum_ends;
++            if (stops_fling) {
++                m_ohos_touch.suppress_tap();
++                QPointF interrupt_position;
++                if (!event.points().isEmpty())
++                    interrupt_position = event.points().first().position();
++                enqueue_ohos_touch_scroll(interrupt_position, 0, 0, Web::ScrollGesturePhase::None, true);
++            }
++        }
+         ++m_ohos_touch_sequence;
+         m_ohos_touch_contacts.clear();
+         m_ohos_touch_held_actions.clear();
+@@ -2927,7 +2960,6 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+         m_ohos_touch_page_canceled = false;
+         m_ohos_touch_fast_path_pan = false;
+         m_ohos_last_fling_poll_us = 0;
+-        m_ohos_fling_poll_queued = false;
+         m_ohos_touch_forwarding = !stops_fling;
+         m_ohos_touch_owner = stops_fling ? OhosTouchOwner::Browser : OhosTouchOwner::Undecided;
+         // Qt does not synthesize mouse events for touch that was accepted, so give the view focus here as a press would.
+@@ -2940,7 +2972,13 @@ bool WebContentView::handle_ohos_touch_event(QTouchEvent& event)
+         m_ohos_touch_held_actions.clear();
+         m_ohos_touch_fast_path_pan = false;
+         m_ohos_last_fling_poll_us = 0;
+-        m_ohos_fling_poll_queued = false;
++        if (m_ohos_compositor_fling_active) {
++            m_ohos_compositor_fling_active = false;
++            m_ohos_compositor_fling_grace_until_us = 0;
++            m_ohos_compositor_fling_last_frame_us = 0;
++            ++m_ohos_touch_stats.momentum_ends;
++            enqueue_ohos_touch_scroll({}, 0, 0, Web::ScrollGesturePhase::None, true);
++        }
+         m_ohos_touch.cancel(actions);
+     } else {
+         // The page sees the contacts before the gesture they make.
+@@ -3178,6 +3216,8 @@ void WebContentView::apply_ohos_touch_actions(std::vector<Ladybird::OHOS::Gestur
+                 m_ohos_touch_hold_since_ms = ohos_touch_clock_ms();
+                 m_ohos_touch_decide_after = m_ohos_touch_sent;
+             }
++            if (action.type == Type::ScrollEnd && action.fling)
++                m_ohos_touch.stop_momentum();
+             m_ohos_touch_held_actions.push_back(action);
+             decide_ohos_touch_owner_if_possible(false);
+             break;
+@@ -3199,13 +3239,19 @@ void WebContentView::apply_ohos_touch_action(Ladybird::OHOS::GestureAction const
+     case Type::ScrollUpdate:
+         ++m_ohos_touch_stats.scroll_updates;
+         // The page follows the finger, so it scrolls the opposite way.
+-        enqueue_ohos_touch_scroll(position, -action.dx, -action.dy, Web::ScrollGesturePhase::Ongoing);
++        enqueue_ohos_touch_scroll(position, -action.dx, -action.dy, Web::ScrollGesturePhase::Ongoing, true);
+         break;
+     case Type::ScrollEnd:
+         ++m_ohos_touch_stats.scroll_ends;
+-        // With a fling, momentum events follow and the gesture ends with them.
+-        if (!action.fling)
+-            enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended);
++        if (action.fling) {
++            m_ohos_touch.stop_momentum();
++            m_ohos_compositor_fling_active = true;
++            m_ohos_compositor_fling_grace_until_us = ohos_touch_clock_us() + 250'000ULL;
++            m_ohos_compositor_fling_last_frame_us = 0;
++            enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended, true);
++        } else {
++            enqueue_ohos_touch_scroll(position, 0, 0, Web::ScrollGesturePhase::Ended, false);
++        }
+         break;
+     case Type::MomentumUpdate:
+         ++m_ohos_touch_stats.momentum_updates;
+@@ -3252,14 +3298,16 @@ void WebContentView::send_ohos_touch_click(QPointF const& position, Qt::MouseBut
+     mouseReleaseEvent(&release);
+ }
+ 
+-void WebContentView::enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase phase)
++void WebContentView::enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase phase, bool synthesizes_scroll_momentum)
+ {
+     Web::DevicePixelPoint device_position = { position.x() * device_pixel_ratio(), position.y() * device_pixel_ratio() };
+     auto const global_position = mapToGlobal(position);
+     auto const screen_position = Gfx::IntPoint { global_position.x() * device_pixel_ratio(), global_position.y() * device_pixel_ratio() };
+     auto const modifiers = get_modifiers_from_qt_keyboard_modifiers(QGuiApplication::keyboardModifiers());
+ 
+-    enqueue_input_event(Web::MouseEvent { Web::MouseEvent::Type::MouseWheel, device_position, screen_position.to_type<Web::DevicePixels>(), Web::UIEvents::MouseButton::None, Web::UIEvents::MouseButton::None, modifiers, delta_x, delta_y, 0, 0, Web::WheelDeltaPrecision::Precise, phase, m_click_count, nullptr });
++    Web::MouseEvent mouse_event { Web::MouseEvent::Type::MouseWheel, device_position, screen_position.to_type<Web::DevicePixels>(), Web::UIEvents::MouseButton::None, Web::UIEvents::MouseButton::None, modifiers, delta_x, delta_y, 0, 0, Web::WheelDeltaPrecision::Precise, phase, m_click_count, nullptr };
++    mouse_event.synthesizes_scroll_momentum = synthesizes_scroll_momentum;
++    enqueue_input_event(AK::move(mouse_event));
+ }
+ #endif
+ 
+diff --git a/UI/Qt/WebContentView.h b/UI/Qt/WebContentView.h
+index 729684b..ecbbae1 100644
+--- a/UI/Qt/WebContentView.h
++++ b/UI/Qt/WebContentView.h
+@@ -306,12 +306,15 @@ private:
+     void schedule_ohos_touch_polling();
+     void flush_ohos_wheel_end_awaiting_momentum();
+     void send_ohos_touch_click(QPointF const& position, Qt::MouseButton);
+-    void enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase);
++    void enqueue_ohos_touch_scroll(QPointF const& position, double delta_x, double delta_y, Web::ScrollGesturePhase, bool synthesizes_scroll_momentum = false);
++    bool is_ohos_flinging() const;
+     Ladybird::OHOS::TouchGestureRecognizer m_ohos_touch;
+     Web::HTML::VisibilityState m_requested_visibility { Web::HTML::VisibilityState::Hidden };
+     QTimer m_ohos_touch_timer;
+     u64 m_ohos_last_fling_poll_us { 0 };
+-    bool m_ohos_fling_poll_queued { false };
++    bool m_ohos_compositor_fling_active { false };
++    u64 m_ohos_compositor_fling_grace_until_us { 0 };
++    u64 m_ohos_compositor_fling_last_frame_us { 0 };
+     std::unique_ptr<QWheelEvent> m_ohos_wheel_end_awaiting_momentum;
+     QTimer m_ohos_wheel_end_timer;
+     bool m_ohos_wheel_in_momentum { false };

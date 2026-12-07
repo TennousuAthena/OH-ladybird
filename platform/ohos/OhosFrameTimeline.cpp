@@ -66,7 +66,7 @@ uint64_t LadybirdScrollTraceStamp()
 }
 void LadybirdScrollTrace(unsigned stage, uint64_t context, uint64_t related, uint64_t identity)
 {
-    identity &= ~ohos_direct_present_bit;
+    identity &= ~ohos_frame_flags_mask;
     if (!identity || !OH_HiTrace_IsTraceEnabled()) return;
     char name[112];
     snprintf(name, sizeof(name), "LB12/%u/%llu/%llu", stage,
@@ -152,7 +152,7 @@ void LadybirdFrameTimelineReceipt(uint64_t context, int bitmap, uint64_t frame_i
     uint64_t token = 0, ns = monotonic_ns();
     if (ns >= warmup_end.load() && occurrence % sample_stride == 0 && s.receipts.size() < sample_limit) {
         token = ++s.next_token;
-        if (frame_id) s.sampled_trace_ids.emplace(token, frame_id);
+        if (auto clean_id = frame_id & ~ohos_frame_flags_mask) s.sampled_trace_ids.emplace(token, clean_id);
         s.receipts.push_back({ token, context, occurrence, ns, bitmap, s.compositor });
         s.events.push_back({ token, ns, 0, 1, 0 });
     }
@@ -167,6 +167,11 @@ bool LadybirdScrollCurrentDirect(uint64_t page, int bitmap)
     return current_frame.context == page && current_frame.bitmap == bitmap
         && (current_frame.identity & ohos_direct_present_bit) != 0;
 }
+bool LadybirdScrollCurrentFlingActive(uint64_t page, int bitmap)
+{
+    return current_frame.context == page && current_frame.bitmap == bitmap
+        && (current_frame.identity & ohos_compositor_fling_bit) != 0;
+}
 void LadybirdScrollQtReceipt(uint64_t page, int bitmap, uint64_t identity)
 {
     current_frame = { page, identity, bitmap };
@@ -180,7 +185,7 @@ uint64_t LadybirdFrameTimelineToken(uint64_t context, int bitmap)
         if (found != s.latest_receipts.end() && found->second.first == bitmap && found->second.second)
             return found->second.second;
     }
-    auto clean_id = current_frame.identity & ~ohos_direct_present_bit;
+    auto clean_id = current_frame.identity & ~ohos_frame_flags_mask;
     return current_frame.context == context && current_frame.bitmap == bitmap && clean_id
         ? trace_bit | clean_id : 0;
 }

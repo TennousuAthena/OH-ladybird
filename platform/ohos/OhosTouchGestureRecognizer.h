@@ -92,6 +92,9 @@ public:
     // True while the page moves on after the fingers left it; a touch now only stops it.
     bool is_flinging() const { return m_mode == Mode::Momentum; }
 
+    void stop_momentum();
+    void suppress_tap() { m_suppress_tap = true; }
+
 private:
     enum class Mode : uint8_t {
         Idle,
