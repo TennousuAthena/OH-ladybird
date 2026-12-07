@@ -1,0 +1,704 @@
+diff --git a/Libraries/LibCompositing/Rust/src/display_list/window.rs b/Libraries/LibCompositing/Rust/src/display_list/window.rs
+index 436ecbb..66d45c3 100644
+--- a/Libraries/LibCompositing/Rust/src/display_list/window.rs
++++ b/Libraries/LibCompositing/Rust/src/display_list/window.rs
+@@ -20,8 +20,13 @@ use crate::visual_context::{ScrollData, SpatialData, VISUAL_VIEWPORT_NODE_INDEX,
+ use libgfx_rust::{AffineTransform, FloatPoint, FloatRect, FloatSize, IntSize, multiply_affine};
+ use std::sync::Arc;
+ 
+-/// How far a window reaches past the viewport on each side, in viewports.
+-const MARGIN_IN_VIEWPORTS: f32 = 2.0;
++/// How far a window reaches past the viewport on each horizontal side, in viewports.
++#[cfg(target_env = "ohos")]
++const MARGIN_IN_VIEWPORTS_X: f32 = 0.5;
++#[cfg(not(target_env = "ohos"))]
++const MARGIN_IN_VIEWPORTS_X: f32 = 2.0;
++/// How far a window reaches past the viewport on each vertical side, in viewports.
++const MARGIN_IN_VIEWPORTS_Y: f32 = 2.0;
+ /// The margin of a viewport smaller than this is the margin of one this size, in CSS pixels.
+ const SMALLEST_VIEWPORT_THE_MARGIN_FOLLOWS: f32 = 500.0;
+ 
+@@ -60,12 +65,12 @@ impl RecordedWindow {
+ 
+     fn margin_of(device_viewport_size: IntSize, device_pixels_per_css_pixel: f64) -> FloatSize {
+         let scale = device_pixels_per_css_pixel as f32;
+-        let margin = |device_extent: i32| {
+-            (device_extent as f32 / scale).max(SMALLEST_VIEWPORT_THE_MARGIN_FOLLOWS) * MARGIN_IN_VIEWPORTS * scale
++        let margin = |device_extent: i32, margin_in_viewports: f32| {
++            (device_extent as f32 / scale).max(SMALLEST_VIEWPORT_THE_MARGIN_FOLLOWS) * margin_in_viewports * scale
+         };
+         FloatSize {
+-            width: margin(device_viewport_size.width),
+-            height: margin(device_viewport_size.height),
++            width: margin(device_viewport_size.width, MARGIN_IN_VIEWPORTS_X),
++            height: margin(device_viewport_size.height, MARGIN_IN_VIEWPORTS_Y),
+         }
+     }
+ 
+@@ -362,7 +367,17 @@ mod tests {
+     #[test]
+     fn a_window_reaches_two_viewports_past_the_viewport() {
+         let window = RecordedWindow::placed_at(VIEWPORT, 1.0, Arc::default());
+-        assert_eq!(window.rect, FloatRect::new(-1600.0, -1200.0, 4000.0, 3000.0));
++        let expected_margin_x = VIEWPORT.width as f32 * MARGIN_IN_VIEWPORTS_X;
++        let expected_margin_y = VIEWPORT.height as f32 * MARGIN_IN_VIEWPORTS_Y;
++        assert_eq!(
++            window.rect,
++            FloatRect::new(
++                -expected_margin_x,
++                -expected_margin_y,
++                VIEWPORT.width as f32 + 2.0 * expected_margin_x,
++                VIEWPORT.height as f32 + 2.0 * expected_margin_y,
++            )
++        );
+         let small = RecordedWindow::placed_at(
+             IntSize {
+                 width: 100,
+@@ -374,8 +389,8 @@ mod tests {
+         assert_eq!(
+             small.margin(),
+             FloatSize {
+-                width: 2000.0,
+-                height: 2000.0
++                width: SMALLEST_VIEWPORT_THE_MARGIN_FOLLOWS * MARGIN_IN_VIEWPORTS_X * 2.0,
++                height: SMALLEST_VIEWPORT_THE_MARGIN_FOLLOWS * MARGIN_IN_VIEWPORTS_Y * 2.0,
+             }
+         );
+     }
+diff --git a/Services/Compositor/DisplayListRasterCache.cpp b/Services/Compositor/DisplayListRasterCache.cpp
+index 14af8e2..087c4eb 100644
+--- a/Services/Compositor/DisplayListRasterCache.cpp
++++ b/Services/Compositor/DisplayListRasterCache.cpp
+@@ -400,7 +400,11 @@ bool DisplayListRasterCache::reserve_vector_image_raster(DisplayListResourceId i
+     // caching this raster instead of evicting hot entries, so an oversized page degrades to direct replay for
+     // the overflow instead of thrashing the whole cache. Additions are rare by design, so the total is simply
+     // recomputed here instead of being tracked incrementally.
++#ifdef OHOS_SKIA_GLES
++    constexpr size_t max_vector_image_raster_cache_bytes = 128 * MiB;
++#else
+     constexpr size_t max_vector_image_raster_cache_bytes = 512 * MiB;
++#endif
+     auto raster_bytes = static_cast<size_t>(rect_in_recorded_space.width()) * rect_in_recorded_space.height() * 4;
+     auto total_bytes = raster_bytes + m_vector_image_raster_cache_reserved_bytes;
+     for (auto const& it : m_vector_image_rasters)
+@@ -494,6 +498,9 @@ static sk_sp<SkTextBlob> make_text_blob(Gfx::Font const& font, float scale, Read
+     return builder.make();
+ }
+ 
++static thread_local MonotonicTime s_text_blob_cached_now { MonotonicTime::now() };
++static thread_local u32 s_text_blob_hit_counter { 0 };
++
+ sk_sp<SkTextBlob> DisplayListRasterCache::text_blob(Gfx::Font const& font, FontResourceId font_id, float scale, ReadonlySpan<DisplayListGlyph> glyphs, u8 font_smoothing, bool uses_lcd_text)
+ {
+     constexpr size_t max_text_blob_cache_bytes = 16 * MiB;
+@@ -501,12 +508,13 @@ sk_sp<SkTextBlob> DisplayListRasterCache::text_blob(Gfx::Font const& font, FontR
+ 
+     ReadonlyBytes glyph_bytes { reinterpret_cast<u8 const*>(glyphs.data()), glyphs.size() * sizeof(DisplayListGlyph) };
+     TextBlobCacheKey key { font_id.value(), bit_cast<u32>(scale), font_smoothing, uses_lcd_text, text_blob_glyph_hash(glyphs) };
+-    auto now = MonotonicTime::now();
+ 
+     if (auto cached = m_text_blobs.find(key); cached != m_text_blobs.end()) {
+         auto& text_blob = *cached->value;
+         if (text_blob.glyph_bytes.bytes() == glyph_bytes) {
+-            text_blob.last_used = now;
++            if ((s_text_blob_hit_counter++ & 63) == 0)
++                s_text_blob_cached_now = MonotonicTime::now();
++            text_blob.last_used = s_text_blob_cached_now;
+             return text_blob.blob;
+         }
+         m_text_blob_cache_bytes -= text_blob.byte_size;
+@@ -517,6 +525,8 @@ sk_sp<SkTextBlob> DisplayListRasterCache::text_blob(Gfx::Font const& font, FontR
+     if (!blob)
+         return nullptr;
+ 
++    auto now = MonotonicTime::now();
++    s_text_blob_cached_now = now;
+     auto byte_size = glyphs.size() * 24 + 256;
+     if (m_text_blob_cache_bytes + byte_size > max_text_blob_cache_bytes) {
+         if (now - m_text_blob_cache_sweep_time < text_blob_idle_duration)
+@@ -551,6 +561,7 @@ SkPath DisplayListRasterCache::clip_path(u64 path_identity, Gfx::PathData const&
+ 
+ void DisplayListRasterCache::drop_what_was_not_used_since_last_frame()
+ {
++    s_text_blob_hit_counter = 0;
+     swap(m_clip_paths, m_clip_paths_from_last_frame);
+     m_clip_paths.clear_with_capacity();
+     if (m_layer_image_filter_cache) {
+diff --git a/Services/Compositor/Rust/src/presenting/layers.rs b/Services/Compositor/Rust/src/presenting/layers.rs
+index c88ac3a..7d7e0ef 100644
+--- a/Services/Compositor/Rust/src/presenting/layers.rs
++++ b/Services/Compositor/Rust/src/presenting/layers.rs
+@@ -45,6 +45,8 @@ use libcompositing_rust::display_list::tile_keys::{
+     TileKeyingOfList, TileKeyingOfRasterSpace,
+ };
+ use libcompositing_rust::display_list::tiles::{TILE_HEIGHT_IN_DEVICE_PIXELS, TILE_WIDTH_IN_DEVICE_PIXELS};
++#[cfg(target_env = "ohos")]
++use libcompositing_rust::display_list::tiles::{CellRange, TileCoord};
+ use libcompositing_rust::scrolling::DisplayList;
+ use libcompositing_rust::visual_context::{VisualContextTree, WorldTransforms};
+ use libgfx_rust::{Color, CornerRadii, FloatMatrix4x4, FloatPoint, IntPoint, IntRect};
+@@ -467,6 +469,8 @@ pub struct ContextLayers {
+     /// The plan whose frames show more tiles than a frame may, which frames draw as one layer until another plan comes.
+     /// The address of its stack is kept from being taken by the stack of another plan.
+     plan_showing_too_many_tiles: Option<Weak<LayerStack>>,
++    #[cfg(target_env = "ohos")]
++    last_shown_rect_by_layer: HashMap<LayerIdentity, IntRect>,
+ }
+ 
+ impl ContextLayers {
+@@ -1523,6 +1527,10 @@ impl ContextPresenting {
+                 .collect();
+             layers.window_server.keep_only_layers(&identities_in_stack);
+             layers.tiles.keep_only_layers(&identities_in_stack);
++            #[cfg(target_env = "ohos")]
++            layers
++                .last_shown_rect_by_layer
++                .retain(|identity, _| identities_in_stack.contains(identity));
+         }
+         layers.tiles.evict_spare_tiles_if_tiles_changed(env);
+         painted_layers
+@@ -1546,7 +1554,7 @@ impl ContextPresenting {
+         env.raster.start_raster_cache_frame(env.context_id);
+         // A store can miss the damage of several frames, which joined can reach part of what a composited effect reads.
+         damage_rect = layer_update.damage_grown_over_what_composited_effects_read(damage_rect);
+-        let rects_painted_straight = self.raster_tiles_of_layers(env, surface, frame, layer_update);
++        let rects_painted_straight = self.raster_tiles_of_layers(env, surface, frame, layer_update, live_content);
+ 
+         // The overlay goes into the surface the window server shows the overlays from, so it is worked out first,
+         // expecting presenting to the window server to succeed.
+@@ -1622,7 +1630,7 @@ impl ContextPresenting {
+             .surface_tiles_are_made_like_without_store(env)?;
+         env.raster.start_raster_cache_frame(env.context_id);
+         let rects_painted_straight =
+-            self.raster_tiles_of_layers(env, &surface_tiles_are_made_like, frame, layer_update);
++            self.raster_tiles_of_layers(env, &surface_tiles_are_made_like, frame, layer_update, live_content);
+         if !rects_painted_straight.is_empty() {
+             return None;
+         }
+@@ -1647,6 +1655,7 @@ impl ContextPresenting {
+         like: &Rc<PaintingSurface>,
+         frame: &FrameToPaint<'_>,
+         layer_update: &mut LayerUpdate,
++        #[cfg_attr(not(target_env = "ohos"), allow(unused_variables))] live_content: &LiveContent,
+     ) -> Vec<IntRect> {
+         let raster = env.raster;
+         let viewport_rect = self.raster_rect();
+@@ -1768,9 +1777,327 @@ impl ContextPresenting {
+             );
+             layer_update.work_counts.tiles_rastered += rastered.tile_count;
+         }
++        #[cfg(target_env = "ohos")]
++        self.prefetch_one_tile_ahead(
++            env,
++            like,
++            frame,
++            layer_update,
++            live_content,
++            rects_painted_straight.is_empty(),
++        );
+         rects_painted_straight
+     }
+ 
++    #[cfg(target_env = "ohos")]
++    fn prefetch_one_tile_ahead(
++        &mut self,
++        env: &PresentingEnvironment<'_>,
++        like: &Rc<PaintingSurface>,
++        frame: &FrameToPaint<'_>,
++        layer_update: &LayerUpdate,
++        live_content: &LiveContent,
++        no_rects_painted_straight: bool,
++    ) {
++        let viewport_rect = self.raster_rect();
++        let stack = layer_update.layers.stack.as_ref();
++        if stack.one_layer_list_cannot_tell_which_records_show_in_tile() {
++            return;
++        }
++
++        let mut scrolled_candidates: Vec<(usize, IntRect, i32, i32)> = Vec::new();
++        for (compositing_index, compositing) in layer_update.layers.compositing_of_layers.iter().enumerate() {
++            let layer_index = compositing.layer_index;
++            let layer = &stack.layers[layer_index.0];
++            if !matches!(layer.content, LayerContent::Painted)
++                || compositing.shown_by_window_server
++                || !matches!(compositing.space_to_frame, SpaceToFrame::Offset(_))
++            {
++                continue;
++            }
++            let raster_space_index = stack.space_of_layer(layer_index);
++            if raster_space_index == RasterSpaceIndex::VIEWPORT {
++                continue;
++            }
++            if stack.bands[layer.band_index.0].layer_below_all_cuts != layer_index {
++                continue;
++            }
++            let composited_filter_read_reach = layer_update.composited_filter_read_reach_by_layer[layer_index.0];
++            let rect_shown_in_layer_space =
++                compositing.rect_shown_in_layer_space(viewport_rect, composited_filter_read_reach);
++            if rect_shown_in_layer_space.is_empty() {
++                continue;
++            }
++            if let Some(previous_shown_rect) = self
++                .layers
++                .last_shown_rect_by_layer
++                .insert(compositing.identity, rect_shown_in_layer_space)
++            {
++                let dx = rect_shown_in_layer_space.x.saturating_sub(previous_shown_rect.x);
++                let dy = rect_shown_in_layer_space.y.saturating_sub(previous_shown_rect.y);
++                if dx != 0 || dy != 0 {
++                    scrolled_candidates.push((compositing_index, rect_shown_in_layer_space, dx, dy));
++                }
++            }
++        }
++
++        if layer_update.work_counts.tiles_rastered != 0
++            || !no_rects_painted_straight
++            || scrolled_candidates.is_empty()
++        {
++            return;
++        }
++
++        let raster = env.raster;
++        let (raster_scale, raster_translation) = (self.raster_scale, self.raster_translation);
++        let raster_transform = self.raster_transform();
++        let surface_clear_color = frame.surface_clear_color();
++        let root_group_color = frame.display_list.root_group_color();
++        let window_server_shows_tiles = layer_update
++            .layers
++            .window_server_compositing
++            .shows_tiles_of_painted_layers;
++
++        let storage = frame.display_list.storage();
++        let tree = frame.frame_inputs.visual_context_tree.as_arc();
++        let live_content_versions = LiveContentVersionsOfFrame {
++            live_content,
++            nested_contexts: env.nested_contexts,
++        };
++        let tile_keying_of_list: OnceCell<TileKeyingOfList<'_>> = OnceCell::new();
++        let raster_settings_hash_by_layer: OnceCell<Vec<ContentHash>> = OnceCell::new();
++
++        let Some(stack_of_frames) = self.layers.stack_of_frames.as_mut() else {
++            return;
++        };
++        let tiles = &mut self.layers.tiles;
++        let mut bands_keyed_this_frame = 0usize;
++
++        for (compositing_index, rect_shown_in_layer_space, dx, dy) in scrolled_candidates {
++            let compositing = &layer_update.layers.compositing_of_layers[compositing_index];
++            let layer_index = compositing.layer_index;
++            let layer = &stack.layers[layer_index.0];
++            let raster_space_index = stack.space_of_layer(layer_index);
++            let composited_filter_read_reach = layer_update.composited_filter_read_reach_by_layer[layer_index.0];
++            let kept_tile_rect = rect_of_kept_tiles(
++                raster_space_index,
++                rect_shown_in_layer_space,
++                viewport_rect,
++                composited_filter_read_reach,
++            );
++            if kept_tile_rect.is_empty() {
++                continue;
++            }
++            let shown_cells = CellRange::touched_by(rect_shown_in_layer_space);
++            if shown_cells.is_empty() {
++                continue;
++            }
++            let max_col = (i32::MAX / TILE_WIDTH_IN_DEVICE_PIXELS) - 1;
++            let max_row = (i32::MAX / TILE_HEIGHT_IN_DEVICE_PIXELS) - 1;
++            let frontier_coords: Vec<TileCoord> = if dy.unsigned_abs() >= dx.unsigned_abs() {
++                let Some(target_row) = (if dy > 0 {
++                    shown_cells.last_row.checked_add(1)
++                } else {
++                    shown_cells.first_row.checked_sub(1)
++                }) else {
++                    continue;
++                };
++                if target_row.unsigned_abs() > max_row as u32 {
++                    continue;
++                }
++                (shown_cells.first_column..=shown_cells.last_column)
++                    .filter(|column| column.unsigned_abs() <= max_col as u32)
++                    .take(8)
++                    .map(|column| TileCoord::new(column, target_row))
++                    .collect()
++            } else {
++                let Some(target_column) = (if dx > 0 {
++                    shown_cells.last_column.checked_add(1)
++                } else {
++                    shown_cells.first_column.checked_sub(1)
++                }) else {
++                    continue;
++                };
++                if target_column.unsigned_abs() > max_col as u32 {
++                    continue;
++                }
++                (shown_cells.first_row..=shown_cells.last_row)
++                    .filter(|row| row.unsigned_abs() <= max_row as u32)
++                    .take(8)
++                    .map(|row| TileCoord::new(target_column, row))
++                    .collect()
++            };
++
++            let Some(band_tile_keys) = stack_of_frames.band_tile_keys[layer.band_index.0].as_mut() else {
++                continue;
++            };
++            let geometry = band_tile_keys.geometry.clone();
++            let frame_rect_in_layer_space = frame_rect_in_space_unless_viewport_or_transformed(
++                raster_space_index,
++                compositing.space_to_frame,
++                viewport_rect,
++            );
++            let clear_color = clear_color_of_layer(stack, layer_index, surface_clear_color);
++            let allows_lcd_text = layer_allows_lcd_text(stack, layer_index, layer_update.frame_allows_lcd_text);
++            let mut keyed_frontier = false;
++
++            for coord in frontier_coords {
++                let cell_rect = coord.cell_rect();
++                if cell_rect.intersected(kept_tile_rect).is_empty()
++                    || !cell_rect.intersected(rect_shown_in_layer_space).is_empty()
++                {
++                    continue;
++                }
++                if layer_index != stack.base_layer && cell_rect.intersected(layer.reach).is_empty() {
++                    continue;
++                }
++
++                if let Some(keyed) = band_tile_keys.tile_keys.tile(coord, layer_index) {
++                    let part_of_cell_needed = if layer_index == stack.base_layer {
++                        keyed.coord.cell_rect()
++                    } else {
++                        keyed.content_bounds
++                    };
++                    if part_of_cell_needed.is_empty()
++                        || keyed.raster_margin_in_device_pixels != Some(0)
++                        || tiles.holds_current_tile(
++                            &compositing.identity,
++                            keyed.coord,
++                            keyed.content_hash,
++                            part_of_cell_needed,
++                            like,
++                        )
++                    {
++                        continue;
++                    }
++                }
++
++                let list_keying = tile_keying_of_list.get_or_init(|| {
++                    TileKeyingOfList::new(
++                        storage,
++                        tree,
++                        stack,
++                        FrameStateReadByReplay {
++                            scrollbars: &frame.frame_inputs.scrollbars,
++                            time_ns: frame.frame_inputs.painted_at.nanoseconds(),
++                            live_content: &live_content_versions,
++                        },
++                    )
++                });
++                let tile_keying = TileKeyingOfRasterSpace::new(list_keying, &geometry);
++                if !keyed_frontier && band_tile_keys.tile_keys.tile(coord, layer_index).is_none() {
++                    let prefetch_key_rect = rect_shown_in_layer_space.united(cell_rect.intersected(kept_tile_rect));
++                    if CellRange::touched_by(prefetch_key_rect).cell_count() > 512 {
++                        continue;
++                    }
++                    if bands_keyed_this_frame >= 2 {
++                        return;
++                    }
++                    bands_keyed_this_frame += 1;
++                    keyed_frontier = true;
++                    let settings_hashes = raster_settings_hash_by_layer.get_or_init(|| {
++                        (0..stack.layers.len())
++                            .map(LayerIndex)
++                            .map(|idx| {
++                                LayerRasterSettings {
++                                    raster_space_identity: stack.spaces[stack.space_of_layer(idx).0].identity,
++                                    clear_color: clear_color_of_layer(stack, idx, surface_clear_color),
++                                    root_group_color,
++                                    viewport_to_raster_transform: raster_transform,
++                                    allows_lcd_text: layer_allows_lcd_text(
++                                        stack,
++                                        idx,
++                                        layer_update.frame_allows_lcd_text,
++                                    ),
++                                }
++                                .content_hash()
++                            })
++                            .collect()
++                    });
++                    let _ = tile_keying.key_shown_tiles(
++                        &mut band_tile_keys.tile_keys,
++                        stack,
++                        layer.band_index,
++                        settings_hashes,
++                        prefetch_key_rect,
++                        kept_tile_rect,
++                        frame_rect_in_layer_space,
++                    );
++                }
++
++                let Some(keyed) = band_tile_keys.tile_keys.tile(coord, layer_index) else {
++                    continue;
++                };
++                if keyed.raster_margin_in_device_pixels != Some(0) {
++                    continue;
++                }
++                let part_of_cell_needed = if layer_index == stack.base_layer {
++                    keyed.coord.cell_rect()
++                } else {
++                    keyed.content_bounds
++                };
++                if part_of_cell_needed.is_empty()
++                    || tiles.holds_current_tile(
++                        &compositing.identity,
++                        keyed.coord,
++                        keyed.content_hash,
++                        part_of_cell_needed,
++                        like,
++                    )
++                {
++                    continue;
++                }
++
++                let coverage = tiles
++                    .current_coverage(keyed.content_hash, part_of_cell_needed)
++                    .unwrap_or_else(|| {
++                        tile_keying.coverage_of_tile(
++                            &band_tile_keys.tile_keys,
++                            keyed,
++                            part_of_cell_needed,
++                            clear_color,
++                        )
++                    });
++                let prefetch_tile = TileShownInFrame {
++                    coord: keyed.coord,
++                    content_hash: keyed.content_hash,
++                    part_of_cell_needed,
++                    cuts: keyed.cuts.clone(),
++                    raster_margin_in_device_pixels: keyed.raster_margin_in_device_pixels,
++                    coverage,
++                };
++                let record_spans = band_tile_keys
++                    .tile_keys
++                    .record_spans_of_tiles(std::iter::once(keyed));
++                let rastered = tiles.prefetch_tile(
++                    env,
++                    like,
++                    compositing.identity,
++                    &prefetch_tile,
++                    clear_color,
++                    window_server_shows_tiles,
++                    |target| {
++                        let selection = ReplaySelection {
++                            record_spans: Some(record_spans.as_slice()),
++                            clips_left_to_composite: (!geometry.clips_left_to_composite.is_empty())
++                                .then_some(&geometry.clips_left_to_composite[..]),
++                            composited_effect: stack.innermost_composited_effect_at_or_around_band(layer.band_index),
++                            allows_lcd_text,
++                            frame_edge_backdrop_blurs_mirror_at: frame_rect_in_layer_space.map(IntRect::to_float),
++                            raster_root: stack.spaces[raster_space_index.0].raster_root(),
++                            ..ReplaySelection::default()
++                        };
++                        apply_raster_transform(raster, target, raster_scale, raster_translation);
++                        replay_with_scroll_offsets(env, target, frame, selection, &geometry.raster_scroll_offsets);
++                    },
++                );
++                if rastered {
++                    return;
++                }
++            }
++        }
++    }
++
+     #[allow(clippy::too_many_arguments)]
+     fn composite_frame_from_layers(
+         &self,
+diff --git a/Services/Compositor/Rust/src/presenting/tiles.rs b/Services/Compositor/Rust/src/presenting/tiles.rs
+index fe08d91..fd4847d 100644
+--- a/Services/Compositor/Rust/src/presenting/tiles.rs
++++ b/Services/Compositor/Rust/src/presenting/tiles.rs
+@@ -576,6 +576,156 @@ impl LayerTiles {
+         self.raster_scratch_surface = None;
+     }
+ 
++    #[cfg(target_env = "ohos")]
++    pub(super) fn holds_current_tile(
++        &self,
++        identity: &LayerIdentity,
++        coord: TileCoord,
++        content_hash: ContentHash,
++        part_of_cell_needed: IntRect,
++        like: &Rc<PaintingSurface>,
++    ) -> bool {
++        let Some(held) = self.held_by_layer.get(identity) else {
++            return false;
++        };
++        if held.by_cell.get(&coord) != Some(&content_hash) {
++            return false;
++        }
++        self.pool.get(&content_hash).is_some_and(|pooled| {
++            pooled.holds_current_pixels
++                && pooled.held_part_of_cell.contains_rect(part_of_cell_needed)
++                && pooled
++                    .surface()
++                    .is_none_or(|surface| surface.painting_surface().shares_backend_with(like))
++        })
++    }
++
++    /// Rasters and retains a single offscreen tile inside `kept_tile_rect` without modifying or evicting
++    /// any tiles already held by the layer. Answers whether a GPU/surface tile was actually rastered.
++    #[cfg(target_env = "ohos")]
++    #[allow(clippy::too_many_arguments)]
++    pub(super) fn prefetch_tile(
++        &mut self,
++        env: &PresentingEnvironment<'_>,
++        like: &Rc<PaintingSurface>,
++        identity: LayerIdentity,
++        tile: &TileShownInFrame,
++        clear_color: Color,
++        window_server_shows_tiles: bool,
++        replay_tile: impl FnOnce(&Rc<PaintingSurface>),
++    ) -> bool {
++        debug_assert_eq!(tile.raster_margin_in_device_pixels, Some(0));
++        let raster = env.raster;
++        let held = self.held_by_layer.entry(identity).or_default();
++        let surface_can_be_drawn =
++            |surface: &Rc<PresentableSurface>| surface.painting_surface().shares_backend_with(like);
++        let pooled_tile_holds_needed_part = |pooled: &PooledTile| {
++            pooled.held_part_of_cell.contains_rect(tile.part_of_cell_needed)
++                && pooled.surface().is_none_or(surface_can_be_drawn)
++        };
++
++        if self
++            .pool
++            .get(&tile.content_hash)
++            .is_some_and(|pooled| pooled_tile_holds_needed_part(pooled) && pooled.holds_current_pixels)
++        {
++            if held.by_cell.get(&tile.coord) != Some(&tile.content_hash) {
++                held.by_cell.insert(tile.coord, tile.content_hash);
++                held.content_version = held.content_version.wrapping_add(1);
++                self.changed_since_eviction = true;
++            }
++            return false;
++        }
++
++        if let TileCoverage::OneColor(color) = tile.coverage {
++            let replaced_tile = self.pool.insert(
++                tile.content_hash,
++                PooledTile {
++                    pixels: TilePixels::OneColor(color),
++                    held_part_of_cell: tile.part_of_cell_needed,
++                    holds_current_pixels: true,
++                    last_held_at: env.now,
++                    held_at_latest_eviction: false,
++                },
++            );
++            if let Some(replaced_tile) = replaced_tile {
++                self.spare_surfaces.keep_surface_of(replaced_tile, env.now);
++            }
++            held.by_cell.insert(tile.coord, tile.content_hash);
++            held.content_version = held.content_version.wrapping_add(1);
++            self.changed_since_eviction = true;
++            return false;
++        }
++
++        let every_pixel_is_opaque = tile.coverage == TileCoverage::Opaque;
++        let (surface, held_part_of_cell) = match self.pool.get_mut(&tile.content_hash) {
++            Some(pooled)
++                if pooled.surface().is_some_and(|surface| !surface.is_busy())
++                    && pooled_tile_holds_needed_part(pooled) =>
++            {
++                if let TilePixels::Surface {
++                    every_pixel_is_opaque: pooled_every_pixel_is_opaque,
++                    ..
++                } = &mut pooled.pixels
++                {
++                    *pooled_every_pixel_is_opaque = every_pixel_is_opaque;
++                }
++                let surface = pooled
++                    .surface()
++                    .expect("a pooled tile matched with a surface has a surface")
++                    .painting_surface()
++                    .clone();
++                (surface, pooled.held_part_of_cell)
++            }
++            _ => {
++                let surface_size = size_of(tile.part_of_cell_needed);
++                let Some(surface) = self
++                    .spare_surfaces
++                    .take(surface_size, surface_can_be_drawn)
++                    .or_else(|| {
++                        create_tile_surface_on_backend_of(raster, surface_size, like, window_server_shows_tiles)
++                            .filter(surface_can_be_drawn)
++                    })
++                else {
++                    return false;
++                };
++                let painting_surface = surface.painting_surface().clone();
++                let replaced_tile = self.pool.insert(
++                    tile.content_hash,
++                    PooledTile {
++                        pixels: TilePixels::Surface {
++                            surface,
++                            every_pixel_is_opaque,
++                        },
++                        held_part_of_cell: tile.part_of_cell_needed,
++                        holds_current_pixels: false,
++                        last_held_at: env.now,
++                        held_at_latest_eviction: false,
++                    },
++                );
++                if let Some(replaced_tile) = replaced_tile {
++                    self.spare_surfaces.keep_surface_of(replaced_tile, env.now);
++                }
++                (painting_surface, tile.part_of_cell_needed)
++            }
++        };
++
++        let save_count = raster.save(&surface);
++        raster.translate(&surface, -held_part_of_cell.x as f32, -held_part_of_cell.y as f32);
++        raster.clip_rect(&surface, held_part_of_cell);
++        raster.clear(&surface, clear_color);
++        replay_tile(&surface);
++        raster.restore_to_count(&surface, save_count);
++
++        if let Some(pooled) = self.pool.get_mut(&tile.content_hash) {
++            pooled.holds_current_pixels = true;
++        }
++        held.by_cell.insert(tile.coord, tile.content_hash);
++        held.content_version = held.content_version.wrapping_add(1);
++        self.changed_since_eviction = true;
++        true
++    }
++
+     /// Keeps the tiles the layer shows and those it may show again soon, and rasters the shown tiles that lack current
+     /// pixels: `replay_tiles` replays the records of the tiles it is given into a target, and `record_raster` hears of
+     /// each tile rastered or painted straight into the frame.
+diff --git a/Services/Compositor/SkiaBackendContext.cpp b/Services/Compositor/SkiaBackendContext.cpp
+index d0057f8..514e0ed 100644
+--- a/Services/Compositor/SkiaBackendContext.cpp
++++ b/Services/Compositor/SkiaBackendContext.cpp
+@@ -58,8 +58,13 @@ static constexpr auto skia_deferred_cleanup_interval = AK::Duration::from_second
+ static constexpr auto skia_aggressive_cleanup_interval = AK::Duration::from_seconds(5);
+ static constexpr auto skia_deferred_cleanup_resource_age = std::chrono::seconds(5);
+ static constexpr auto skia_idle_cleanup_delay = AK::Duration::from_seconds(6);
++#ifdef OHOS_SKIA_GLES
++static constexpr auto skia_resource_cache_high_watermark = 192 * MiB;
++static constexpr auto skia_resource_cache_critical_watermark = 256 * MiB;
++#else
+ static constexpr auto skia_resource_cache_high_watermark = 384 * MiB;
+ static constexpr auto skia_resource_cache_critical_watermark = 512 * MiB;
++#endif
+ 
+ static auto& main_thread_context()
+ {
+@@ -169,7 +174,11 @@ void SkiaBackendContext::perform_post_flush_cleanup()
+         m_idle_cleanup_timer = Core::Timer::create_single_shot(skia_idle_cleanup_delay, [this] {
+             auto& context = *sk_context();
+             context.checkAsyncWorkCompletion();
++#ifdef OHOS_SKIA_GLES
++            context.purgeUnlockedResources(GrPurgeResourceOptions::kScratchResourcesOnly);
++#else
+             context.purgeUnlockedResources(GrPurgeResourceOptions::kAllResources);
++#endif
+         });
+     }
+     m_idle_cleanup_timer->restart();

@@ -18,9 +18,11 @@
 #include <native_buffer/native_buffer.h>
 #include <core/SkCanvas.h>
 #include <core/SkColorSpace.h>
+#include <core/SkData.h>
 #include <core/SkPaint.h>
 #include <core/SkSurface.h>
 #include <gpu/ganesh/GrBackendSurface.h>
+#include <gpu/ganesh/GrContextOptions.h>
 #include <gpu/ganesh/gl/GrGLBackendSurface.h>
 #include <gpu/ganesh/GrDirectContext.h>
 #include <gpu/ganesh/SkSurfaceGanesh.h>
@@ -28,11 +30,23 @@
 #include <gpu/ganesh/gl/GrGLDirectContext.h>
 #include <gpu/ganesh/gl/GrGLInterface.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <map>
+#include <mutex>
 #include <pthread.h>
+#include <string>
+#include <string_view>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include <map>
+#include <unordered_map>
+#include <vector>
 
 namespace Gfx {
 using namespace Ladybird::OHOS;
@@ -91,14 +105,33 @@ OhosSkiaReadbackTiming::~OhosSkiaReadbackTiming()
     report_timing_if_needed(now);
 }
 
-// Use the same ANGLE-to-native-EGL driver family as WebGL. Bypassing ANGLE
-// with a second system EGL context would invalidate its cached native binding.
-// Resolve only the separately named packaged handles, avoiding Qt/system symbol
-// interposition, and keep them for process lifetime (Skia stores the pointers).
+// Load either system EGL/GLES directly (when WebGL is off, bypassing ANGLE's
+// GLES-over-GLES CPU layer) or the separately named packaged ANGLE libraries
+// (when WebGL is enabled or as automatic fallback). Handles stay alive for
+// process lifetime because Skia stores resolved function pointers.
 struct NativeApi {
-    void* egl { dlopen("libohangle-egl.so", RTLD_NOW | RTLD_LOCAL) };
-    void* gles { dlopen("libohangle-gles.so", RTLD_NOW | RTLD_LOCAL) };
+    bool is_native_system { false };
+    void* egl { nullptr };
+    void* gles { nullptr };
+    bool blob_cache_registered { false };
+
+    static void* open_library(char const* primary, char const* fallback = nullptr)
+    {
+        if (auto* handle = dlopen(primary, RTLD_NOW | RTLD_LOCAL))
+            return handle;
+        return fallback ? dlopen(fallback, RTLD_NOW | RTLD_LOCAL) : nullptr;
+    }
+
+    NativeApi(char const* egl_library, char const* gles_library, bool native_system,
+        char const* egl_fallback = nullptr, char const* gles_fallback = nullptr)
+        : is_native_system(native_system)
+        , egl(open_library(egl_library, egl_fallback))
+        , gles(open_library(gles_library, gles_fallback))
+    {
+    }
+
 #define OHOS_EGL_PROC(name) decltype(&::egl##name) name { egl ? reinterpret_cast<decltype(&::egl##name)>(dlsym(egl, "egl" #name)) : nullptr }
+    OHOS_EGL_PROC(GetDisplay);
     OHOS_EGL_PROC(GetPlatformDisplay);
     OHOS_EGL_PROC(Initialize);
     OHOS_EGL_PROC(BindAPI);
@@ -178,7 +211,8 @@ struct NativeApi {
 
     bool valid() const
     {
-        return egl && gles && GetPlatformDisplay && Initialize && BindAPI && ChooseConfig && CreatePbufferSurface
+        bool has_display_entry = is_native_system ? (GetDisplay != nullptr) : (GetPlatformDisplay != nullptr);
+        return egl && gles && has_display_entry && Initialize && BindAPI && ChooseConfig && CreatePbufferSurface
             && CreateContext && DestroyContext && DestroySurface && MakeCurrent && GetCurrentContext
             && GetCurrentDisplay && GetCurrentSurface && GetError && GetProcAddress;
     }
@@ -199,6 +233,390 @@ struct NativeApi {
         if (auto pointer = dlsym(api.gles, name)) return reinterpret_cast<GrGLFuncPtr>(pointer);
         return reinterpret_cast<GrGLFuncPtr>(api.GetProcAddress(name));
     }
+};
+
+class OhosShaderDiskCache final : public GrContextOptions::PersistentCache {
+public:
+    OhosShaderDiskCache()
+    {
+        init_dir_locked();
+    }
+
+    void configure(char const* loader, char const* renderer, char const* gl_version)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::string identity;
+        identity.reserve(128);
+        identity.append("v1|");
+        identity.append(loader ? loader : "unknown");
+        identity.push_back('|');
+        append_clamped(identity, renderer ? renderer : "unknown", 192);
+        identity.push_back('|');
+        append_clamped(identity, gl_version ? gl_version : "unknown", 192);
+        identity.push_back('|');
+        m_namespace_prefix = std::move(identity);
+    }
+
+    bool disk_enabled() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_disk_enabled;
+    }
+
+    sk_sp<SkData> load(SkData const& key) override
+    {
+        if (!key.data() || key.size() == 0 || key.size() > kMaxKeyBytes)
+            return nullptr;
+        std::string value;
+        if (!lookup("skia:", key.data(), key.size(), value))
+            return nullptr;
+        return SkData::MakeWithCopy(value.data(), value.size());
+    }
+
+    void store(SkData const& key, SkData const& data) override
+    {
+        store_bytes("skia:", key.data(), key.size(), data.data(), data.size());
+    }
+
+    void store(SkData const& key, SkData const& data, SkString const&) override
+    {
+        store_bytes("skia:", key.data(), key.size(), data.data(), data.size());
+    }
+
+    static OhosShaderDiskCache& the()
+    {
+        static NeverDestroyed<OhosShaderDiskCache> cache;
+        return *cache;
+    }
+
+    static void egl_set_blob(void const* key, EGLsizeiANDROID key_size, void const* value, EGLsizeiANDROID value_size)
+    {
+        if (!key || key_size <= 0 || !value || value_size <= 0)
+            return;
+        the().store_bytes("egl-blob:", key, static_cast<size_t>(key_size), value, static_cast<size_t>(value_size));
+    }
+
+    static EGLsizeiANDROID egl_get_blob(void const* key, EGLsizeiANDROID key_size, void* value, EGLsizeiANDROID value_size)
+    {
+        if (!key || key_size <= 0 || value_size < 0)
+            return 0;
+        std::string stored;
+        if (!the().lookup("egl-blob:", key, static_cast<size_t>(key_size), stored))
+            return 0;
+        if (value && stored.size() <= static_cast<size_t>(value_size))
+            std::memcpy(value, stored.data(), stored.size());
+        return static_cast<EGLsizeiANDROID>(stored.size());
+    }
+
+private:
+    static constexpr uint32_t kCacheMagic = 0x4F485343u;
+    static constexpr size_t kMaxEntries = 512;
+    static constexpr size_t kMaxTotalBytes = 32 * 1024 * 1024;
+    static constexpr size_t kMaxSingleEntryBytes = 4 * 1024 * 1024;
+    static constexpr size_t kMaxKeyBytes = 64 * 1024;
+
+    static void append_clamped(std::string& dst, char const* src, size_t max_len)
+    {
+        size_t len = std::strlen(src);
+        if (len > max_len)
+            len = max_len;
+        dst.append(src, len);
+    }
+
+    static bool is_cache_filename(char const* name)
+    {
+        size_t len = std::strlen(name);
+        if (len != 32)
+            return false;
+        for (size_t i = 0; i < len; ++i) {
+            char ch = name[i];
+            bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            if (!hex)
+                return false;
+        }
+        return true;
+    }
+
+    static std::string hash_key_hex(std::string_view key)
+    {
+        uint64_t hash_lo = 14695981039346656037ULL;
+        uint64_t hash_hi = 0x9e3779b97f4a7c15ULL ^ 14695981039346656037ULL;
+        for (unsigned char byte : key) {
+            hash_lo ^= byte;
+            hash_lo *= 1099511628211ULL;
+            hash_hi ^= static_cast<uint64_t>(byte) + 0x517cc1b727220a95ULL + (hash_hi << 6) + (hash_hi >> 2);
+            hash_hi *= 1099511628211ULL;
+        }
+        auto mix = [](uint64_t value) {
+            value ^= value >> 30;
+            value *= 0xbf58476d1ce4e5b9ULL;
+            value ^= value >> 27;
+            value *= 0x94d049bb133111ebULL;
+            value ^= value >> 31;
+            return value;
+        };
+        char hex[33];
+        std::snprintf(hex, sizeof(hex), "%016llx%016llx",
+            static_cast<unsigned long long>(mix(hash_lo)),
+            static_cast<unsigned long long>(mix(hash_hi)));
+        return std::string(hex, 32);
+    }
+
+    static bool write_all(int fd, void const* data, size_t size)
+    {
+        auto const* ptr = static_cast<uint8_t const*>(data);
+        size_t written = 0;
+        while (written < size) {
+            ssize_t result = ::write(fd, ptr + written, size - written);
+            if (result < 0) {
+                if (errno == EINTR)
+                    continue;
+                return false;
+            }
+            if (result == 0)
+                return false;
+            written += static_cast<size_t>(result);
+        }
+        return true;
+    }
+
+    static bool read_all(int fd, void* data, size_t size)
+    {
+        auto* ptr = static_cast<uint8_t*>(data);
+        size_t total = 0;
+        while (total < size) {
+            ssize_t result = ::read(fd, ptr + total, size - total);
+            if (result < 0) {
+                if (errno == EINTR)
+                    continue;
+                return false;
+            }
+            if (result == 0)
+                return false;
+            total += static_cast<size_t>(result);
+        }
+        return true;
+    }
+
+    void init_dir_locked()
+    {
+        char const* xdg = std::getenv("XDG_CACHE_HOME");
+        std::string base = (xdg && xdg[0] != '\0') ? std::string(xdg) : std::string("/data/storage/el2/base/cache");
+        while (base.size() > 1 && base.back() == '/')
+            base.pop_back();
+        struct stat base_st {};
+        if (::stat(base.c_str(), &base_st) != 0 || !S_ISDIR(base_st.st_mode)) {
+            if (::mkdir(base.c_str(), 0700) != 0 && errno != EEXIST) {
+                m_disk_enabled = false;
+                return;
+            }
+        }
+        std::string dir = base + "/skia-shaders";
+        struct stat st {};
+        if (::stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+            if (::mkdir(dir.c_str(), 0700) != 0 && errno != EEXIST) {
+                m_disk_enabled = false;
+                return;
+            }
+        }
+        if (::stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || ::access(dir.c_str(), R_OK | W_OK | X_OK) != 0) {
+            m_disk_enabled = false;
+            return;
+        }
+        m_dir = std::move(dir);
+        m_disk_enabled = true;
+        rescan_disk_locked();
+    }
+
+    void rescan_disk_locked()
+    {
+        m_disk_entries = 0;
+        m_disk_bytes = 0;
+        DIR* dir = ::opendir(m_dir.c_str());
+        if (!dir) {
+            m_disk_enabled = false;
+            return;
+        }
+        while (dirent* entry = ::readdir(dir)) {
+            if (!is_cache_filename(entry->d_name))
+                continue;
+            std::string path = m_dir + "/" + entry->d_name;
+            struct stat st {};
+            if (::stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
+                ++m_disk_entries;
+                m_disk_bytes += static_cast<size_t>(st.st_size);
+            }
+        }
+        ::closedir(dir);
+    }
+
+    void prune_disk_if_needed_locked(size_t incoming_bytes)
+    {
+        if (m_disk_entries < kMaxEntries && m_disk_bytes + incoming_bytes <= kMaxTotalBytes)
+            return;
+        struct DiskFile {
+            std::string path;
+            time_t mtime { 0 };
+            size_t size { 0 };
+        };
+        std::vector<DiskFile> files;
+        DIR* dir = ::opendir(m_dir.c_str());
+        if (!dir)
+            return;
+        size_t total_bytes = 0;
+        while (dirent* entry = ::readdir(dir)) {
+            if (!is_cache_filename(entry->d_name))
+                continue;
+            std::string path = m_dir + "/" + entry->d_name;
+            struct stat st {};
+            if (::stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
+                size_t file_size = static_cast<size_t>(st.st_size);
+                total_bytes += file_size;
+                files.push_back(DiskFile { std::move(path), st.st_mtime, file_size });
+            }
+        }
+        ::closedir(dir);
+        m_disk_entries = files.size();
+        m_disk_bytes = total_bytes;
+        if (m_disk_entries < kMaxEntries && m_disk_bytes + incoming_bytes <= kMaxTotalBytes)
+            return;
+        std::sort(files.begin(), files.end(), [](DiskFile const& lhs, DiskFile const& rhs) {
+            return lhs.mtime < rhs.mtime;
+        });
+        size_t const target_entries = (kMaxEntries * 3) / 4;
+        size_t const target_bytes = (kMaxTotalBytes * 3) / 4;
+        for (auto const& file : files) {
+            if (m_disk_entries < target_entries && m_disk_bytes + incoming_bytes <= target_bytes)
+                break;
+            if (::unlink(file.path.c_str()) == 0) {
+                if (m_disk_entries > 0)
+                    --m_disk_entries;
+                m_disk_bytes = m_disk_bytes > file.size ? (m_disk_bytes - file.size) : 0;
+            }
+        }
+    }
+
+    std::string build_full_key_locked(char const* domain, void const* raw_key, size_t raw_key_size) const
+    {
+        size_t domain_len = std::strlen(domain);
+        std::string full_key;
+        full_key.reserve(m_namespace_prefix.size() + domain_len + raw_key_size);
+        full_key.append(m_namespace_prefix);
+        full_key.append(domain, domain_len);
+        full_key.append(static_cast<char const*>(raw_key), raw_key_size);
+        return full_key;
+    }
+
+    void insert_memory_locked(std::string const& full_key, std::string value)
+    {
+        auto existing = m_memory_cache.find(full_key);
+        if (existing != m_memory_cache.end()) {
+            m_memory_bytes = m_memory_bytes > existing->second.size() ? (m_memory_bytes - existing->second.size()) : 0;
+            m_memory_bytes += value.size();
+            existing->second = std::move(value);
+            return;
+        }
+        if (m_memory_cache.size() >= kMaxEntries || m_memory_bytes + value.size() > kMaxTotalBytes) {
+            m_memory_cache.clear();
+            m_memory_bytes = 0;
+        }
+        m_memory_bytes += value.size();
+        m_memory_cache.emplace(full_key, std::move(value));
+    }
+
+    bool lookup(char const* domain, void const* raw_key, size_t raw_key_size, std::string& out_value)
+    {
+        if (!raw_key || raw_key_size == 0 || raw_key_size > kMaxKeyBytes)
+            return false;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::string full_key = build_full_key_locked(domain, raw_key, raw_key_size);
+        if (auto it = m_memory_cache.find(full_key); it != m_memory_cache.end()) {
+            out_value = it->second;
+            return true;
+        }
+        if (!m_disk_enabled)
+            return false;
+        std::string path = m_dir + "/" + hash_key_hex(full_key);
+        int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0)
+            return false;
+        struct stat st {};
+        bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 8
+            && static_cast<size_t>(st.st_size) <= 8 + full_key.size() + kMaxSingleEntryBytes;
+        std::vector<uint8_t> buffer;
+        if (ok) {
+            buffer.resize(static_cast<size_t>(st.st_size));
+            ok = read_all(fd, buffer.data(), buffer.size());
+        }
+        ::close(fd);
+        if (!ok)
+            return false;
+        uint32_t header[2] {};
+        std::memcpy(header, buffer.data(), sizeof(header));
+        uint32_t magic = header[0];
+        uint32_t stored_key_len = header[1];
+        if (magic != kCacheMagic || stored_key_len != full_key.size() || buffer.size() <= 8 + stored_key_len)
+            return false;
+        if (std::memcmp(buffer.data() + 8, full_key.data(), stored_key_len) != 0)
+            return false;
+        size_t value_offset = 8 + stored_key_len;
+        size_t value_len = buffer.size() - value_offset;
+        out_value.assign(reinterpret_cast<char const*>(buffer.data() + value_offset), value_len);
+        insert_memory_locked(full_key, out_value);
+        return true;
+    }
+
+    void store_bytes(char const* domain, void const* raw_key, size_t raw_key_size, void const* value, size_t value_size)
+    {
+        if (!raw_key || raw_key_size == 0 || raw_key_size > kMaxKeyBytes
+            || !value || value_size == 0 || value_size > kMaxSingleEntryBytes)
+            return;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::string full_key = build_full_key_locked(domain, raw_key, raw_key_size);
+        if (full_key.size() > kMaxKeyBytes + 512)
+            return;
+        insert_memory_locked(full_key, std::string(static_cast<char const*>(value), value_size));
+        if (!m_disk_enabled)
+            return;
+        size_t total_file_bytes = 8 + full_key.size() + value_size;
+        prune_disk_if_needed_locked(total_file_bytes);
+        if (m_disk_entries >= kMaxEntries || m_disk_bytes + total_file_bytes > kMaxTotalBytes)
+            return;
+        std::string final_path = m_dir + "/" + hash_key_hex(full_key);
+        struct stat existing_st {};
+        bool existed = (::stat(final_path.c_str(), &existing_st) == 0 && S_ISREG(existing_st.st_mode));
+        size_t old_size = existed && existing_st.st_size > 0 ? static_cast<size_t>(existing_st.st_size) : 0;
+        uint64_t seq = ++m_write_seq;
+        std::string tmp_path = m_dir + "/.tmp." + std::to_string(static_cast<long>(::getpid())) + "." + std::to_string(seq);
+        int fd = ::open(tmp_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (fd < 0)
+            return;
+        uint32_t header[2] { kCacheMagic, static_cast<uint32_t>(full_key.size()) };
+        bool wrote = write_all(fd, header, sizeof(header))
+            && write_all(fd, full_key.data(), full_key.size())
+            && write_all(fd, value, value_size);
+        bool closed = (::close(fd) == 0);
+        if (wrote && closed && ::rename(tmp_path.c_str(), final_path.c_str()) == 0) {
+            if (existed) {
+                m_disk_bytes = m_disk_bytes > old_size ? (m_disk_bytes - old_size) : 0;
+            } else {
+                ++m_disk_entries;
+            }
+            m_disk_bytes += total_file_bytes;
+        } else {
+            ::unlink(tmp_path.c_str());
+        }
+    }
+
+    mutable std::mutex m_mutex;
+    std::string m_dir;
+    std::string m_namespace_prefix { "v1|unknown|unknown|unknown|" };
+    std::unordered_map<std::string, std::string> m_memory_cache;
+    size_t m_memory_bytes { 0 };
+    size_t m_disk_entries { 0 };
+    size_t m_disk_bytes { 0 };
+    uint64_t m_write_seq { 0 };
+    bool m_disk_enabled { false };
 };
 
 struct NativeWindowOptApi {
@@ -228,6 +646,9 @@ static GLuint compile_shader(NativeApi const& api, GLenum type, char const* sour
     return shader;
 }
 
+class OhosSkiaBackendContext;
+static thread_local OhosSkiaBackendContext const* s_bound_skia_context { nullptr };
+
 class OhosSkiaBackendContext final : public SkiaBackendContext {
 public:
     struct PresenterConfig {
@@ -252,12 +673,15 @@ public:
 
     ~OhosSkiaBackendContext() override
     {
+        if (s_bound_skia_context == this)
+            s_bound_skia_context = nullptr;
         if (m_window_cleanup) { m_window_cleanup->stop(); m_window_cleanup = nullptr; }
         if (!make_current()) m_context->abandonContext();
         for (auto const& [_, entry] : m_windows)
             Ladybird::OHOS::shared_producer_surface_destroyed(m_api.DestroySurface(m_display, entry.surface) == EGL_TRUE);
         m_windows.clear();
         if (m_presenter.context != EGL_NO_CONTEXT) {
+            s_bound_skia_context = nullptr;
             if (m_presenter.pbuffer != EGL_NO_SURFACE
                 && m_api.MakeCurrent(m_display, m_presenter.pbuffer, m_presenter.pbuffer, m_presenter.context) == EGL_TRUE) {
                 if (m_presenter.sampler && m_api.gl_DeleteSamplers) m_api.gl_DeleteSamplers(1, &m_presenter.sampler);
@@ -271,6 +695,8 @@ public:
                 m_api.DestroySurface(m_display, m_presenter.pbuffer);
         }
         m_context.reset();
+        if (s_bound_skia_context == this)
+            s_bound_skia_context = nullptr;
         if (m_api.GetCurrentContext() == m_egl_context)
             m_api.MakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         auto context_destroyed = m_api.DestroyContext(m_display, m_egl_context) == EGL_TRUE;
@@ -333,6 +759,7 @@ public:
             return sharing_failure("native-window-api");
         }
 
+        bool needs_geometry_check = false;
         auto found = m_windows.find(window.get());
         if (found == m_windows.end()) {
             if (!configure_native_window(opt_api.handle_opt, window->window, draw_w, draw_h, /*initial=*/true)) {
@@ -346,6 +773,7 @@ public:
             }
             found = m_windows.emplace(window.get(), WindowEntry { window, surface, draw_w, draw_h, false }).first;
             Ladybird::OHOS::shared_producer_surface_created();
+            needs_geometry_check = true;
         } else if (found->second.width != draw_w || found->second.height != draw_h) {
             if (!configure_native_window(opt_api.handle_opt, window->window, draw_w, draw_h, /*initial=*/false)) {
                 if (fence) m_api.gl_DeleteSync(fence);
@@ -353,11 +781,13 @@ public:
             }
             found->second.width = draw_w;
             found->second.height = draw_h;
+            needs_geometry_check = true;
         }
 
         auto& entry = found->second;
         // Switch ONLY to the dedicated shared presenter context — Skia's m_egl_context state
         // is completely untouched, eliminating BOTH context->resetContext() calls!
+        s_bound_skia_context = nullptr;
         if (!m_api.MakeCurrent(m_display, entry.surface, entry.surface, m_presenter.context)) {
             if (fence) m_api.gl_DeleteSync(fence);
             if (!make_current()) fail_runtime("shared-window-restore-context");
@@ -365,7 +795,7 @@ public:
         }
 
         // If ANGLE cached the previous buffer geometry on resize, recreate the window surface once.
-        if (m_api.QuerySurface) {
+        if (needs_geometry_check && m_api.QuerySurface) {
             EGLint cur_w = 0, cur_h = 0;
             if (m_api.QuerySurface(m_display, entry.surface, EGL_WIDTH, &cur_w) == EGL_TRUE
                 && m_api.QuerySurface(m_display, entry.surface, EGL_HEIGHT, &cur_h) == EGL_TRUE
@@ -454,6 +884,15 @@ private:
 
     void retire_shared_windows()
     {
+        bool any_retired = false;
+        for (auto const& [_, entry] : m_windows) {
+            if (entry.window->retired.load()) {
+                any_retired = true;
+                break;
+            }
+        }
+        if (!any_retired)
+            return;
         auto previous_display = m_api.GetCurrentDisplay();
         auto previous_context = m_api.GetCurrentContext();
         auto previous_draw = m_api.GetCurrentSurface(EGL_DRAW);
@@ -467,6 +906,7 @@ private:
         }
         if (bound && (previous_context != m_egl_context || previous_draw != m_surface || previous_read != m_surface)) {
             auto restore_display = previous_display == EGL_NO_DISPLAY ? m_display : previous_display;
+            s_bound_skia_context = nullptr;
             if (!m_api.MakeCurrent(restore_display, previous_draw, previous_read, previous_context))
                 fail_runtime("shared-window-retirement-restore-context");
         }
@@ -486,11 +926,21 @@ private:
     }
     bool make_current() const
     {
+        if (!LadybirdExperimentalWebGLEnabled() && s_bound_skia_context == this)
+            return true;
         if (!pthread_equal(m_thread, pthread_self())) return false;
         if (m_api.GetCurrentContext() == m_egl_context && m_api.GetCurrentDisplay() == m_display
-            && m_api.GetCurrentSurface(EGL_DRAW) == m_surface) return true;
+            && m_api.GetCurrentSurface(EGL_DRAW) == m_surface) {
+            s_bound_skia_context = this;
+            return true;
+        }
         auto success = m_api.MakeCurrent(m_display, m_surface, m_surface, m_egl_context) == EGL_TRUE;
-        if (success && LadybirdPaintingMetricsEnabled()) ++s_timing.switches;
+        if (success) {
+            s_bound_skia_context = this;
+            if (LadybirdPaintingMetricsEnabled()) ++s_timing.switches;
+        } else {
+            s_bound_skia_context = nullptr;
+        }
         return success;
     }
 
@@ -522,6 +972,7 @@ static OhosSkiaBackendContext::PresenterConfig init_direct_presenter(
     OhosSkiaBackendContext::PresenterConfig out {};
     if (!LadybirdGpuImageSharingActive() || !api.presenter_gl_valid())
         return out;
+    s_bound_skia_context = nullptr;
 
     // 1. Render a 24x24 padded BGRA_8888 test pattern on Skia's context:
     //    top [0..16, 0..8) = (17, 83, 149, 255), bottom [0..16, 8..16) = (220, 40, 60, 255),
@@ -737,24 +1188,25 @@ bool present_ohos_skia_shared_window(PaintingSurface& surface, std::shared_ptr<S
     return ohos && ohos->present_shared_window(surface, window, painted_width, painted_height);
 }
 
-RefPtr<SkiaBackendContext> create_ohos_skia_backend()
+static RefPtr<SkiaBackendContext> try_create_ohos_skia_backend(NativeApi& api, char const*& failure_reason)
 {
-    if (!LadybirdPageGpuPaintingActive()) return {};
-    static NeverDestroyed<NativeApi> storage;
-    auto& api = *storage;
-    auto failed = [](char const* reason) -> RefPtr<SkiaBackendContext> {
-        LadybirdReportPaintingDiagnostic(reason);
+    if (!api.valid()) {
+        failure_reason = api.is_native_system ? "native-EGL-GLES-load" : "ANGLE-EGL-GLES-load";
         return {};
-    };
-    if (LadybirdPageGpuFault() == 1)
-        return failed("SkiaGpu fallback=cpu reason=diagnostic-initialization-failure");
-    if (!api.valid()) return failed("SkiaGpu fallback=cpu reason=ANGLE-EGL-GLES-load");
-    EGLAttrib display_attributes[] { EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
-        EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_DEVICE_TYPE_EGL_ANGLE, EGL_NONE };
-    auto display = api.GetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void*>(EGL_DEFAULT_DISPLAY), display_attributes);
+    }
+    EGLDisplay display = EGL_NO_DISPLAY;
+    if (api.is_native_system) {
+        display = api.GetDisplay(EGL_DEFAULT_DISPLAY);
+    } else {
+        EGLAttrib display_attributes[] { EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
+            EGL_PLATFORM_ANGLE_DEVICE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_DEVICE_TYPE_EGL_ANGLE, EGL_NONE };
+        display = api.GetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, reinterpret_cast<void*>(EGL_DEFAULT_DISPLAY), display_attributes);
+    }
     EGLint major = 0, minor = 0;
-    if (display == EGL_NO_DISPLAY || !api.Initialize(display, &major, &minor) || !api.BindAPI(EGL_OPENGL_ES_API))
-        return failed("SkiaGpu fallback=cpu reason=EGL-initialize");
+    if (display == EGL_NO_DISPLAY || !api.Initialize(display, &major, &minor) || !api.BindAPI(EGL_OPENGL_ES_API)) {
+        failure_reason = "EGL-initialize";
+        return {};
+    }
     EGLConfig config {};
     EGLSurface surface = EGL_NO_SURFACE;
     EGLContext egl_context = EGL_NO_CONTEXT;
@@ -774,23 +1226,51 @@ RefPtr<SkiaBackendContext> create_ohos_skia_backend()
         api.DestroySurface(display, surface);
         surface = EGL_NO_SURFACE;
     }
-    if (egl_context == EGL_NO_CONTEXT) return failed("SkiaGpu fallback=cpu reason=EGL-context");
+    if (egl_context == EGL_NO_CONTEXT) {
+        failure_reason = "EGL-context";
+        return {};
+    }
     auto release = [&] {
+        s_bound_skia_context = nullptr;
         api.MakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         api.DestroyContext(display, egl_context);
         api.DestroySurface(display, surface);
     };
+    s_bound_skia_context = nullptr;
     if (!api.MakeCurrent(display, surface, surface, egl_context)) {
         release();
-        return failed("SkiaGpu fallback=cpu reason=EGL-make-current");
+        failure_reason = "EGL-make-current";
+        return {};
     }
+
+    auto const* renderer = api.gl_GetString ? reinterpret_cast<char const*>(api.gl_GetString(GL_RENDERER)) : nullptr;
+    auto const* gl_version = api.gl_GetString ? reinterpret_cast<char const*>(api.gl_GetString(GL_VERSION)) : nullptr;
+    auto& shader_cache = OhosShaderDiskCache::the();
+    shader_cache.configure(api.is_native_system ? "native" : "angle",
+        renderer ? renderer : "unknown", gl_version ? gl_version : "unknown");
+    if (!api.blob_cache_registered && api.GetProcAddress) {
+        auto set_blob_funcs = reinterpret_cast<PFNEGLSETBLOBCACHEFUNCSANDROIDPROC>(
+            api.GetProcAddress("eglSetBlobCacheFuncsANDROID"));
+        if (set_blob_funcs) {
+            set_blob_funcs(display, &OhosShaderDiskCache::egl_set_blob, &OhosShaderDiskCache::egl_get_blob);
+            (void)api.GetError();
+            api.blob_cache_registered = true;
+        }
+    }
+
     auto interface = GrGLMakeAssembledGLESInterface(&api, NativeApi::resolve);
-    auto context = interface ? GrDirectContexts::MakeGL(interface) : nullptr;
+    GrContextOptions options;
+    options.fPersistentCache = &shader_cache;
+    options.fShaderCacheStrategy = GrContextOptions::ShaderCacheStrategy::kBackendBinary;
+    options.fReduceOpsTaskSplitting = GrContextOptions::Enable::kNo;
+    options.fGlyphCacheTextureMaximumBytes = 4 * 1024 * 1024;
+    auto context = interface ? GrDirectContexts::MakeGL(interface, options) : nullptr;
     if (!context) {
         release();
-        return failed("SkiaGpu fallback=cpu reason=Ganesh-context");
+        failure_reason = "Ganesh-context";
+        return {};
     }
-    context->setResourceCacheLimit(256 * 1024 * 1024);
+    context->setResourceCacheLimit(160 * 1024 * 1024);
 
     // A genuine GPU render target, colour readback, and release check at context creation.
     bool self_check = false;
@@ -808,15 +1288,47 @@ RefPtr<SkiaBackendContext> create_ohos_skia_backend()
     if (!self_check) {
         context.reset();
         release();
-        return failed("SkiaGpu fallback=cpu reason=GPU-pixel-self-check");
+        failure_reason = "GPU-pixel-self-check";
+        return {};
     }
 
     auto presenter = init_direct_presenter(api, display, config, surface, egl_context, context.get(), client_version);
-    auto renderer = api.gl_GetString ? reinterpret_cast<char const*>(api.gl_GetString(GL_RENDERER)) : "unknown";
+    if (api.is_native_system && LadybirdGpuImageSharingActive() && !presenter.ready) {
+        context.reset();
+        release();
+        failure_reason = "direct-presenter";
+        return {};
+    }
     auto text = ByteString::formatted(
-        "SkiaGpu backend=GLES loader=ANGLE-native-EGL clientVersion={} renderer={} pixelSelfCheck=PASS directPresenter={}",
+        "SkiaGpu backend=GLES loader={} clientVersion={} renderer={} pixelSelfCheck=PASS directPresenter={}",
+        api.is_native_system ? "native-system-EGL" : "ANGLE-native-EGL",
         client_version, renderer ? renderer : "unknown", presenter.ready ? "READY" : "OFF");
     LadybirdReportPaintingDiagnostic(text.characters());
     return adopt_ref(*new OhosSkiaBackendContext(api, display, config, surface, egl_context, move(context), presenter));
+}
+
+RefPtr<SkiaBackendContext> create_ohos_skia_backend()
+{
+    if (!LadybirdPageGpuPaintingActive()) return {};
+    if (LadybirdPageGpuFault() == 1) {
+        LadybirdReportPaintingDiagnostic("SkiaGpu fallback=cpu reason=diagnostic-initialization-failure");
+        return {};
+    }
+    if (!LadybirdExperimentalWebGLEnabled()) {
+        static NeverDestroyed<NativeApi> native_storage(
+            "/system/lib64/libEGL.so", "/system/lib64/libGLESv3.so", true, "libEGL.so", "libGLESv3.so");
+        char const* native_failure = "unknown";
+        if (auto backend = try_create_ohos_skia_backend(*native_storage, native_failure))
+            return backend;
+        auto detail = ByteString::formatted("SkiaGpu nativeBypass=fallback-to-ANGLE reason={}", native_failure);
+        LadybirdReportPaintingDiagnostic(detail.characters());
+    }
+    static NeverDestroyed<NativeApi> angle_storage("libohangle-egl.so", "libohangle-gles.so", false);
+    char const* angle_failure = "unknown";
+    if (auto backend = try_create_ohos_skia_backend(*angle_storage, angle_failure))
+        return backend;
+    auto detail = ByteString::formatted("SkiaGpu fallback=cpu reason={}", angle_failure);
+    LadybirdReportPaintingDiagnostic(detail.characters());
+    return {};
 }
 }
